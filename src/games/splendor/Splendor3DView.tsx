@@ -31,7 +31,7 @@ import {
   type SplendorViewState,
   type TokenColor,
 } from '@shared/games/splendor';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playCardSfx, playFlipTickSfx, playLoseSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
 import {
   createBadgeTexture,
   createFeltTexture,
@@ -331,9 +331,13 @@ export function Splendor3DView({
   const view = room.gameState as SplendorViewState | null;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [marketOpen, setMarketOpen] = useState(true);
   const [selectedGems, setSelectedGems] = useState<GemColor[]>([]);
   const [takeDoubleColor, setTakeDoubleColor] = useState<GemColor | null>(null);
+  const [vpToast, setVpToast] = useState<{ text: string; isNoble: boolean; key: number } | null>(
+    null
+  );
   const [discardSelection, setDiscardSelection] = useState<Record<TokenColor, number>>({
     diamond: 0,
     sapphire: 0,
@@ -351,6 +355,10 @@ export function Splendor3DView({
   const chipInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
   const deckInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
   const hoveredKeyRef = useRef<string | null>(null);
+  const selectedGemsRef = useRef<GemColor[]>(selectedGems);
+  selectedGemsRef.current = selectedGems;
+  const takeDoubleColorRef = useRef<GemColor | null>(takeDoubleColor);
+  takeDoubleColorRef.current = takeDoubleColor;
 
   const myPlayer = useMemo(() => {
     if (!view) return null;
@@ -368,20 +376,96 @@ export function Splendor3DView({
   const discardNeeded = view?.pendingDiscard && isMyTurn ? Math.max(0, myTokenTotal - 10) : 0;
   const discardSelectedSum = TOKEN_COLORS.reduce((s, c) => s + discardSelection[c], 0);
 
-  // Sound effects on move & win
+  // Sound effects + floating +VP / Noble celebration toast on move & win
   const prevMoveRef = useRef<number>(-1);
   const prevWinnerRef = useRef<number | null>(null);
+  const prevPlayersMetaRef = useRef<
+    Record<number, { points: number; purchased: number; reserved: number; nobles: number }>
+  >({});
+  const vpToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (vpToastTimerRef.current !== null) window.clearTimeout(vpToastTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (!view) return;
-    if (prevMoveRef.current >= 0 && view.moveCount !== prevMoveRef.current) {
-      playMoveSfx();
+
+    if (prevMoveRef.current > view.moveCount) {
+      prevMoveRef.current = view.moveCount;
+      prevWinnerRef.current = view.winnerSeat;
+      prevPlayersMetaRef.current = {};
+      for (const p of view.players) {
+        prevPlayersMetaRef.current[p.seatIndex] = {
+          points: p.points,
+          purchased: p.purchased.length,
+          reserved: p.reserved.length,
+          nobles: p.nobles.length,
+        };
+      }
+      setVpToast(null);
+      return;
+    }
+
+    if (prevMoveRef.current >= 0 && view.moveCount > prevMoveRef.current) {
+      let cardAction = false;
+      let nobleVisitorName: string | null = null;
+      let vpGainInfo: { name: string; delta: number } | null = null;
+
+      for (const p of view.players) {
+        const prev = prevPlayersMetaRef.current[p.seatIndex];
+        if (prev) {
+          if (p.purchased.length > prev.purchased || p.reserved.length > prev.reserved) {
+            cardAction = true;
+          }
+          if (p.nobles.length > prev.nobles) {
+            nobleVisitorName = p.name;
+          } else if (p.points > prev.points) {
+            vpGainInfo = { name: p.name, delta: p.points - prev.points };
+          }
+        }
+      }
+
+      if (cardAction) playCardSfx();
+      else playMoveSfx();
+
+      if (nobleVisitorName) {
+        setVpToast({
+          text: `${nobleVisitorName} · Quý tộc ghé thăm (+3đ)`,
+          isNoble: true,
+          key: Date.now(),
+        });
+        if (vpToastTimerRef.current !== null) window.clearTimeout(vpToastTimerRef.current);
+        vpToastTimerRef.current = window.setTimeout(() => setVpToast(null), 2500);
+      } else if (vpGainInfo) {
+        setVpToast({
+          text: `${vpGainInfo.name} +${vpGainInfo.delta} VP`,
+          isNoble: false,
+          key: Date.now(),
+        });
+        if (vpToastTimerRef.current !== null) window.clearTimeout(vpToastTimerRef.current);
+        vpToastTimerRef.current = window.setTimeout(() => setVpToast(null), 2100);
+      }
+    }
+
+    for (const p of view.players) {
+      prevPlayersMetaRef.current[p.seatIndex] = {
+        points: p.points,
+        purchased: p.purchased.length,
+        reserved: p.reserved.length,
+        nobles: p.nobles.length,
+      };
     }
     prevMoveRef.current = view.moveCount;
+
     if (prevWinnerRef.current === null && view.winnerSeat !== null) {
-      playWinSfx();
+      if (view.winnerSeat === mySeatIndex) playWinSfx();
+      else if (mySeatIndex >= 0) playLoseSfx();
     }
     prevWinnerRef.current = view.winnerSeat;
-  }, [view?.moveCount, view?.winnerSeat]);
+  }, [view?.moveCount, view?.winnerSeat, view?.players, mySeatIndex]);
 
   // Clear local selection when turn changes
   useEffect(() => {
@@ -421,10 +505,12 @@ export function Splendor3DView({
 
       // If currently in double-color mode
       if (takeDoubleColor === color) {
+        playFlipTickSfx(0);
         setTakeDoubleColor(null);
         return;
       }
       if (takeDoubleColor !== null) {
+        playFlipTickSfx(1);
         setTakeDoubleColor(null);
         setSelectedGems([color]);
         return;
@@ -433,24 +519,29 @@ export function Splendor3DView({
       // Clicking the single selected color again switches to Take 2 Same (if bank >= 4)
       if (selectedGems.length === 1 && selectedGems[0] === color) {
         if (view.bank[color] >= 4) {
+          playFlipTickSfx(3);
           setSelectedGems([]);
           setTakeDoubleColor(color);
         } else {
+          playFlipTickSfx(0);
           setSelectedGems([]);
         }
         return;
       }
 
       if (selectedGems.includes(color)) {
+        playFlipTickSfx(Math.max(0, selectedGems.length - 1));
         setSelectedGems((prev) => prev.filter((c) => c !== color));
         return;
       }
 
       if (selectedGems.length >= 3) {
+        playFlipTickSfx(2);
         setSelectedGems((prev) => [...prev.slice(1), color]);
         return;
       }
 
+      playFlipTickSfx(selectedGems.length + 1);
       setSelectedGems((prev) => [...prev, color]);
     },
     [view, isMyTurn, busy, selectedGems, takeDoubleColor]
@@ -482,8 +573,9 @@ export function Splendor3DView({
     onDeckClick: handleBlindReserveTier,
   };
 
-  // Initialize Three.js 3D Royal Velvet Tabletop
+  // Initialize Three.js 3D Royal Velvet Tabletop (skipped in 2D mode)
   useEffect(() => {
+    if (viewMode === '2d' || webglFailed) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -671,19 +763,27 @@ export function Splendor3DView({
       const t = clock.getElapsedTime();
       controls.update();
 
-      // Subtle hover float and selection pulse on 3D chip stacks
+      // Subtle hover float and live selection lift/halo on 3D chip stacks (zero CanvasTexture rebuild!)
+      const selGems = selectedGemsRef.current;
+      const doubleColor = takeDoubleColorRef.current;
       for (const obj of chipInteractiveMeshesRef.current) {
-        const key = `gem_${obj.userData.color as string}`;
+        const color = obj.userData.color as TokenColor;
+        const key = `gem_${color}`;
         const isHovered = hoveredKeyRef.current === key;
-        const isSelected = Boolean(obj.userData.selected);
-        const targetY = isHovered ? 0.16 : isSelected ? 0.11 : 0;
+        const isDouble = color !== 'gold' && doubleColor === color;
+        const isSelected = color !== 'gold' && (selGems.includes(color) || isDouble);
+        const targetY = isHovered ? 0.16 : isSelected ? 0.12 : 0;
         obj.position.y += (targetY - obj.position.y) * 0.18;
 
         const halo = obj.getObjectByName('selectionHalo') as THREE.Mesh | undefined;
         if (halo) {
-          halo.rotation.z = t * 0.9;
-          const pulse = 1 + Math.sin(t * 4) * 0.05;
-          halo.scale.set(pulse, pulse, 1);
+          halo.visible = isSelected;
+          if (isSelected) {
+            (halo.material as THREE.MeshBasicMaterial).color.set(isDouble ? '#F59E0B' : '#38BDF8');
+            halo.rotation.z = t * 0.9;
+            const pulse = 1 + Math.sin(t * 4) * 0.05;
+            halo.scale.set(pulse, pulse, 1);
+          }
         }
       }
 
@@ -698,13 +798,21 @@ export function Splendor3DView({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      dynamicGroupRef.current = null;
+      chipInteractiveMeshesRef.current = [];
+      deckInteractiveMeshesRef.current = [];
       disposeSceneResources(scene);
       renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
-  }, []);
+  }, [viewMode, webglFailed]);
 
   // Rebuild dynamic 3D tabletop meshes (6 Gem Stacks, Noble Easels, Tier Decks, Player Badges)
+  // Decoupled from selectedGems / takeDoubleColor so clicking gems never disposes CanvasTextures!
   useEffect(() => {
+    if (viewMode === '2d' || webglFailed) return;
     const group = dynamicGroupRef.current;
     if (!group || !view) return;
 
@@ -723,9 +831,7 @@ export function Splendor3DView({
 
       const stackGroup = new THREE.Group();
       stackGroup.position.set(x, 0, z);
-      const isSelected =
-        color !== 'gold' && (selectedGems.includes(color) || takeDoubleColor === color);
-      stackGroup.userData = { kind: 'gemStack', color, selected: isSelected };
+      stackGroup.userData = { kind: 'gemStack', color };
 
       // Recessed velvet coaster tray
       const tray = new THREE.Mesh(
@@ -740,12 +846,12 @@ export function Splendor3DView({
       tray.receiveShadow = true;
       stackGroup.add(tray);
 
-      // Selection / hover glowing halo ring
-      if (isSelected) {
+      // Persistent selection halo ring (toggled cleanly inside requestAnimationFrame)
+      if (color !== 'gold') {
         const halo = new THREE.Mesh(
           new THREE.RingGeometry(0.74, 0.9, 32),
           new THREE.MeshBasicMaterial({
-            color: takeDoubleColor === color ? '#F59E0B' : '#38BDF8',
+            color: '#38BDF8',
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 0.9,
@@ -754,6 +860,7 @@ export function Splendor3DView({
         halo.name = 'selectionHalo';
         halo.rotation.x = -Math.PI / 2;
         halo.position.y = 0.09;
+        halo.visible = false;
         stackGroup.add(halo);
       }
 
@@ -897,7 +1004,7 @@ export function Splendor3DView({
       plaque.rotation.y = -0.22;
       group.add(plaque);
     });
-  }, [view, selectedGems, takeDoubleColor]);
+  }, [view, viewMode, webglFailed]);
 
   const resetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
@@ -1028,21 +1135,108 @@ export function Splendor3DView({
     );
   };
 
+  const effective2D = viewMode === '2d' || webglFailed;
+
   return (
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
-      {/* 3D Tabletop Canvas or Graceful WebGL Fallback */}
-      {webglFailed ? (
-        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#111B2E] to-[#090F1C] p-6 text-center">
-          <Gem className="mb-2 h-8 w-8 text-purple-400" />
-          <p className="text-sm font-semibold text-slate-200">
-            Chế độ hiển thị 2D dự phòng (thiết bị không hỗ trợ WebGL)
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Bạn vẫn có thể lấy đá quý, giữ chỗ và mua thẻ trực tiếp trên bảng điều khiển.
-          </p>
+      {/* 3D Tabletop Canvas or Full Crisp Dark-Slate 2D Splendor Table */}
+      {effective2D ? (
+        <div
+          key="splendor-2d"
+          className="h-full w-full overflow-y-auto bg-gradient-to-b from-[#0F172A] via-[#111827] to-[#0B1220] px-2.5 pb-[185px] pt-[74px] sm:px-4 sm:pb-[170px] sm:pt-[78px]"
+        >
+          <div className="mx-auto max-w-[860px] space-y-2.5">
+            {/* 2D Nobles Row */}
+            <div className="rounded-xl border border-amber-400/25 bg-slate-900/80 p-2.5">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  <Crown className="h-3.5 w-3.5" />
+                  Quý Tộc ({view.nobles.length})
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+                  <Gem className="h-3 w-3 text-purple-400" />
+                  Bàn 2D Đá Quý Hoàng Gia
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {view.nobles.length === 0 ? (
+                  <span className="text-[11px] text-slate-500">Tất cả Quý tộc đã được chiêu mộ.</span>
+                ) : (
+                  view.nobles.map((n) => (
+                    <div
+                      key={n.id}
+                      className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-indigo-950/75 px-2.5 py-1.5 shadow-sm"
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-slate-950">
+                        +3
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] font-bold text-slate-100">{n.name}</div>
+                        <div className="mt-0.5 flex items-center gap-1">
+                          {GEM_COLORS.filter((c) => n.req[c] > 0).map((c) => (
+                            <span
+                              key={c}
+                              className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded border px-1 text-[9px] font-extrabold ${GEM_PILL_CLASS[c]}`}
+                            >
+                              {n.req[c]}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* 2D 3 Market Tiers x 4 Cards */}
+            <div className="space-y-2 rounded-xl border border-white/10 bg-slate-950/65 p-2.5">
+              {([3, 2, 1] as const).map((tier) => (
+                <div key={tier} className="grid grid-cols-[66px_repeat(4,minmax(0,1fr))] gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      !isMyTurn ||
+                      view.pendingDiscard ||
+                      busy ||
+                      view.deckCounts[tier] <= 0 ||
+                      (myPlayer?.reserved.length ?? 3) >= 3
+                    }
+                    onClick={() => handleBlindReserveTier(tier)}
+                    title={`Giữ chỗ úp 1 thẻ từ chồng ${TIER_STYLES[tier].label} (+1 Vàng)`}
+                    className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center transition hover:brightness-110 disabled:opacity-55 ${TIER_STYLES[tier].badge}`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span className="text-[10px] font-extrabold">{TIER_STYLES[tier].label}</span>
+                    <span className="text-[9px] opacity-85">{view.deckCounts[tier]} lá</span>
+                  </button>
+                  {view.market[tier].map((card, idx) => renderCardTile(card, tier, idx, false))}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
-        <div ref={mountRef} className="h-full w-full" />
+        <div key="splendor-3d" ref={mountRef} className="h-full w-full" />
+      )}
+
+      {/* Floating +VP / Noble Visitor Celebration Toast */}
+      {vpToast && (
+        <div
+          key={vpToast.key}
+          className="pointer-events-none absolute inset-x-0 top-[68px] z-30 flex justify-center px-3"
+        >
+          <div
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold shadow-2xl backdrop-blur-md animate-fg-scale-in ${
+              vpToast.isNoble
+                ? 'border-amber-300 bg-gradient-to-r from-amber-500/95 to-yellow-400/95 text-slate-950'
+                : 'border-purple-400/70 bg-slate-900/95 text-amber-300'
+            }`}
+          >
+            {vpToast.isNoble ? <Crown className="h-4 w-4" /> : <Sparkles className="h-3.5 w-3.5" />}
+            <span>{vpToast.text}</span>
+          </div>
+        </div>
       )}
 
       {/* Top HUD: Players & Status */}
@@ -1052,6 +1246,8 @@ export function Splendor3DView({
             const active = view.winnerSeat === null && p.seatIndex === view.currentSeat;
             const isMe = p.seatIndex === effectiveMySeat;
             const pTotal = getPlayerTokenTotal(p);
+            const pBonuses = getPlayerBonuses(p);
+            const nonZeroBonuses = GEM_COLORS.filter((c) => pBonuses[c] > 0);
             return (
               <div
                 key={p.seatIndex}
@@ -1066,14 +1262,28 @@ export function Splendor3DView({
                   style={{ backgroundColor: p.color }}
                 />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-slate-100">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-100">
                     <span className="max-w-[74px] truncate">{p.name}</span>
                     {isMe && <span className="text-[9px] text-amber-300">(Bạn)</span>}
+                    <span className="font-extrabold text-amber-300">{p.points}đ</span>
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                    <span className="font-bold text-amber-300">{p.points}đ</span>
-                    <span>{p.purchased.length} thẻ</span>
-                    <span>{pTotal}/10 chip</span>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
+                    <span className="font-semibold text-slate-300">{pTotal}/10</span>
+                    {nonZeroBonuses.length > 0 ? (
+                      <div className="flex items-center gap-0.5">
+                        {nonZeroBonuses.map((c) => (
+                          <span
+                            key={c}
+                            title={`${GEM_LABELS[c]}: +${pBonuses[c]} mỏ vĩnh viễn`}
+                            className={`inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full border px-1 text-[8px] font-black leading-none ${GEM_PILL_CLASS[c]}`}
+                          >
+                            {pBonuses[c]}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span>{p.purchased.length} thẻ</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1088,28 +1298,54 @@ export function Splendor3DView({
               Vòng Cuối
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => setMarketOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-slate-100 backdrop-blur-md hover:bg-slate-800"
-          >
-            <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
-            <span>Chợ Thẻ</span>
-            {marketOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={resetCamera}
-            title="Đặt lại góc nhìn 3D"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/85 text-slate-200 backdrop-blur-md hover:bg-slate-800"
-          >
-            <Compass className="h-4 w-4" />
-          </button>
+          {/* [3D | 2D] View Mode Toggle */}
+          <div className="inline-flex items-center rounded-lg border border-white/15 bg-slate-950/85 p-0.5 text-[11px] font-bold backdrop-blur-md">
+            <button
+              type="button"
+              disabled={webglFailed}
+              onClick={() => setViewMode('3d')}
+              className={`rounded-md px-2 py-1 transition disabled:opacity-40 ${
+                !effective2D ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`rounded-md px-2 py-1 transition ${
+                effective2D ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              2D
+            </button>
+          </div>
+          {!effective2D && (
+            <>
+              <button
+                type="button"
+                onClick={() => setMarketOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-slate-100 backdrop-blur-md hover:bg-slate-800"
+              >
+                <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
+                <span>Chợ Thẻ</span>
+                {marketOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={resetCamera}
+                title="Đặt lại góc nhìn 3D"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/85 text-slate-200 backdrop-blur-md hover:bg-slate-800"
+              >
+                <Compass className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Collapsible 3x4 Development Market Overlay */}
-      {marketOpen && (
+      {/* Collapsible 3x4 Development Market Overlay (3D mode only; 2D mode displays directly on board) */}
+      {!effective2D && marketOpen && (
         <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[66px] z-10 mx-auto max-h-[255px] sm:max-h-[345px] max-w-[780px] overflow-y-auto rounded-xl border border-white/15 bg-slate-950/82 p-2.5 shadow-2xl backdrop-blur-md">
           {/* Nobles strip */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
@@ -1374,7 +1610,7 @@ export function Splendor3DView({
         </div>
       )}
 
-      <VictoryCelebration active={view.winnerSeat !== null} />
+      <VictoryCelebration active={view.winnerSeat !== null && view.winnerSeat === mySeatIndex} />
     </div>
   );
 }

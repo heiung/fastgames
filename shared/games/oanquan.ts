@@ -5,6 +5,15 @@ export interface OAnQuanPit {
   quan: number;
 }
 
+export interface OAnQuanStep {
+  kind: 'PICKUP' | 'DROP' | 'RELAY_PICKUP' | 'CAPTURE' | 'RESEED';
+  pit: number;
+  handAfter: number;
+  pitsSnapshot: OAnQuanPit[];
+  capturedPointsDelta: number;
+  capturedQuanDelta: number;
+}
+
 export interface OAnQuanState {
   pits: OAnQuanPit[];
   turnSeat: 0 | 1;
@@ -17,6 +26,7 @@ export interface OAnQuanState {
     dir: 1 | -1;
     path: number[];
     capturedPoints: number;
+    steps?: OAnQuanStep[];
   } | null;
   lastNotice: string | null;
   moveCount: number;
@@ -78,20 +88,48 @@ function clonePits(pits: OAnQuanPit[]): OAnQuanPit[] {
   return pits.map((p) => ({ dan: p.dan, quan: p.quan }));
 }
 
+const MAX_RECORDED_STEPS = 80;
+
 function simulateSow(
   state: OAnQuanState,
   seat: 0 | 1,
   pit: number,
-  dir: 1 | -1
+  dir: 1 | -1,
+  recordSteps = true
 ): OAnQuanState {
   const pits = clonePits(state.pits);
   const capturedDan: [number, number] = [state.capturedDan[0], state.capturedDan[1]];
   const capturedQuan: [number, number] = [state.capturedQuan[0], state.capturedQuan[1]];
   const borrowed: [number, number] = [state.borrowed[0], state.borrowed[1]];
 
+  const steps: OAnQuanStep[] = [];
+  const pushStep = (
+    kind: OAnQuanStep['kind'],
+    targetPit: number,
+    handAfter: number,
+    capturedPointsDelta = 0,
+    capturedQuanDelta = 0
+  ) => {
+    if (!recordSteps) return;
+    const step: OAnQuanStep = {
+      kind,
+      pit: targetPit,
+      handAfter,
+      pitsSnapshot: clonePits(pits),
+      capturedPointsDelta,
+      capturedQuanDelta,
+    };
+    if (steps.length < MAX_RECORDED_STEPS) {
+      steps.push(step);
+    } else {
+      steps[MAX_RECORDED_STEPS - 1] = step;
+    }
+  };
+
   let cur = pit;
   let hand = pits[cur].dan;
   pits[cur].dan = 0;
+  pushStep('PICKUP', pit, hand);
 
   const path: number[] = [pit];
   let capturedPoints = 0;
@@ -104,6 +142,7 @@ function simulateSow(
       pits[cur].dan += 1;
       hand -= 1;
       path.push(cur);
+      pushStep('DROP', cur, hand);
     }
 
     let next = stepPit(cur, dir);
@@ -112,6 +151,7 @@ function simulateSow(
       hand = pits[next].dan;
       pits[next].dan = 0;
       cur = next;
+      pushStep('RELAY_PICKUP', next, hand);
       continue;
     }
 
@@ -121,11 +161,13 @@ function simulateSow(
       while (isPitEmpty(pits[next]) && !isPitEmpty(pits[beyond])) {
         const gDan = pits[beyond].dan;
         const gQuan = pits[beyond].quan;
+        const pts = gDan + gQuan * 10;
         capturedDan[seat] += gDan;
         capturedQuan[seat] += gQuan;
-        capturedPoints += gDan + gQuan * 10;
+        capturedPoints += pts;
         pits[beyond].dan = 0;
         pits[beyond].quan = 0;
+        pushStep('CAPTURE', beyond, 0, pts, gQuan);
 
         next = stepPit(beyond, dir);
         beyond = stepPit(next, dir);
@@ -152,6 +194,7 @@ function simulateSow(
       capturedDan[1] += pits[i].dan;
       pits[i].dan = 0;
     }
+    pushStep('RESEED', -1, 0);
 
     const score0 = capturedQuan[0] * 10 + capturedDan[0] - borrowed[0] + borrowed[1];
     const score1 = capturedQuan[1] * 10 + capturedDan[1] - borrowed[1] + borrowed[0];
@@ -183,6 +226,7 @@ function simulateSow(
       for (const idx of nextSidePits) {
         pits[idx].dan = 1;
       }
+      pushStep('RESEED', -1, 0);
       const sideLabel = nextTurn === 0 ? 'Bên 1' : 'Bên 2';
       lastNotice =
         need > 0
@@ -203,6 +247,7 @@ function simulateSow(
       dir,
       path,
       capturedPoints,
+      steps: recordSteps ? steps : [],
     },
     lastNotice,
     moveCount: state.moveCount + 1,
@@ -322,7 +367,7 @@ function minimaxOAnQuan(
   if (maximizing) {
     let best = -Infinity;
     for (let i = 0; i < moves.length; i++) {
-      const nextState = simulateSow(state, state.turnSeat, moves[i].pit, moves[i].dir);
+      const nextState = simulateSow(state, state.turnSeat, moves[i].pit, moves[i].dir, false);
       const val = minimaxOAnQuan(nextState, depth - 1, alpha, beta, aiSeat);
       if (val > best) best = val;
       if (best > alpha) alpha = best;
@@ -332,7 +377,7 @@ function minimaxOAnQuan(
   } else {
     let best = Infinity;
     for (let i = 0; i < moves.length; i++) {
-      const nextState = simulateSow(state, state.turnSeat, moves[i].pit, moves[i].dir);
+      const nextState = simulateSow(state, state.turnSeat, moves[i].pit, moves[i].dir, false);
       const val = minimaxOAnQuan(nextState, depth - 1, alpha, beta, aiSeat);
       if (val < best) best = val;
       if (best < beta) beta = best;
@@ -362,7 +407,7 @@ export function pickOAnQuanAIAction(
 
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i];
-    const nextState = simulateSow(state, seatIndex, m.pit, m.dir);
+    const nextState = simulateSow(state, seatIndex, m.pit, m.dir, false);
     const val = minimaxOAnQuan(nextState, depth - 1, -Infinity, Infinity, seatIndex);
     scored.push({ pit: m.pit, dir: m.dir, score: val });
   }

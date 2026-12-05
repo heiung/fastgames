@@ -538,6 +538,12 @@ export function Xiangqi3DCanvas({
       if (ripplesRef.current.length > 0 && fxGroupRef.current) {
         const alive: typeof ripplesRef.current = [];
         for (const rip of ripplesRef.current) {
+          if (now < rip.startTime) {
+            rip.mesh.visible = false;
+            alive.push(rip);
+            continue;
+          }
+          rip.mesh.visible = true;
           const t = Math.min(1, (now - rip.startTime) / rip.duration);
           const ease = 1 - Math.pow(1 - t, 3);
           const sc = 0.4 + ease * 1.35;
@@ -587,21 +593,19 @@ export function Xiangqi3DCanvas({
     };
   }, [flipped]);
 
-  // Sync 32 Turned Wooden Pucks & Highlight Rings
+  // Sync 32 Turned Wooden Pucks ONLY when board, labelMode, flipped, or lastMove changes
   useEffect(() => {
     const piecesGroup = piecesGroupRef.current;
-    const highlightsGroup = highlightsGroupRef.current;
     const baseGeo = puckBaseGeoRef.current;
     const capGeo = puckCapGeoRef.current;
     const woodMat = puckWoodMatRef.current;
-    if (!piecesGroup || !highlightsGroup || !baseGeo || !capGeo || !woodMat) return;
+    if (!piecesGroup || !baseGeo || !capGeo || !woodMat) return;
 
     while (piecesGroup.children.length > 0) {
       piecesGroup.remove(piecesGroup.children.pop()!);
     }
     puckObjectsRef.current.clear();
 
-    let checkedKingCoord: XiangqiCoord | null = null;
     let pieceCount = 0;
     let boardSig = '';
 
@@ -614,10 +618,6 @@ export function Xiangqi3DCanvas({
         }
         pieceCount++;
         boardSig += `${piece.color[0]}${piece.type}`;
-
-        if (inCheck && piece.type === 'K' && piece.color === turn) {
-          checkedKingCoord = { r, c };
-        }
 
         const cacheKey = `${piece.color}-${piece.type}-${labelMode}`;
         let topMat = puckTexCacheRef.current.get(cacheKey);
@@ -649,7 +649,7 @@ export function Xiangqi3DCanvas({
       }
     }
 
-    // Trigger smooth 3D wooden puck arc + landing/capture ripple on new move
+    // Trigger smooth 3D wooden puck arc + arrival landing/capture ripple on new move
     const didBoardChange = prevBoardSigRef.current !== null && prevBoardSigRef.current !== boardSig;
     if (didBoardChange && lastMove) {
       const toKey = `${lastMove.to.r}-${lastMove.to.c}`;
@@ -683,10 +683,11 @@ export function Xiangqi3DCanvas({
           );
           rippleMesh.rotation.x = -Math.PI / 2;
           rippleMesh.position.set(toW.x, DECK_TOP_Y + 0.022, toW.z);
+          rippleMesh.visible = false;
           fxGroupRef.current.add(rippleMesh);
           ripplesRef.current.push({
             mesh: rippleMesh,
-            startTime: startNow,
+            startTime: startNow + (isCapture ? 310 : 300),
             duration: isCapture ? 520 : 440,
           });
         }
@@ -694,8 +695,13 @@ export function Xiangqi3DCanvas({
     }
     prevBoardSigRef.current = boardSig;
     prevPieceCountRef.current = pieceCount;
+  }, [board, flipped, labelMode, lastMove]);
 
-    // Rebuild 3D intersection highlights
+  // Decoupled 3D intersection highlight rings & legal target dots (never rebuilds 32 pucks on click)
+  useEffect(() => {
+    const highlightsGroup = highlightsGroupRef.current;
+    if (!highlightsGroup) return;
+
     while (highlightsGroup.children.length > 0) {
       const c = highlightsGroup.children.pop()!;
       disposeSceneResources(c);
@@ -703,6 +709,20 @@ export function Xiangqi3DCanvas({
     }
     checkedRingRef.current = null;
     legalPulseMeshesRef.current = [];
+
+    let checkedKingCoord: XiangqiCoord | null = null;
+    if (inCheck) {
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 9; c++) {
+          const piece = board[r]?.[c];
+          if (piece && piece.type === 'K' && piece.color === turn) {
+            checkedKingCoord = { r, c };
+            break;
+          }
+        }
+        if (checkedKingCoord) break;
+      }
+    }
 
     const addRing = (coord: XiangqiCoord, colorHex: string, innerR: number, outerR: number, yOff = 0.012) => {
       const { x, z } = coordToWorld(coord.r, coord.c);
@@ -748,7 +768,7 @@ export function Xiangqi3DCanvas({
         legalPulseMeshesRef.current.push(dot);
       }
     }
-  }, [board, flipped, inCheck, labelMode, lastMove, legalTargets, selected, turn]);
+  }, [board, flipped, inCheck, lastMove, legalTargets, selected, turn]);
 
   return (
     <div className="relative h-full w-full bg-[#0E1626]">

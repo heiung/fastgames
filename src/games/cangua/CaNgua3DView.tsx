@@ -13,7 +13,7 @@ import {
   type CaNguaMoveOption,
   type CaNguaPlayer,
 } from '@shared/games/cangua';
-import { playDiceSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playCaptureSfx, playDiceSfx, playLoseSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
 import {
   createBadgeTexture,
   createBeveledDieMesh,
@@ -339,6 +339,8 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         queue: number[];
         segT: number;
         mode: 'hop' | 'launch' | 'kicked';
+        delayLeft: number;
+        pendingKickPos: THREE.Vector3 | null;
       }
     >
   >(new Map());
@@ -349,21 +351,36 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
   const targetBeaconsRef = useRef<THREE.Group | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
   const diceSpinTimerRef = useRef(0);
-  const prevLogRef = useRef(st.logs.length);
+  const prevRollRef = useRef(st.rollCount ?? 0);
+  const prevMoveRef = useRef(st.moveCount ?? 0);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
 
   useEffect(() => {
-    if (st.logs.length > prevLogRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else if (st.turnPhase === 'SELECT_MOVE') {
-        playDiceSfx();
-        diceSpinTimerRef.current = 0.62;
-      } else {
-        playMoveSfx();
-      }
-      prevLogRef.current = st.logs.length;
+    const curRoll = st.rollCount ?? 0;
+    const curMove = st.moveCount ?? 0;
+
+    if (curRoll < prevRollRef.current) prevRollRef.current = curRoll;
+    if (curMove < prevMoveRef.current) prevMoveRef.current = curMove;
+
+    if (curRoll > prevRollRef.current) {
+      diceSpinTimerRef.current = 0.62;
+      playDiceSfx();
+      prevRollRef.current = curRoll;
     }
+
+    if (curMove > prevMoveRef.current) {
+      playMoveSfx();
+      prevMoveRef.current = curMove;
+    }
+
+    if (prevWinnerRef.current === null && st.winnerSeat !== null) {
+      if (st.winnerSeat === mySeatIndex) playWinSfx();
+      else if (mySeatIndex >= 0) playLoseSfx();
+    }
+    prevWinnerRef.current = st.winnerSeat;
+
     setSelectedHorseId(null);
-  }, [st.logs.length, st.turnPhase, st.winnerSeat, st.currentSeat]);
+  }, [st.rollCount, st.moveCount, st.turnPhase, st.winnerSeat, st.currentSeat, mySeatIndex]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -703,6 +720,8 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
           queue: [],
           segT: 0,
           mode: 'hop',
+          delayLeft: 0,
+          pendingKickPos: null,
         });
         clickableHorses.push(mesh);
       }
@@ -823,22 +842,26 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
           : []
       );
 
+      // Pass 1: enqueue non-kick movements first so attacker queue lengths are ready
       for (const p of cur.players) {
         for (const h of p.horses) {
           const key = `${p.seatIndex}-${h.id}`;
-          const mesh = horseMeshesRef.current.get(key);
-          if (!mesh) continue;
-
           let motion = horseMotionRef.current.get(key);
           if (!motion) {
-            motion = { currentRel: h.relPos, queue: [], segT: 0, mode: 'hop' };
+            motion = {
+              currentRel: h.relPos,
+              queue: [],
+              segT: 0,
+              mode: 'hop',
+              delayLeft: 0,
+              pendingKickPos: null,
+            };
             horseMotionRef.current.set(key, motion);
           }
 
-          // Enqueue step-by-step track/staircase hops whenever h.relPos updates
           const lastQueued =
             motion.queue.length > 0 ? motion.queue[motion.queue.length - 1] : motion.currentRel;
-          if (h.relPos !== lastQueued) {
+          if (h.relPos !== lastQueued && !(lastQueued >= 0 && h.relPos === -1)) {
             if (lastQueued >= 0 && h.relPos > lastQueued && h.relPos - lastQueued <= 14) {
               for (let step = lastQueued + 1; step <= h.relPos; step++) {
                 motion.queue.push(step);
@@ -851,33 +874,59 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
               }
               if (h.relPos > 14) motion.queue.push(h.relPos);
               motion.mode = 'launch';
-            } else if (lastQueued >= 0 && h.relPos === -1) {
-              // Kicked back to stable -> spawn crimson/gold shockwave ring at old board position!
-              const kickedFrom = getHorseTargetTransform(p, lastQueued, h.id).pos;
-              if (fxGroupRef.current) {
-                const sw = new THREE.Mesh(
-                  new THREE.RingGeometry(0.24, 0.44, 32),
-                  new THREE.MeshBasicMaterial({
-                    color: '#DC2626',
-                    side: THREE.DoubleSide,
-                    transparent: true,
-                    opacity: 0.92,
-                  })
-                );
-                sw.rotation.x = -Math.PI / 2;
-                sw.position.set(kickedFrom.x, kickedFrom.y + 0.04, kickedFrom.z);
-                fxGroupRef.current.add(sw);
-                shockwavesRef.current.push({ mesh: sw, startTime: now, duration: 560 });
-              }
-              motion.queue = [-1];
-              motion.segT = 0;
-              motion.mode = 'kicked';
             } else {
               motion.queue = [h.relPos];
               motion.segT = 0;
               motion.mode = 'hop';
             }
           }
+        }
+      }
+
+      // Pass 2: enqueue kicked horses delayed until attacker lands
+      for (const p of cur.players) {
+        for (const h of p.horses) {
+          const key = `${p.seatIndex}-${h.id}`;
+          const motion = horseMotionRef.current.get(key);
+          if (!motion) continue;
+          const lastQueued =
+            motion.queue.length > 0 ? motion.queue[motion.queue.length - 1] : motion.currentRel;
+          if (lastQueued >= 0 && h.relPos === -1) {
+            let attackerSegCount = 0;
+            if (lastQueued <= 55) {
+              const victimGlobal = getGlobalTrackIndex(p.colorIndex, lastQueued);
+              for (const p2 of cur.players) {
+                if (p2.seatIndex === p.seatIndex) continue;
+                for (const h2 of p2.horses) {
+                  if (
+                    h2.relPos >= 0 &&
+                    h2.relPos <= 55 &&
+                    getGlobalTrackIndex(p2.colorIndex, h2.relPos) === victimGlobal
+                  ) {
+                    const am = horseMotionRef.current.get(`${p2.seatIndex}-${h2.id}`);
+                    if (am) attackerSegCount = Math.max(attackerSegCount, am.queue.length);
+                  }
+                }
+              }
+            }
+            const delaySec = Math.min(0.95, Math.max(0.15, attackerSegCount * 0.095));
+            const kickedFrom = getHorseTargetTransform(p, lastQueued, h.id).pos;
+            motion.queue = [-1];
+            motion.segT = 0;
+            motion.mode = 'kicked';
+            motion.delayLeft = delaySec;
+            motion.pendingKickPos = kickedFrom.clone();
+          }
+        }
+      }
+
+      // Pass 3: interpolate all horses and trigger delayed kick impact
+      for (const p of cur.players) {
+        for (const h of p.horses) {
+          const key = `${p.seatIndex}-${h.id}`;
+          const mesh = horseMeshesRef.current.get(key);
+          const motion = horseMotionRef.current.get(key);
+          if (!mesh || !motion) continue;
 
           const isMovable = movableHorseIds.has(key);
           const isSel =
@@ -890,29 +939,61 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
             const nextRel = motion.queue[0];
             const fromT = getHorseTargetTransform(p, motion.currentRel, h.id);
             const toT = getHorseTargetTransform(p, nextRel, h.id);
-            const isLaunchOrKick =
-              motion.currentRel === -1 || nextRel === -1 || motion.mode === 'kicked';
-            const segDuration = isLaunchOrKick ? 0.36 : nextRel >= 56 ? 0.14 : 0.095;
-            motion.segT += dt / segDuration;
 
-            const t = Math.min(1, motion.segT);
-            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-            const jumpH = isLaunchOrKick ? 1.15 : nextRel >= 56 ? 0.48 : 0.34;
+            if (motion.delayLeft > 0) {
+              motion.delayLeft = Math.max(0, motion.delayLeft - dt);
+              mesh.position.x += (fromT.pos.x - mesh.position.x) * 0.25;
+              mesh.position.z += (fromT.pos.z - mesh.position.z) * 0.25;
+              mesh.position.y += (fromT.pos.y - mesh.position.y) * 0.25;
+              if (motion.delayLeft <= 0 && motion.pendingKickPos) {
+                if (fxGroupRef.current) {
+                  const sw = new THREE.Mesh(
+                    new THREE.RingGeometry(0.24, 0.44, 32),
+                    new THREE.MeshBasicMaterial({
+                      color: '#DC2626',
+                      side: THREE.DoubleSide,
+                      transparent: true,
+                      opacity: 0.92,
+                    })
+                  );
+                  sw.rotation.x = -Math.PI / 2;
+                  sw.position.set(
+                    motion.pendingKickPos.x,
+                    motion.pendingKickPos.y + 0.04,
+                    motion.pendingKickPos.z
+                  );
+                  fxGroupRef.current.add(sw);
+                  shockwavesRef.current.push({ mesh: sw, startTime: now, duration: 560 });
+                }
+                playCaptureSfx(true);
+                motion.pendingKickPos = null;
+              }
+            } else {
+              const isLaunchOrKick =
+                motion.currentRel === -1 || nextRel === -1 || motion.mode === 'kicked';
+              const segDuration = isLaunchOrKick ? 0.36 : nextRel >= 56 ? 0.14 : 0.095;
+              motion.segT += dt / segDuration;
 
-            mesh.position.x = fromT.pos.x + (toT.pos.x - fromT.pos.x) * ease;
-            mesh.position.z = fromT.pos.z + (toT.pos.z - fromT.pos.z) * ease;
-            const baseY = fromT.pos.y + (toT.pos.y - fromT.pos.y) * ease;
-            mesh.position.y = baseY + Math.sin(t * Math.PI) * jumpH;
-            mesh.rotation.y = shortestAngleLerp(mesh.rotation.y, toT.rotY, 0.28);
-            mesh.rotation.x = -Math.sin(t * Math.PI) * (isLaunchOrKick ? 0.34 : 0.24);
+              const t = Math.min(1, motion.segT);
+              const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+              const jumpH = isLaunchOrKick ? 1.15 : nextRel >= 56 ? 0.48 : 0.34;
 
-            if (motion.segT >= 1) {
-              motion.currentRel = nextRel;
-              motion.queue.shift();
-              motion.segT = 0;
-              if (motion.queue.length === 0) {
-                motion.mode = 'hop';
-                mesh.rotation.x = 0;
+              mesh.position.x = fromT.pos.x + (toT.pos.x - fromT.pos.x) * ease;
+              mesh.position.z = fromT.pos.z + (toT.pos.z - fromT.pos.z) * ease;
+              const baseY = fromT.pos.y + (toT.pos.y - fromT.pos.y) * ease;
+              mesh.position.y = baseY + Math.sin(t * Math.PI) * jumpH;
+              mesh.rotation.y = shortestAngleLerp(mesh.rotation.y, toT.rotY, 0.28);
+              mesh.rotation.x = -Math.sin(t * Math.PI) * (isLaunchOrKick ? 0.34 : 0.24);
+
+              if (motion.segT >= 1) {
+                motion.currentRel = nextRel;
+                motion.queue.shift();
+                motion.segT = 0;
+                if (motion.queue.length === 0) {
+                  motion.mode = 'hop';
+                  motion.pendingKickPos = null;
+                  mesh.rotation.x = 0;
+                }
               }
             }
           } else {
@@ -1049,53 +1130,62 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         ? st.legalMoves.filter((m) => m.horseId === selectedHorseId)
         : st.legalMoves;
 
-    // Deduplicate beacons by targetRelPos so destination rings never Z-fight
-    const byTarget = new Map<number, CaNguaMoveOption>();
+    // Group beacons by targetRelPos so overlapping moves from multiple horses are ALL preserved without Z-fighting
+    const byTarget = new Map<number, CaNguaMoveOption[]>();
     for (const m of movesToShow) {
-      const existing = byTarget.get(m.targetRelPos);
-      if (!existing || m.kicksEnemy) byTarget.set(m.targetRelPos, m);
+      const list = byTarget.get(m.targetRelPos);
+      if (list) list.push(m);
+      else byTarget.set(m.targetRelPos, [m]);
     }
 
-    byTarget.forEach((move) => {
-      const { pos } = getHorseTargetTransform(myPlayer, move.targetRelPos, move.horseId);
-      const beacon = new THREE.Group();
-      beacon.position.set(pos.x, pos.y + 0.02, pos.z);
+    byTarget.forEach((moves) => {
+      const multi = moves.length > 1;
+      moves.forEach((move, idx) => {
+        const { pos } = getHorseTargetTransform(myPlayer, move.targetRelPos, move.horseId);
+        const beacon = new THREE.Group();
+        const fanRadius = multi ? 0.24 : 0;
+        const fanAngle = multi ? (idx / moves.length) * Math.PI * 2 + Math.PI / 4 : 0;
+        const offsetX = Math.cos(fanAngle) * fanRadius;
+        const offsetZ = Math.sin(fanAngle) * fanRadius;
+        beacon.position.set(pos.x + offsetX, pos.y + 0.02 + idx * 0.004, pos.z + offsetZ);
 
-      const accent = move.kicksEnemy ? '#DC2626' : '#16A34A';
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.28, 0.44, 24),
-        new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2;
+        const accent = move.kicksEnemy ? '#DC2626' : '#16A34A';
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(multi ? 0.18 : 0.28, multi ? 0.29 : 0.44, 24),
+          new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
 
-      const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.26, 0.26, 0.04, 20),
-        new THREE.MeshStandardMaterial({
-          color: accent,
-          emissive: accent,
-          emissiveIntensity: 0.7,
-          roughness: 0.3,
-        })
-      );
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(multi ? 0.17 : 0.26, multi ? 0.17 : 0.26, 0.04, 20),
+          new THREE.MeshStandardMaterial({
+            color: accent,
+            emissive: accent,
+            emissiveIntensity: 0.7,
+            roughness: 0.3,
+          })
+        );
 
-      const labelTex = createBadgeTexture(shortBeaconLabel(move), accent, '#FFFFFF');
-      const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: labelTex, transparent: true })
-      );
-      sprite.scale.set(0.95, 0.34, 1);
-      sprite.position.y = 0.56;
+        const labelText = multi ? `#${move.horseId + 1} ${shortBeaconLabel(move)}` : shortBeaconLabel(move);
+        const labelTex = createBadgeTexture(labelText, accent, '#FFFFFF');
+        const sprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: labelTex, transparent: true })
+        );
+        sprite.scale.set(multi ? 1.05 : 0.95, 0.34, 1);
+        sprite.position.y = 0.56 + idx * 0.3;
 
-      const hitCyl = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.46, 0.46, 0.8, 12),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      hitCyl.position.y = 0.35;
+        const hitCyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(multi ? 0.32 : 0.46, multi ? 0.32 : 0.46, 0.8 + idx * 0.2, 12),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitCyl.position.y = 0.35 + idx * 0.12;
 
-      beacon.add(ring, disc, sprite, hitCyl);
-      beacon.traverse((o) => {
-        o.userData = { moveId: move.id };
+        beacon.add(ring, disc, sprite, hitCyl);
+        beacon.traverse((o) => {
+          o.userData = { moveId: move.id };
+        });
+        group.add(beacon);
       });
-      group.add(beacon);
     });
   }, [mySeatIndex, selectedHorseId, st.currentSeat, st.legalMoves, st.players, st.turnPhase]);
 
@@ -1192,32 +1282,36 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
                 </>
               )}
               {st.turnPhase === 'SELECT_MOVE' && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  <span className="text-[11px] text-amber-300 font-semibold">
-                    {selectedHorseId !== null
-                      ? `Ngựa #${selectedHorseId + 1}: Bấm ô phát sáng trên bàn`
-                      : 'Bấm Ngựa sáng vàng hoặc Ô đích phát sáng trên bàn:'}
-                  </span>
-                  {visibleMoves.slice(0, 4).map((move) => (
-                    <Button
-                      key={move.id}
-                      variant={move.kicksEnemy ? 'primary' : 'accent'}
-                      size="sm"
-                      className="h-7 px-2.5 text-[11px]"
-                      onClick={() => onAction({ type: 'MOVE', moveId: move.id })}
-                    >
-                      {move.label}
-                    </Button>
-                  ))}
-                  {selectedHorseId !== null && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedHorseId(null)}
-                      className="text-[11px] text-neutral-300 hover:text-white underline px-1 cursor-pointer"
-                    >
-                      Bỏ chọn
-                    </button>
-                  )}
+                <div className="flex flex-col items-center gap-1.5 max-w-full">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-amber-300 font-semibold">
+                      {selectedHorseId !== null
+                        ? `Ngựa #${selectedHorseId + 1}: Bấm ô phát sáng trên bàn`
+                        : 'Bấm Ngựa sáng vàng hoặc Ô đích phát sáng trên bàn:'}
+                    </span>
+                    {selectedHorseId !== null && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHorseId(null)}
+                        className="text-[11px] text-neutral-300 hover:text-white underline px-1 cursor-pointer shrink-0"
+                      >
+                        Bỏ chọn
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto max-w-[calc(100vw-48px)] sm:max-w-[740px] pb-0.5">
+                    {visibleMoves.map((move) => (
+                      <Button
+                        key={move.id}
+                        variant={move.kicksEnemy ? 'primary' : 'accent'}
+                        size="sm"
+                        className="h-7 px-2.5 text-[11px] shrink-0"
+                        onClick={() => onAction({ type: 'MOVE', moveId: move.id })}
+                      >
+                        {move.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               )}
             </>
@@ -1229,7 +1323,7 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         </div>
       </div>
 
-      <VictoryCelebration active={st.turnPhase === 'GAME_OVER' && st.winnerSeat !== null} />
+      <VictoryCelebration active={st.turnPhase === 'GAME_OVER' && st.winnerSeat !== null && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

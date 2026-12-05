@@ -13,7 +13,13 @@ import {
 } from 'lucide-react';
 import type { GoBoardSize, StandardGameViewProps } from '@shared/types';
 import type { GoState, GoStone } from '@shared/games/go';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCaptureSfx,
+  playLoseSfx,
+  playStoneSnapSfx,
+  playTone,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
@@ -197,6 +203,9 @@ function Go3DCanvas({
   const stoneMeshesRef = useRef<Map<number, { mesh: THREE.Mesh; color: 'B' | 'W'; bornAt: number }>>(
     new Map()
   );
+  const capturingStonesRef = useRef<
+    Array<{ mesh: THREE.Mesh; startTime: number; duration: number; startY: number }>
+  >([]);
   const ripplesRef = useRef<
     Array<{ mesh: THREE.Mesh; startTime: number; duration: number; maxScale: number }>
   >([]);
@@ -595,6 +604,7 @@ function Go3DCanvas({
 
     // Reset stone mesh tracking for this fresh scene
     stoneMeshesRef.current.clear();
+    capturingStonesRef.current = [];
     ripplesRef.current = [];
     prevBoardRef.current = null;
 
@@ -629,6 +639,22 @@ function Go3DCanvas({
         }
       });
 
+      // Lift & shrink captured stones out smoothly over 300ms
+      for (let i = capturingStonesRef.current.length - 1; i >= 0; i--) {
+        const cap = capturingStonesRef.current[i];
+        const t = (now - cap.startTime) / cap.duration;
+        if (t >= 1) {
+          stonesGroup.remove(cap.mesh);
+          capturingStonesRef.current.splice(i, 1);
+        } else {
+          const clamped = Math.max(0, t);
+          const ease = 1 - Math.pow(1 - clamped, 2);
+          cap.mesh.position.y = cap.startY + ease * 0.78;
+          const sc = Math.max(0.01, 1 - clamped);
+          cap.mesh.scale.set(sc, sc, sc);
+        }
+      }
+
       // Capture / placement ripples
       for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
         const rp = ripplesRef.current[i];
@@ -660,6 +686,7 @@ function Go3DCanvas({
       renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       stoneMeshesRef.current.clear();
+      capturingStonesRef.current = [];
       ripplesRef.current = [];
       stonesGroupRef.current = null;
       fxGroupRef.current = null;
@@ -682,12 +709,22 @@ function Go3DCanvas({
     const now = performance.now();
     const isInitialSync = prevBoardRef.current === null;
     const currentMap = stoneMeshesRef.current;
+    const capturedIdxSet = new Set(lastCapturedIndices);
 
-    // Remove stones no longer present or changed color
+    // Remove stones no longer present or changed color (animate captured stones lifting & shrinking out over 300ms)
     currentMap.forEach((entry, idx) => {
       if (board[idx] !== entry.color) {
-        stonesGroup.remove(entry.mesh);
         currentMap.delete(idx);
+        if (!isInitialSync && board[idx] === null && capturedIdxSet.has(idx)) {
+          capturingStonesRef.current.push({
+            mesh: entry.mesh,
+            startTime: now,
+            duration: 300,
+            startY: entry.mesh.position.y,
+          });
+        } else {
+          stonesGroup.remove(entry.mesh);
+        }
       }
     });
 
@@ -781,9 +818,12 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resetTrigger, setResetTrigger] = useState(0);
+  const [confirmBoardSize, setConfirmBoardSize] = useState<GoBoardSize | null>(null);
 
   const prevMoveRef = useRef<number>(st?.moveCount ?? 0);
+  const prevWinnerRef = useRef<number | null>(st?.winnerSeat ?? null);
   const errorTimerRef = useRef<number | null>(null);
+  const confirmTimerRef = useRef<number | null>(null);
 
   const handleWebglError = useCallback(() => {
     setViewMode('2d');
@@ -805,17 +845,47 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
       if (errorTimerRef.current !== null) {
         window.clearTimeout(errorTimerRef.current);
       }
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
     };
   }, []);
 
   useEffect(() => {
+    setConfirmBoardSize(null);
+  }, [boardSize, st?.moveCount === 0]);
+
+  useEffect(() => {
     if (!st) return;
-    if (st.moveCount > prevMoveRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const moved = st.moveCount > prevMoveRef.current;
+    const winnerJustSet = st.winnerSeat !== null && prevWinnerRef.current === null;
+    let capTimer: number | null = null;
+
+    if (winnerJustSet) {
+      if (mySeatIndex >= 0 && st.winnerSeat === mySeatIndex) {
+        playWinSfx();
+      } else if (st.winnerSeat !== -1) {
+        playLoseSfx();
+      }
+    } else if (moved) {
+      if (st.lastMove?.pass) {
+        playTone(390, 0.08, 'sine', 0.05);
+      } else {
+        playStoneSnapSfx();
+        if (st.lastCapturedIndices.length > 0) {
+          const heavy = st.lastCapturedIndices.length >= 3;
+          capTimer = window.setTimeout(() => playCaptureSfx(heavy), 55);
+        }
+      }
     }
+
     prevMoveRef.current = st.moveCount;
-  }, [st?.moveCount, st?.winnerSeat]);
+    prevWinnerRef.current = st.winnerSeat;
+
+    return () => {
+      if (capTimer !== null) window.clearTimeout(capTimer);
+    };
+  }, [st?.moveCount, st?.winnerSeat, st?.lastMove?.pass, st?.lastCapturedIndices.length, mySeatIndex]);
 
   const dispatchAction = useCallback(
     async (action: Record<string, unknown>) => {
@@ -894,22 +964,51 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
           <div className="flex items-center rounded-xl border border-white/15 bg-slate-950/80 p-0.5 backdrop-blur-md">
             {([9, 13, 19] as GoBoardSize[]).map((sz) => {
               const active = boardSize === sz;
+              const awaitingConfirm = confirmBoardSize === sz;
               return (
                 <button
                   key={sz}
                   type="button"
                   disabled={!isHost || active}
-                  onClick={() => void dispatchAction({ type: 'SET_BOARD_SIZE', boardSize: sz })}
-                  title={isHost ? `Đổi sang bàn ${sz}×${sz}` : `Bàn ${sz}×${sz}`}
+                  onClick={() => {
+                    if (st.moveCount > 0 && !isGameOver && !awaitingConfirm) {
+                      setConfirmBoardSize(sz);
+                      if (confirmTimerRef.current !== null) {
+                        window.clearTimeout(confirmTimerRef.current);
+                      }
+                      confirmTimerRef.current = window.setTimeout(() => {
+                        setConfirmBoardSize(null);
+                        confirmTimerRef.current = null;
+                      }, 3500);
+                      return;
+                    }
+                    setConfirmBoardSize(null);
+                    if (confirmTimerRef.current !== null) {
+                      window.clearTimeout(confirmTimerRef.current);
+                      confirmTimerRef.current = null;
+                    }
+                    void dispatchAction({ type: 'SET_BOARD_SIZE', boardSize: sz });
+                  }}
+                  title={
+                    !isHost
+                      ? `Bàn ${sz}×${sz}`
+                      : awaitingConfirm
+                      ? `Bấm lần nữa để reset sang bàn ${sz}×${sz}`
+                      : st.moveCount > 0 && !isGameOver
+                      ? `Đổi sang bàn ${sz}×${sz} (sẽ tạo ván mới)`
+                      : `Đổi sang bàn ${sz}×${sz}`
+                  }
                   className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
                     active
                       ? 'bg-amber-500 text-slate-950'
+                      : awaitingConfirm
+                      ? 'bg-rose-600 text-white animate-pulse cursor-pointer'
                       : isHost
                       ? 'text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer'
                       : 'text-slate-500 cursor-default'
                   }`}
                 >
-                  {sz}×{sz}
+                  {awaitingConfirm ? `Đổi ${sz}×${sz}?` : `${sz}×${sz}`}
                 </button>
               );
             })}
@@ -1079,21 +1178,23 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
                       );
                     })}
 
-                    {/* Capture ripples */}
+                    {/* Animated capture sonar ripples */}
                     {Array.from(capturedSet).map((idx) => {
                       const r = Math.floor(idx / boardSize);
                       const c = idx % boardSize;
+                      const capX = pad + c * step;
+                      const capY = pad + r * step;
                       return (
                         <circle
-                          key={`cap-${idx}`}
-                          cx={pad + c * step}
-                          cy={pad + r * step}
-                          r={stoneR * 0.9}
-                          fill="none"
-                          stroke="#D97706"
-                          strokeWidth={4}
-                          strokeDasharray="6 4"
-                          opacity={0.75}
+                          key={`cap-${idx}-${st.moveCount}`}
+                          cx={capX}
+                          cy={capY}
+                          r={stoneR * 0.92}
+                          fill="rgba(245, 158, 11, 0.16)"
+                          stroke="#F59E0B"
+                          strokeWidth={boardSize === 19 ? 3.5 : 5}
+                          className="animate-fg-sonar"
+                          style={{ transformOrigin: `${capX}px ${capY}px` }}
                         />
                       );
                     })}
@@ -1136,7 +1237,11 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
                             />
                           )}
                           {cell && (
-                            <>
+                            <g
+                              key={isLast ? `stone-${idx}-${st.moveCount}` : `stone-${idx}`}
+                              className={isLast ? 'animate-fg-pop' : undefined}
+                              style={isLast ? { transformOrigin: `${cx}px ${cy}px` } : undefined}
+                            >
                               <circle
                                 cx={cx + stoneR * 0.12}
                                 cy={cy + stoneR * 0.14}
@@ -1161,7 +1266,7 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
                                   strokeWidth={boardSize === 19 ? 2.6 : 3.6}
                                 />
                               )}
-                            </>
+                            </g>
                           )}
                         </g>
                       );
@@ -1223,7 +1328,7 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
         </div>
       )}
 
-      <VictoryCelebration active={isGameOver} />
+      <VictoryCelebration active={mySeatIndex >= 0 && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

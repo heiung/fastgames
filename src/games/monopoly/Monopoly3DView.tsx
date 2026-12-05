@@ -22,7 +22,7 @@ import {
   type MonopolyGameState,
   type MonopolySpace,
 } from '@shared/games/monopoly';
-import { playDiceSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playCaptureSfx, playDiceSfx, playLoseSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
 import {
   createBadgeTexture,
   createBeveledDieMesh,
@@ -413,7 +413,9 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
 
-  const prevDiceRef = useRef(`${st.dice[0]}-${st.dice[1]}-${st.logs.length}`);
+  const prevRollRef = useRef(st.rollCount ?? 0);
+  const prevActionRef = useRef(st.actionCount ?? 0);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
   const prevCashRef = useRef<Record<number, number>>({});
   const tokenGroupsRef = useRef<Map<number, THREE.Group>>(new Map());
   const tokenMotionRef = useRef<
@@ -424,6 +426,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
         queue: number[];
         segT: number;
         highArc: boolean;
+        segDur: number;
       }
     >
   >(new Map());
@@ -439,18 +442,35 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
   const diceSpinTimerRef = useRef(0);
 
   useEffect(() => {
-    const key = `${st.dice[0]}-${st.dice[1]}-${st.logs.length}`;
-    if (key !== prevDiceRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else if (st.turnPhase === 'BUY_DECISION' || st.turnPhase === 'END_TURN_READY') {
-        playDiceSfx();
-        diceSpinTimerRef.current = 0.68;
+    const curRoll = st.rollCount ?? 0;
+    const curAction = st.actionCount ?? 0;
+
+    if (curRoll < prevRollRef.current) prevRollRef.current = curRoll;
+    if (curAction < prevActionRef.current) prevActionRef.current = curAction;
+
+    if (curRoll > prevRollRef.current) {
+      diceSpinTimerRef.current = 0.68;
+      playDiceSfx();
+      prevRollRef.current = curRoll;
+      prevActionRef.current = curAction;
+    } else if (curAction > prevActionRef.current) {
+      if (
+        st.turnPhase === 'DEBT_RESOLUTION' ||
+        /mua|xây|PHÁ SẢN|nợ|Tù/i.test(st.lastActionText)
+      ) {
+        playCaptureSfx();
       } else {
         playMoveSfx();
       }
-      prevDiceRef.current = key;
+      prevActionRef.current = curAction;
     }
-  }, [st.dice, st.logs.length, st.turnPhase, st.winnerSeat]);
+
+    if (prevWinnerRef.current === null && st.winnerSeat !== null) {
+      if (st.winnerSeat === mySeatIndex) playWinSfx();
+      else if (mySeatIndex >= 0) playLoseSfx();
+    }
+    prevWinnerRef.current = st.winnerSeat;
+  }, [st.rollCount, st.actionCount, st.turnPhase, st.winnerSeat, st.lastActionText, mySeatIndex]);
 
   // Track cash deltas per player for floating +$ / -$ HUD pills
   useEffect(() => {
@@ -817,6 +837,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
         queue: [],
         segT: 0,
         highArc: false,
+        segDur: 0.11,
       });
     }
 
@@ -970,23 +991,32 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
 
         let motion = tokenMotionRef.current.get(p.seatIndex);
         if (!motion) {
-          motion = { currentSpace: p.position, queue: [], segT: 0, highArc: false };
+          motion = { currentSpace: p.position, queue: [], segT: 0, highArc: false, segDur: 0.11 };
           tokenMotionRef.current.set(p.seatIndex, motion);
         }
 
         const lastQueued =
           motion.queue.length > 0 ? motion.queue[motion.queue.length - 1] : motion.currentSpace;
         if (p.position !== lastQueued) {
+          const backSteps = (lastQueued - p.position + 40) % 40;
           const fwd = (p.position - lastQueued + 40) % 40;
-          if (fwd > 0 && fwd <= 14 && !p.inJail) {
-            for (let step = 1; step <= fwd; step++) {
-              motion.queue.push((lastQueued + step) % 40);
-            }
-            if (motion.queue.length === fwd) motion.highArc = false;
-          } else {
+          if (p.inJail) {
             motion.queue = [p.position];
             motion.segT = 0;
             motion.highArc = true;
+            motion.segDur = 0.48;
+          } else if (backSteps >= 1 && backSteps <= 4) {
+            for (let step = 1; step <= backSteps; step++) {
+              motion.queue.push((lastQueued - step + 40) % 40);
+            }
+            motion.highArc = false;
+            motion.segDur = 0.11;
+          } else if (fwd > 0) {
+            for (let step = 1; step <= fwd; step++) {
+              motion.queue.push((lastQueued + step) % 40);
+            }
+            motion.highArc = false;
+            motion.segDur = fwd > 14 ? 0.055 : 0.11;
           }
         }
 
@@ -1006,7 +1036,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
             cur.players.length,
             isFinal ? p.inJail : false
           );
-          const segDur = motion.highArc ? 0.48 : 0.11;
+          const segDur = motion.highArc ? 0.48 : motion.segDur;
           motion.segT += dt / segDur;
           const t = Math.min(1, motion.segT);
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -1693,7 +1723,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
         </div>
       </div>
 
-      <VictoryCelebration active={st.turnPhase === 'GAME_OVER' && st.winnerSeat !== null} />
+      <VictoryCelebration active={st.turnPhase === 'GAME_OVER' && st.winnerSeat !== null && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

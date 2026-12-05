@@ -35,6 +35,13 @@ export interface EKPendingAction {
   targetSeat?: number;
   nopeCount: number;
   nopeDeadline: number;
+  nopePassedSeats: number[];
+}
+
+export interface EKBombEvent {
+  seq: number;
+  victimSeat: number;
+  defused: boolean;
 }
 
 export interface EKState {
@@ -48,6 +55,7 @@ export interface EKState {
   pendingFavor: { requesterSeat: number; targetSeat: number } | null;
   pendingKittenSeat: number | null;
   futurePeek: { seatIndex: number; cards: EKCardType[] } | null;
+  lastBombEvent: EKBombEvent | null;
   logs: string[];
   moveCount: number;
   winnerSeat: number | null;
@@ -74,6 +82,7 @@ export interface EKViewState {
   pendingFavor: EKState['pendingFavor'];
   pendingKittenSeat: number | null;
   myFutureTop3: EKCardType[] | null;
+  lastBombEvent: EKBombEvent | null;
   logs: string[];
   moveCount: number;
   winnerSeat: number | null;
@@ -126,11 +135,17 @@ function cloneEKState(state: EKState): EKState {
     })),
     deck: state.deck.map((c) => ({ ...c })),
     discardPile: state.discardPile.map((c) => ({ ...c })),
-    pendingAction: state.pendingAction ? { ...state.pendingAction } : null,
+    pendingAction: state.pendingAction
+      ? {
+          ...state.pendingAction,
+          nopePassedSeats: [...(state.pendingAction.nopePassedSeats ?? [])],
+        }
+      : null,
     pendingFavor: state.pendingFavor ? { ...state.pendingFavor } : null,
     futurePeek: state.futurePeek
       ? { seatIndex: state.futurePeek.seatIndex, cards: [...state.futurePeek.cards] }
       : null,
+    lastBombEvent: state.lastBombEvent ? { ...state.lastBombEvent } : null,
     logs: [...state.logs],
   };
 }
@@ -343,6 +358,7 @@ export function createExplodingKittensState(
     pendingFavor: null,
     pendingKittenSeat: null,
     futurePeek: null,
+    lastBombEvent: null,
     logs: [
       `Mèo Nổ bắt đầu! Mỗi người có 7 lá + 1 Gỡ Bom. Trong cọc có ${kittenCount} quả bom Mèo Nổ.`,
     ],
@@ -358,8 +374,9 @@ export function getExplodingKittensActiveSeat(state: EKState): number | null {
   if (state.phase === 'INSERT_KITTEN') return state.pendingKittenSeat;
   if (state.phase === 'PENDING_NOPE' && state.pendingAction) {
     const pending = state.pendingAction;
+    const passed = new Set(pending.nopePassedSeats ?? []);
     if (pending.nopeCount % 2 === 0) {
-      if (typeof pending.targetSeat === 'number') {
+      if (typeof pending.targetSeat === 'number' && !passed.has(pending.targetSeat)) {
         const target = getPlayerBySeat(state, pending.targetSeat);
         if (target && target.alive && target.hand.some((c) => c.type === 'NOPE')) {
           return target.seatIndex;
@@ -369,17 +386,37 @@ export function getExplodingKittensActiveSeat(state: EKState): number | null {
         (p) =>
           p.alive &&
           p.seatIndex !== pending.actorSeat &&
+          !passed.has(p.seatIndex) &&
           p.hand.some((c) => c.type === 'NOPE')
       );
       if (otherNoper) return otherNoper.seatIndex;
-      return pending.actorSeat;
+      const otherAliveUnpassed = state.players.find(
+        (p) =>
+          p.alive &&
+          p.seatIndex !== pending.actorSeat &&
+          !passed.has(p.seatIndex)
+      );
+      if (otherAliveUnpassed) return otherAliveUnpassed.seatIndex;
+      return null;
     } else {
-      // Currently Noped: give actor priority if they hold NOPE to counter-Nope ("Yup")
+      // Currently Noped: give actor priority if they hold NOPE and haven't passed
       const actor = getPlayerBySeat(state, pending.actorSeat);
-      if (actor && actor.alive && actor.hand.some((c) => c.type === 'NOPE')) {
+      if (
+        actor &&
+        actor.alive &&
+        !passed.has(actor.seatIndex) &&
+        actor.hand.some((c) => c.type === 'NOPE')
+      ) {
         return actor.seatIndex;
       }
-      return pending.actorSeat;
+      const anyUnpassedNoper = state.players.find(
+        (p) =>
+          p.alive &&
+          !passed.has(p.seatIndex) &&
+          p.hand.some((c) => c.type === 'NOPE')
+      );
+      if (anyUnpassedNoper) return anyUnpassedNoper.seatIndex;
+      return null;
     }
   }
   return state.currentSeat;
@@ -439,6 +476,7 @@ export function applyExplodingKittensAction(
       next.discardPile.push(nopeCard);
       next.pendingAction!.nopeCount += 1;
       next.pendingAction!.nopeDeadline = now + NOPE_EXTEND_MS;
+      next.pendingAction!.nopePassedSeats = [];
       next.moveCount += 1;
       const isYup = next.pendingAction!.nopeCount % 2 === 0;
       pushLog(
@@ -447,6 +485,25 @@ export function applyExplodingKittensAction(
           ? `${nextActor.name} tung NOPE chồng ngược (YUP!) — hành động được phục hồi!`
           : `${nextActor.name} tung lá CHẶN (NOPE!) để vô hiệu hóa hành động!`
       );
+      return { state: next };
+    }
+
+    if (type === 'PASS_NOPE') {
+      const next = cloneEKState(state);
+      const pending = next.pendingAction!;
+      if (!pending.nopePassedSeats.includes(seatIndex)) {
+        pending.nopePassedSeats.push(seatIndex);
+      }
+      const otherAliveSeats = next.players
+        .filter((p) => p.alive && p.seatIndex !== pending.actorSeat)
+        .map((p) => p.seatIndex);
+      const allOthersPassed = otherAliveSeats.every((s) =>
+        pending.nopePassedSeats.includes(s)
+      );
+      if (allOthersPassed) {
+        executePendingEffect(next);
+      }
+      next.moveCount += 1;
       return { state: next };
     }
 
@@ -562,6 +619,7 @@ export function applyExplodingKittensAction(
       ...(typeof targetSeat === 'number' ? { targetSeat } : {}),
       nopeCount: 0,
       nopeDeadline: now + NOPE_WINDOW_MS,
+      nopePassedSeats: [],
     };
 
     if (someoneElseHasNope(next, seatIndex)) {
@@ -620,6 +678,7 @@ export function applyExplodingKittensAction(
       targetSeat: target.seatIndex,
       nopeCount: 0,
       nopeDeadline: now + NOPE_WINDOW_MS,
+      nopePassedSeats: [],
     };
 
     if (someoneElseHasNope(next, seatIndex)) {
@@ -658,12 +717,18 @@ export function applyExplodingKittensAction(
     }
 
     if (drawn.type === 'EXPLODING_KITTEN') {
+      const nextBombSeq = (next.lastBombEvent?.seq ?? 0) + 1;
       const defuseIdx = nextActor.hand.findIndex((c) => c.type === 'DEFUSE');
       if (defuseIdx >= 0) {
         const [defuseCard] = nextActor.hand.splice(defuseIdx, 1);
         next.discardPile.push(defuseCard);
         next.phase = 'INSERT_KITTEN';
         next.pendingKittenSeat = seatIndex;
+        next.lastBombEvent = {
+          seq: nextBombSeq,
+          victimSeat: seatIndex,
+          defused: true,
+        };
         pushLog(
           next,
           `${nextActor.name} rút trúng MÈO NỔ nhưng đã dùng lá Gỡ Bom kịp thời!`
@@ -676,6 +741,11 @@ export function applyExplodingKittensAction(
       nextActor.hand = [];
       nextActor.alive = false;
       next.futurePeek = null;
+      next.lastBombEvent = {
+        seq: nextBombSeq,
+        victimSeat: seatIndex,
+        defused: false,
+      };
       pushLog(next, `BÙM! ${nextActor.name} rút phải Mèo Nổ và không có Gỡ Bom — bị loại!`);
 
       const alivePlayers = next.players.filter((p) => p.alive);
@@ -742,6 +812,9 @@ export function pickExplodingKittensAIAction(
   // 1. Resolve PENDING_NOPE
   if (state.phase === 'PENDING_NOPE' && state.pendingAction) {
     const pending = state.pendingAction;
+    if ((pending.nopePassedSeats ?? []).includes(seatIndex)) {
+      return null;
+    }
     const nopeCard = actor.hand.find((c) => c.type === 'NOPE');
     const isTargeted = pending.targetSeat === seatIndex;
     const nextAfterActor = getNextAliveSeat(state, pending.actorSeat);
@@ -772,7 +845,7 @@ export function pickExplodingKittensAIAction(
         return { type: 'PLAY_NOPE', cardId: nopeCard.id };
       }
     }
-    return { type: 'RESOLVE_PENDING' };
+    return { type: 'PASS_NOPE' };
   }
 
   // 2. Resolve FAVOR_PICK (give least valuable card)
@@ -925,13 +998,19 @@ export function sanitizeExplodingKittensState(
     topDiscard: topCard,
     currentSeat: state.currentSeat,
     turnsRemaining: state.turnsRemaining,
-    pendingAction: state.pendingAction ? { ...state.pendingAction } : null,
+    pendingAction: state.pendingAction
+      ? {
+          ...state.pendingAction,
+          nopePassedSeats: [...(state.pendingAction.nopePassedSeats ?? [])],
+        }
+      : null,
     pendingFavor: state.pendingFavor ? { ...state.pendingFavor } : null,
     pendingKittenSeat: state.pendingKittenSeat,
     myFutureTop3:
       state.futurePeek && state.futurePeek.seatIndex === mySeat
         ? [...state.futurePeek.cards]
         : null,
+    lastBombEvent: state.lastBombEvent ? { ...state.lastBombEvent } : null,
     logs: [...state.logs],
     moveCount: state.moveCount,
     winnerSeat: state.winnerSeat,

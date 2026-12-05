@@ -13,6 +13,7 @@ import {
   advanceWerewolfPhase,
   applyWerewolfAction,
   createWerewolfState,
+  sanitizeWerewolfStateForPlayer,
 } from '../shared/games/werewolf';
 
 describe('3D Game Engines (Monopoly, Cờ Cá Ngựa, Ma Sói)', () => {
@@ -26,10 +27,14 @@ describe('3D Game Engines (Monopoly, Cờ Cá Ngựa, Ma Sói)', () => {
     st = applyMonopolyAction(st, 0, { type: 'ROLL_DICE', forcedDice: [1, 2] }).state;
     expect(st.turnPhase).toBe('BUY_DECISION');
     expect(st.players[0].position).toBe(3);
+    expect(st.rollCount).toBe(1);
 
     st = applyMonopolyAction(st, 0, { type: 'BUY_PROPERTY' }).state;
     expect(st.properties[3].ownerSeat).toBe(0);
     expect(st.players[0].cash).toBe(1440);
+    // Buying property does NOT increment rollCount (prevents false dice re-spins)
+    expect(st.rollCount).toBe(1);
+    expect(st.actionCount).toBeGreaterThanOrEqual(2);
 
     // Even building: owning only 1 brown property cannot build
     expect(canBuildHouseOn(st, 0, 3)).toBe(false);
@@ -49,18 +54,22 @@ describe('3D Game Engines (Monopoly, Cờ Cá Ngựa, Ma Sói)', () => {
       { seatIndex: 1, name: 'Xanh' },
     ]);
 
-    // Roll [2, 3] cannot deploy from stable
+    // Roll [2, 3] cannot deploy from stable, yet rollCount still increments monotonically
     st = rollCaNguaDice(st, 0, [2, 3]).state;
     expect(st.turnPhase).toBe('WAIT_ROLL');
     expect(st.currentSeat).toBe(1);
+    expect(st.rollCount).toBe(1);
 
     // Player 1 rolls [1, 6] -> can deploy!
     st = rollCaNguaDice(st, 1, [1, 6]).state;
+    expect(st.rollCount).toBe(2);
     expect(st.turnPhase).toBe('SELECT_MOVE');
     expect(st.legalMoves.some((m) => m.kind === 'DEPLOY')).toBe(true);
     const deploy = st.legalMoves.find((m) => m.kind === 'DEPLOY')!;
     st = applyCaNguaMove(st, 1, deploy.id).state;
     expect(st.players[1].horses[0].relPos).toBe(0);
+    expect(st.rollCount).toBe(2);
+    expect(st.moveCount).toBe(1);
 
     // Test kicking & home climb on synthetic state
     let climbState = createCaNguaState([
@@ -105,6 +114,10 @@ describe('3D Game Engines (Monopoly, Cờ Cá Ngựa, Ma Sói)', () => {
     // p4 died at dawn -> remaining: p1(wolf), p2, p3 (1 wolf vs 2 villagers -> game continues)
     expect(st.phase).toBe('DAWN_ANNOUNCEMENT');
     expect(st.players[3].alive).toBe(false);
+    const dawnView = sanitizeWerewolfStateForPlayer(st, 'p3');
+    expect(dawnView.dawnDeaths).toEqual(['p4']);
+    // Privacy check: living wolf role still hidden from non-wolf p3
+    expect(dawnView.players.find((p) => p.playerId === 'p1')?.role).toBeNull();
 
     st = advanceWerewolfPhase(st, 20000); // -> DAY_DISCUSSION
     expect(st.phase).toBe('DAY_DISCUSSION');

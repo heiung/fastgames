@@ -108,6 +108,8 @@ export interface CaNguaGameState {
   lastActionText: string;
   logs: string[];
   winnerSeat: number | null;
+  rollCount: number;
+  moveCount: number;
 }
 
 export function createCaNguaState(
@@ -142,6 +144,8 @@ export function createCaNguaState(
     lastActionText: `${players[0]?.name ?? 'Người chơi'} tung xúc xắc để bắt đầu!`,
     logs: ['Ván Cờ Cá Ngựa 3D bắt đầu. Tung Đôi hoặc 1-6 để xuất quân!'],
     winnerSeat: null,
+    rollCount: 0,
+    moveCount: 0,
   };
 }
 
@@ -355,6 +359,7 @@ export function rollCaNguaDice(
     diceAvailable: [true, true],
     hasExtraTurn: canBonus,
     consecutiveBonusRolls: isDouble ? state.consecutiveBonusRolls + 1 : 0,
+    rollCount: (state.rollCount ?? 0) + 1,
   };
 
   const legalMoves = computeCaNguaLegalMoves(rolledState, seatIndex);
@@ -449,6 +454,8 @@ export function applyCaNguaMove(
   const updatedMover = nextPlayers.find((p) => p.seatIndex === seatIndex)!;
   const logEntry = `${mover.name}: ${move.label}${kickedName ? ` (Đá ngựa của ${kickedName} về chuồng!)` : ''}`;
 
+  const nextMoveCount = (state.moveCount ?? 0) + 1;
+
   if (hasPlayerWonCaNgua(updatedMover)) {
     return {
       state: {
@@ -458,6 +465,7 @@ export function applyCaNguaMove(
         diceAvailable: [false, false],
         legalMoves: [],
         winnerSeat: seatIndex,
+        moveCount: nextMoveCount,
         lastActionText: `${mover.name} đã đưa cả 4 ngựa về bậc 3-4-5-6 và CHIẾN THẮNG!`,
         logs: [logEntry, `${mover.name} chiến thắng Cờ Cá Ngựa!`, ...state.logs].slice(0, 30),
       },
@@ -473,6 +481,7 @@ export function applyCaNguaMove(
     ...state,
     players: nextPlayers,
     diceAvailable: nextAvail,
+    moveCount: nextMoveCount,
     logs: [logEntry, ...state.logs].slice(0, 30),
   };
 

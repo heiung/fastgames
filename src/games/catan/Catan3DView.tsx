@@ -35,7 +35,7 @@ import {
   type CatanTerrain,
   type CatanViewState,
 } from '@shared/games/catan';
-import { playDiceSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playCaptureSfx, playDiceSfx, playLoseSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
 import {
   createBadgeTexture,
   createBeveledDieMesh,
@@ -425,13 +425,31 @@ export function Catan3DView({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastHarvestText, setLastHarvestText] = useState<string | null>(null);
 
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const boardGroupRef = useRef<THREE.Group | null>(null);
   const piecesGroupRef = useRef<THREE.Group | null>(null);
   const beaconsGroupRef = useRef<THREE.Group | null>(null);
+  const harvestGroupRef = useRef<THREE.Group | null>(null);
+  const diceTrayGroupRef = useRef<THREE.Group | null>(null);
+  const diceTrayCueRef = useRef<THREE.Mesh | null>(null);
+  const canRollRef = useRef<boolean>(false);
   const interactiveMeshesRef = useRef<THREE.Object3D[]>([]);
+  const harvestPulsesRef = useRef<Array<{ mesh: THREE.Mesh; startTime: number; duration: number }>>([]);
+  const seenRoadsRef = useRef<Set<number>>(new Set());
+  const seenBuildingsRef = useRef<Map<number, 'SETTLEMENT' | 'CITY'>>(new Map());
+  const pieceSpawnTimesRef = useRef<Map<string, number>>(new Map());
+  const piecesInitializedRef = useRef<boolean>(false);
+  const prevRobberHexIdRef = useRef<number | null>(null);
+  const robberMeshRef = useRef<THREE.Group | null>(null);
+  const robberAnimRef = useRef<{
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    startTime: number;
+    duration: number;
+  } | null>(null);
   const diceRef = useRef<{
     d1: THREE.Mesh;
     d2: THREE.Mesh;
@@ -455,6 +473,8 @@ export function Catan3DView({
 
   const myRes = myPlayer?.myResources ?? { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
   const isMyTurn = Boolean(view && view.winnerSeat === null && view.currentSeat === effectiveMySeat);
+  const canRoll = Boolean(isMyTurn && view?.phase === 'ROLL' && !busy);
+  canRollRef.current = canRoll;
 
   // Auto-select road build mode when Road Building free roads are active
   useEffect(() => {
@@ -469,32 +489,134 @@ export function Catan3DView({
     }
   }, [view?.phase, view?.freeRoadsLeft, isMyTurn]);
 
-  // Dice sound & spin animation + move/win SFX
-  const prevDiceKeyRef = useRef<string>('');
+  // Dice sound & spin animation + harvest production pulse + move/robber/win SFX
+  const prevPhaseRef = useRef<CatanViewState['phase'] | null>(null);
+  const prevDiceValRef = useRef<string>('');
   const prevMoveRef = useRef<number>(-1);
+  const prevRobberForSfxRef = useRef<number | null>(null);
   const prevWinnerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!view) return;
-    const diceKey = `${view.dice[0]}_${view.dice[1]}_${view.moveCount}`;
-    if (view.dice[0] > 0 && view.dice[1] > 0 && diceKey !== prevDiceKeyRef.current) {
-      if (prevMoveRef.current >= 0) playDiceSfx();
+
+    if (prevMoveRef.current > view.moveCount) {
+      // New match / rematch reset
+      prevPhaseRef.current = view.phase;
+      prevDiceValRef.current = `${view.dice[0]}_${view.dice[1]}`;
+      prevMoveRef.current = view.moveCount;
+      prevRobberForSfxRef.current = view.robberHexId;
+      prevWinnerRef.current = view.winnerSeat;
+      setLastHarvestText(null);
+      return;
+    }
+
+    const hasDice = view.dice[0] > 0 && view.dice[1] > 0;
+    const diceValKey = `${view.dice[0]}_${view.dice[1]}`;
+
+    if (prevMoveRef.current < 0) {
+      if (hasDice && diceRef.current) {
+        diceRef.current.target1 = rotationForDieTop(view.dice[0]);
+        diceRef.current.target2 = rotationForDieTop(view.dice[1]);
+      }
+      prevPhaseRef.current = view.phase;
+      prevDiceValRef.current = diceValKey;
+      prevMoveRef.current = view.moveCount;
+      prevRobberForSfxRef.current = view.robberHexId;
+      prevWinnerRef.current = view.winnerSeat;
+      return;
+    }
+
+    const rolledIntoRobber = view.phase === 'MOVE_ROBBER' && !view.playedDevThisTurn;
+    const justRolled =
+      hasDice &&
+      view.moveCount > prevMoveRef.current &&
+      ((prevPhaseRef.current === 'ROLL' && (view.phase === 'MAIN' || rolledIntoRobber)) ||
+        (prevPhaseRef.current !== 'MAIN' &&
+          view.phase === 'MAIN' &&
+          diceValKey !== prevDiceValRef.current));
+
+    const robberMoved =
+      prevRobberForSfxRef.current !== null && prevRobberForSfxRef.current !== view.robberHexId;
+
+    if (justRolled) {
+      playDiceSfx();
       if (diceRef.current) {
         diceRef.current.target1 = rotationForDieTop(view.dice[0]);
         diceRef.current.target2 = rotationForDieTop(view.dice[1]);
         diceRef.current.spinUntil = performance.now() + 650;
       }
-      prevDiceKeyRef.current = diceKey;
-    } else if (prevMoveRef.current >= 0 && view.moveCount !== prevMoveRef.current) {
+
+      const sum = view.dice[0] + view.dice[1];
+      if (sum !== 7) {
+        const producing = view.hexes.filter(
+          (hex) =>
+            hex.numberToken === sum &&
+            hex.id !== view.robberHexId &&
+            hex.terrain !== 'desert'
+        );
+        const hGroup = harvestGroupRef.current;
+        if (hGroup) {
+          for (const old of harvestPulsesRef.current) {
+            hGroup.remove(old.mesh);
+            old.mesh.geometry.dispose();
+            (old.mesh.material as THREE.Material).dispose();
+          }
+          harvestPulsesRef.current = [];
+          const nowTs = performance.now();
+          for (const hex of producing) {
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(CATAN_HEX_RADIUS * 0.62, CATAN_HEX_RADIUS * 0.94, 6),
+              new THREE.MeshBasicMaterial({
+                color: '#FACC15',
+                transparent: true,
+                opacity: 0.92,
+                side: THREE.DoubleSide,
+              })
+            );
+            ring.position.set(hex.x, 0.25, hex.z);
+            ring.rotation.x = -Math.PI / 2;
+            ring.rotation.z = Math.PI / 6;
+            hGroup.add(ring);
+            harvestPulsesRef.current.push({ mesh: ring, startTime: nowTs, duration: 1100 });
+          }
+        }
+        if (producing.length > 0) {
+          const uniqueRes = Array.from(
+            new Set(producing.map((h) => CATAN_RESOURCE_LABELS[h.terrain as CatanResource]))
+          );
+          setLastHarvestText(`Tung ${sum} · Thu hoạch: ${uniqueRes.join(', ')}`);
+        } else {
+          setLastHarvestText(`Tung ${sum} · Không có ô sản xuất`);
+        }
+      } else {
+        setLastHarvestText('Tung 7 · Tướng Cướp xuất hiện!');
+      }
+    } else if (robberMoved) {
+      playCaptureSfx(true);
+    } else if (view.moveCount > prevMoveRef.current) {
       playMoveSfx();
     }
-    prevMoveRef.current = view.moveCount;
 
     if (prevWinnerRef.current === null && view.winnerSeat !== null) {
-      playWinSfx();
+      if (view.winnerSeat === mySeatIndex) playWinSfx();
+      else if (mySeatIndex >= 0) playLoseSfx();
     }
+
+    prevPhaseRef.current = view.phase;
+    prevDiceValRef.current = diceValKey;
+    prevMoveRef.current = view.moveCount;
+    prevRobberForSfxRef.current = view.robberHexId;
     prevWinnerRef.current = view.winnerSeat;
-  }, [view?.dice, view?.moveCount, view?.winnerSeat]);
+  }, [
+    view?.dice,
+    view?.phase,
+    view?.moveCount,
+    view?.winnerSeat,
+    view?.robberHexId,
+    view?.playedDevThisTurn,
+    view?.hexes,
+    mySeatIndex,
+  ]);
 
   const dispatchAction = useCallback(
     async (action: Record<string, unknown>) => {
@@ -572,6 +694,10 @@ export function Catan3DView({
   const handle3DHit = useCallback(
     (userData: { kind: string; id: number }) => {
       if (!view || !isMyTurn || busy) return;
+      if (userData.kind === 'diceTray' && view.phase === 'ROLL') {
+        void dispatchAction({ type: 'ROLL_DICE' });
+        return;
+      }
       if (userData.kind === 'vertex') {
         if (view.phase === 'SETUP_SETTLEMENT') {
           void dispatchAction({ type: 'PLACE_SETTLEMENT', vertexId: userData.id });
@@ -695,11 +821,12 @@ export function Catan3DView({
     foamRing.position.y = -0.12;
     scene.add(foamRing);
 
-    // Wooden dice tray floating to bottom-right of island
+    // Wooden dice tray floating to bottom-right of island (clickable when canRoll)
     const woodTex = createWoodTexture('#78350F', '#451A03', 1, 31);
     const trayGroup = new THREE.Group();
     trayGroup.position.set(6.9, 0.02, 4.6);
     trayGroup.rotation.y = -0.35;
+    trayGroup.userData = { kind: 'diceTray', id: 0 };
     const trayBase = new THREE.Mesh(
       new THREE.BoxGeometry(2.3, 0.16, 1.45),
       new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.5 })
@@ -708,6 +835,27 @@ export function Catan3DView({
     trayBase.castShadow = true;
     trayGroup.add(trayBase);
 
+    const trayHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.1, 1.8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    trayHitbox.position.y = 0.45;
+    trayGroup.add(trayHitbox);
+
+    const trayCueRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.18, 1.38, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      })
+    );
+    trayCueRing.rotation.x = -Math.PI / 2;
+    trayCueRing.position.y = 0.11;
+    trayGroup.add(trayCueRing);
+    diceTrayCueRef.current = trayCueRing;
+
     const dieMats = createDieMaterials();
     const d1 = createBeveledDieMesh(0.58, dieMats);
     d1.position.set(-0.46, 0.37, 0);
@@ -715,6 +863,7 @@ export function Catan3DView({
     d2.position.set(0.46, 0.37, 0);
     trayGroup.add(d1, d2);
     scene.add(trayGroup);
+    diceTrayGroupRef.current = trayGroup;
 
     diceRef.current = {
       d1,
@@ -727,10 +876,12 @@ export function Catan3DView({
     const boardGroup = new THREE.Group();
     const piecesGroup = new THREE.Group();
     const beaconsGroup = new THREE.Group();
-    scene.add(boardGroup, piecesGroup, beaconsGroup);
+    const harvestGroup = new THREE.Group();
+    scene.add(boardGroup, piecesGroup, beaconsGroup, harvestGroup);
     boardGroupRef.current = boardGroup;
     piecesGroupRef.current = piecesGroup;
     beaconsGroupRef.current = beaconsGroup;
+    harvestGroupRef.current = harvestGroup;
 
     // Raycaster + < 6px drag-vs-click guard
     const raycaster = new THREE.Raycaster();
@@ -743,7 +894,11 @@ export function Catan3DView({
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(interactiveMeshesRef.current, true);
+      const targets: THREE.Object3D[] = [...interactiveMeshesRef.current];
+      if (canRollRef.current && diceTrayGroupRef.current) {
+        targets.push(diceTrayGroupRef.current);
+      }
+      const hits = raycaster.intersectObjects(targets, true);
       if (hits.length === 0) return null;
       let obj: THREE.Object3D | null = hits[0].object;
       while (obj) {
@@ -810,10 +965,74 @@ export function Catan3DView({
         }
       }
 
+      const now = performance.now();
+
+      // Golden dice-tray roll cue pulse when it's player's ROLL phase
+      if (diceTrayCueRef.current) {
+        const cueMat = diceTrayCueRef.current.material as THREE.MeshBasicMaterial;
+        if (canRollRef.current) {
+          cueMat.opacity = 0.45 + 0.4 * Math.sin(t * 5.2);
+          const sc = 0.96 + 0.06 * Math.sin(t * 5.2);
+          diceTrayCueRef.current.scale.set(sc, sc, 1);
+        } else {
+          cueMat.opacity = 0;
+        }
+      }
+
+      // Hex Resource Production golden pulse rings (1100ms)
+      if (harvestPulsesRef.current.length > 0 && harvestGroupRef.current) {
+        const alive: typeof harvestPulsesRef.current = [];
+        for (const p of harvestPulsesRef.current) {
+          const prog = Math.min(1, Math.max(0, (now - p.startTime) / p.duration));
+          const sc = 0.92 + Math.sin(prog * Math.PI * 3) * 0.08 + prog * 0.12;
+          p.mesh.scale.set(sc, sc, 1);
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.92 * (1 - prog * prog);
+          if (prog < 1) {
+            alive.push(p);
+          } else {
+            harvestGroupRef.current.remove(p.mesh);
+            p.mesh.geometry.dispose();
+            (p.mesh.material as THREE.Material).dispose();
+          }
+        }
+        harvestPulsesRef.current = alive;
+      }
+
+      // Elastic pop-in animation (360ms, 0.08 -> 1.0) for newly placed structures
+      if (piecesGroupRef.current && pieceSpawnTimesRef.current.size > 0) {
+        piecesGroupRef.current.children.forEach((child) => {
+          const spawnKey = child.userData?.spawnKey as string | undefined;
+          if (!spawnKey) return;
+          const startedAt = pieceSpawnTimesRef.current.get(spawnKey);
+          if (startedAt === undefined) return;
+          const rawT = Math.min(1, Math.max(0, (now - startedAt) / 360));
+          const c1 = 1.70158;
+          const c3 = c1 + 1;
+          const easeOutBack = 1 + c3 * Math.pow(rawT - 1, 3) + c1 * Math.pow(rawT - 1, 2);
+          const sc = rawT >= 1 ? 1 : Math.max(0.08, 0.08 + 0.92 * easeOutBack);
+          child.scale.setScalar(sc);
+        });
+        pieceSpawnTimesRef.current.forEach((startedAt, spawnKey) => {
+          if (now - startedAt >= 380) pieceSpawnTimesRef.current.delete(spawnKey);
+        });
+      }
+
+      // Smooth 420ms Robber arc flight between hexes
+      if (robberAnimRef.current && robberMeshRef.current) {
+        const anim = robberAnimRef.current;
+        const prog = Math.min(1, Math.max(0, (now - anim.startTime) / anim.duration));
+        const ease = prog < 0.5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
+        robberMeshRef.current.position.lerpVectors(anim.from, anim.to, ease);
+        robberMeshRef.current.position.y += Math.sin(prog * Math.PI) * 1.35;
+        if (prog >= 1) {
+          robberMeshRef.current.position.copy(anim.to);
+          robberAnimRef.current = null;
+        }
+      }
+
       // Dice tumble & settle animation
       const dState = diceRef.current;
       if (dState) {
-        const now = performance.now();
         if (now < dState.spinUntil) {
           dState.d1.rotation.x += 0.28;
           dState.d1.rotation.y += 0.22;
@@ -845,6 +1064,10 @@ export function Catan3DView({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      harvestPulsesRef.current = [];
+      pieceSpawnTimesRef.current.clear();
+      robberAnimRef.current = null;
+      robberMeshRef.current = null;
       disposeSceneResources(scene);
       renderer.dispose();
     };
@@ -958,17 +1181,40 @@ export function Catan3DView({
     }
   }, [view]);
 
-  // Update dynamic 3D pieces (Roads, Settlements, Cities, Robber)
+  // Update dynamic 3D pieces (Roads, Settlements, Cities, Robber) with elastic pop-in & Robber arc
   useEffect(() => {
     const piecesGroup = piecesGroupRef.current;
     if (!piecesGroup || !view) return;
 
     disposeSceneResources(piecesGroup);
     piecesGroup.clear();
+    robberMeshRef.current = null;
+
+    const nowTs = performance.now();
+    const isFreshMatch = view.moveCount === 0 && seenRoadsRef.current.size > 0;
+    if (!piecesInitializedRef.current || isFreshMatch) {
+      seenRoadsRef.current.clear();
+      seenBuildingsRef.current.clear();
+      pieceSpawnTimesRef.current.clear();
+      robberAnimRef.current = null;
+      for (const edge of view.edges) {
+        if (edge.ownerSeat !== null) seenRoadsRef.current.add(edge.id);
+      }
+      for (const v of view.vertices) {
+        if (v.ownerSeat !== null && v.building) seenBuildingsRef.current.set(v.id, v.building);
+      }
+      prevRobberHexIdRef.current = view.robberHexId;
+      piecesInitializedRef.current = true;
+    }
 
     // 1. Roads
     for (const edge of view.edges) {
       if (edge.ownerSeat === null) continue;
+      const spawnKey = `road-${edge.id}`;
+      if (!seenRoadsRef.current.has(edge.id)) {
+        seenRoadsRef.current.add(edge.id);
+        pieceSpawnTimesRef.current.set(spawnKey, nowTs);
+      }
       const colorHex = view.players[edge.ownerSeat]?.color ?? '#F59E0B';
       const road = new THREE.Mesh(
         new THREE.BoxGeometry(CATAN_HEX_RADIUS * 0.72, 0.14, 0.18),
@@ -978,27 +1224,59 @@ export function Catan3DView({
       road.rotation.y = edge.rotY;
       road.castShadow = true;
       road.receiveShadow = true;
+      road.userData = { spawnKey };
+      if (pieceSpawnTimesRef.current.has(spawnKey)) {
+        road.scale.setScalar(0.08);
+      }
       piecesGroup.add(road);
     }
 
     // 2. Settlements & Cities
     for (const v of view.vertices) {
       if (v.ownerSeat === null || !v.building) continue;
+      const spawnKey = `vtx-${v.id}`;
+      if (seenBuildingsRef.current.get(v.id) !== v.building) {
+        seenBuildingsRef.current.set(v.id, v.building);
+        pieceSpawnTimesRef.current.set(spawnKey, nowTs);
+      }
       const colorHex = view.players[v.ownerSeat]?.color ?? '#F59E0B';
       const mesh =
         v.building === 'CITY' ? createCityMesh(colorHex) : createSettlementMesh(colorHex);
       mesh.position.set(v.x, 0.19, v.z);
+      mesh.userData = { spawnKey };
+      if (pieceSpawnTimesRef.current.has(spawnKey)) {
+        mesh.scale.setScalar(0.08);
+      }
       piecesGroup.add(mesh);
     }
 
-    // 3. Dark Robber Pawn on robberHexId
+    // 3. Dark Robber Pawn on robberHexId (smooth 420ms arc when hex changes)
     const robberHex = view.hexes[view.robberHexId];
     if (robberHex) {
+      const targetPos = new THREE.Vector3(robberHex.x + 0.36, 0.19, robberHex.z - 0.32);
+      if (prevRobberHexIdRef.current !== null && prevRobberHexIdRef.current !== view.robberHexId) {
+        const oldHex = view.hexes[prevRobberHexIdRef.current];
+        if (oldHex) {
+          robberAnimRef.current = {
+            from: new THREE.Vector3(oldHex.x + 0.36, 0.19, oldHex.z - 0.32),
+            to: targetPos.clone(),
+            startTime: nowTs,
+            duration: 420,
+          };
+        }
+      }
+      prevRobberHexIdRef.current = view.robberHexId;
+
       const robber = createRobberMesh();
-      robber.position.set(robberHex.x + 0.36, 0.19, robberHex.z - 0.32);
+      if (robberAnimRef.current) {
+        robber.position.copy(robberAnimRef.current.from);
+      } else {
+        robber.position.copy(targetPos);
+      }
       piecesGroup.add(robber);
+      robberMeshRef.current = robber;
     }
-  }, [view?.edges, view?.vertices, view?.robberHexId, view?.players, view?.hexes]);
+  }, [view?.edges, view?.vertices, view?.robberHexId, view?.players, view?.hexes, view?.moveCount]);
 
   // Update clickable glowing 3D Beacons for current phase/build mode
   useEffect(() => {
@@ -1502,14 +1780,19 @@ export function Catan3DView({
       {/* Bottom Dock: Resources + Action Bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2.5 sm:p-3">
         <div className="pointer-events-auto mx-auto max-w-[900px] rounded-xl border border-white/15 bg-slate-950/90 p-2.5 shadow-2xl backdrop-blur-md">
-          {/* Phase prompt / error */}
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="truncate font-semibold text-amber-200">
+          {/* Phase prompt / error + Mobile-visible Last Harvest Pill */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <span className="truncate font-semibold text-amber-200 max-w-full">
               {errorMsg ? <span className="text-rose-400">{errorMsg}</span> : phasePrompt}
             </span>
-            <span className="hidden truncate text-[10px] text-slate-400 sm:inline">
-              {view.logs[view.logs.length - 1] ?? ''}
-            </span>
+            {(lastHarvestText || view.logs[view.logs.length - 1]) && (
+              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                <Sparkles className="h-3 w-3 shrink-0 text-amber-400" />
+                <span className="truncate">
+                  {lastHarvestText ?? view.logs[view.logs.length - 1]}
+                </span>
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1746,7 +2029,7 @@ export function Catan3DView({
         </div>
       )}
 
-      <VictoryCelebration active={view.winnerSeat !== null} />
+      <VictoryCelebration active={view.winnerSeat !== null && view.winnerSeat === mySeatIndex} />
     </div>
   );
 }

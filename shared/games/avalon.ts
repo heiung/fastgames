@@ -28,6 +28,20 @@ export interface AvalonQuestRecord {
   failCount: number;
 }
 
+export interface AvalonVoteResult {
+  seq: number;
+  approved: boolean;
+  votes: Record<string, 'APPROVE' | 'REJECT'>;
+}
+
+export interface AvalonQuestReveal {
+  seq: number;
+  questNumber: number;
+  size: number;
+  failCount: number;
+  status: 'SUCCESS' | 'FAIL';
+}
+
 export interface AvalonState {
   phase:
     | 'TEAM_PROPOSAL'
@@ -42,10 +56,8 @@ export interface AvalonState {
   rejectedCount: number;
   proposedTeamIds: string[];
   teamVotes: Record<string, 'APPROVE' | 'REJECT'>;
-  lastVoteResult: {
-    approved: boolean;
-    votes: Record<string, 'APPROVE' | 'REJECT'>;
-  } | null;
+  lastVoteResult: AvalonVoteResult | null;
+  lastQuestReveal: AvalonQuestReveal | null;
   questCards: Record<string, 'SUCCESS' | 'FAIL'>;
   roundNumber: number;
   logs: string[];
@@ -77,7 +89,8 @@ export interface AvalonViewState {
   proposedTeamIds: string[];
   myTeamVote: 'APPROVE' | 'REJECT' | null;
   teamVoteCount: number;
-  lastVoteResult: AvalonState['lastVoteResult'];
+  lastVoteResult: AvalonVoteResult | null;
+  lastQuestReveal: AvalonQuestReveal | null;
   myQuestCardSubmitted: boolean;
   questCardCount: number;
   roundNumber: number;
@@ -244,6 +257,7 @@ export function createAvalonState(
     proposedTeamIds: [],
     teamVotes: {},
     lastVoteResult: null,
+    lastQuestReveal: null,
     questCards: {},
     roundNumber: 1,
     logs: [
@@ -364,6 +378,7 @@ export function applyAvalonAction(
 
     const approveCount = Object.values(nextVotes).filter((v) => v === 'APPROVE').length;
     const isApproved = approveCount > state.players.length / 2;
+    const nextVoteSeq = (state.lastVoteResult?.seq ?? 0) + 1;
 
     if (isApproved) {
       return {
@@ -372,7 +387,7 @@ export function applyAvalonAction(
           phase: 'QUEST_EXECUTION',
           rejectedCount: 0,
           teamVotes: {},
-          lastVoteResult: { approved: true, votes: nextVotes },
+          lastVoteResult: { seq: nextVoteSeq, approved: true, votes: nextVotes },
           questCards: {},
           logs: [
             ...state.logs,
@@ -395,7 +410,7 @@ export function applyAvalonAction(
           phase: 'GAME_OVER',
           rejectedCount: nextRejected,
           teamVotes: {},
-          lastVoteResult: { approved: false, votes: nextVotes },
+          lastVoteResult: { seq: nextVoteSeq, approved: false, votes: nextVotes },
           winnerTeam: 'EVIL',
           winningPlayerIds: teamPlayerIds(state.players, 'EVIL'),
           winReason:
@@ -416,7 +431,7 @@ export function applyAvalonAction(
         rejectedCount: nextRejected,
         proposedTeamIds: [],
         teamVotes: {},
-        lastVoteResult: { approved: false, votes: nextVotes },
+        lastVoteResult: { seq: nextVoteSeq, approved: false, votes: nextVotes },
         roundNumber: state.roundNumber + 1,
         logs: [
           ...state.logs,
@@ -458,6 +473,13 @@ export function applyAvalonAction(
     // Resolve Quest!
     const failCount = Object.values(nextQuestCards).filter((c) => c === 'FAIL').length;
     const isFailed = failCount >= currentQuest.requiredFails;
+    const nextQuestReveal: AvalonQuestReveal = {
+      seq: (state.lastQuestReveal?.seq ?? 0) + 1,
+      questNumber: currentQuest.questNumber,
+      size: state.proposedTeamIds.length,
+      failCount,
+      status: isFailed ? 'FAIL' : 'SUCCESS',
+    };
 
     const nextQuests = state.quests.map((q, idx) =>
       idx === state.currentQuestIdx
@@ -483,6 +505,7 @@ export function applyAvalonAction(
           ...state,
           phase: 'GAME_OVER',
           quests: nextQuests,
+          lastQuestReveal: nextQuestReveal,
           questCards: {},
           proposedTeamIds: [],
           winnerTeam: 'EVIL',
@@ -500,6 +523,7 @@ export function applyAvalonAction(
           ...state,
           phase: 'ASSASSINATE_MERLIN',
           quests: nextQuests,
+          lastQuestReveal: nextQuestReveal,
           questCards: {},
           proposedTeamIds: [],
           logs: [
@@ -522,6 +546,7 @@ export function applyAvalonAction(
         leaderSeat: nextLeader,
         currentQuestIdx: state.currentQuestIdx + 1,
         quests: nextQuests,
+        lastQuestReveal: nextQuestReveal,
         rejectedCount: 0,
         proposedTeamIds: [],
         questCards: {},
@@ -643,7 +668,13 @@ export function sanitizeAvalonState(
     proposedTeamIds: state.proposedTeamIds,
     myTeamVote: viewerId ? state.teamVotes[viewerId] ?? null : null,
     teamVoteCount: Object.keys(state.teamVotes).length,
-    lastVoteResult: state.lastVoteResult,
+    lastVoteResult: state.lastVoteResult
+      ? {
+          ...state.lastVoteResult,
+          votes: { ...state.lastVoteResult.votes },
+        }
+      : null,
+    lastQuestReveal: state.lastQuestReveal ? { ...state.lastQuestReveal } : null,
     myQuestCardSubmitted: viewerId ? Boolean(state.questCards[viewerId]) : false,
     questCardCount: Object.keys(state.questCards).length,
     roundNumber: state.roundNumber,

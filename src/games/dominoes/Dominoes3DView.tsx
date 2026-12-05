@@ -20,7 +20,7 @@ import {
   type DominoesViewState,
   type PlacedDomino,
 } from '@shared/games/dominoes';
-import { playDiceSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playDiceSfx, playLoseSfx, playMoveSfx, playStoneSnapSfx, playWinSfx } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import {
@@ -149,21 +149,34 @@ function createPadTexture(label: string, valueText: string): THREE.CanvasTexture
   return tex;
 }
 
-interface SerpentineNode {
+interface ChainNode {
   x: number;
   z: number;
   rotY: number;
   isDouble: boolean;
 }
 
+interface PadAnchor {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
 /**
- * Computes a clean, collision-free serpentine tabletop layout for up to 28 dominoes
- * centered on the green baize surface, plus exact anchor coordinates for LEFT & RIGHT placement pads.
+ * Computes a rock-solid anchored layout for up to 28 dominoes:
+ * - Anchor tile stays fixed at (0, 0) for the entire round.
+ * - Left wing walks outward from anchorIdx - 1 down to 0 (wrapping north -Z if long).
+ * - Right wing walks outward from anchorIdx + 1 up to len - 1 (wrapping south +Z if long).
+ * - Uses exact per-tile half-extents (isDouble ? 0.34 : 0.74) so doubles sit flush with zero air gaps,
+ *   and playing on LEFT never shifts or flips already-placed tiles.
  */
-function computeSerpentineLayout(chain: PlacedDomino[]): {
-  nodes: SerpentineNode[];
-  leftPad: { x: number; z: number; rotY: number };
-  rightPad: { x: number; z: number; rotY: number };
+function computeAnchoredChainLayout(
+  chain: PlacedDomino[],
+  anchorTileId: string | null
+): {
+  nodes: ChainNode[];
+  leftPad: PadAnchor;
+  rightPad: PadAnchor;
 } {
   if (chain.length === 0) {
     return {
@@ -173,83 +186,116 @@ function computeSerpentineLayout(chain: PlacedDomino[]): {
     };
   }
 
-  // Serpentine rows across the baize table: max 7 tiles per horizontal row before curving down/up
-  const rowCap = 7;
-  const stepX = 1.48;
-  const stepZ = 1.65;
-  const rawNodes: SerpentineNode[] = [];
+  let anchorIdx = anchorTileId ? chain.findIndex((t) => t.id === anchorTileId) : 0;
+  if (anchorIdx < 0) anchorIdx = 0;
 
-  for (let i = 0; i < chain.length; i++) {
-    const row = Math.floor(i / rowCap);
-    const colInRow = i % rowCap;
-    const goingRight = row % 2 === 0;
-    const col = goingRight ? colInRow : rowCap - 1 - colInRow;
-    const x = (col - (rowCap - 1) / 2) * stepX;
-    const z = row * stepZ;
-
-    // On normal horizontal rows, tile runs along X axis (rotY = 0 when going right, PI when going left)
-    // Doubles stand crosswise (perpendicular along Z) for authentic tabletop look!
-    const tile = chain[i];
-    let rotY = goingRight ? 0 : Math.PI;
-    if (tile.isDouble) {
-      rotY += Math.PI / 2;
-    }
-
-    rawNodes.push({ x, z, rotY, isDouble: tile.isDouble });
-  }
-
-  // Center the entire bounding box on the baize table (0, 0)
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (const n of rawNodes) {
-    if (n.x < minX) minX = n.x;
-    if (n.x > maxX) maxX = n.x;
-    if (n.z < minZ) minZ = n.z;
-    if (n.z > maxZ) maxZ = n.z;
-  }
-  const cx = (minX + maxX) / 2;
-  const cz = (minZ + maxZ) / 2;
-
-  const nodes = rawNodes.map((n) => ({
-    ...n,
-    x: n.x - cx,
-    z: n.z - cz,
-  }));
-
-  // Compute Left Pad (before index 0) and Right Pad (after last index)
-  const first = nodes[0];
-  const leftPad = {
-    x: first.x - 1.48,
-    z: first.z,
-    rotY: 0,
+  const nodes: ChainNode[] = new Array(chain.length);
+  const anchor = chain[anchorIdx];
+  const anchorHalf = anchor.isDouble ? 0.34 : 0.74;
+  nodes[anchorIdx] = {
+    x: 0,
+    z: 0,
+    rotY: anchor.isDouble ? Math.PI / 2 : 0,
+    isDouble: anchor.isDouble,
   };
 
-  const lastIdx = chain.length - 1;
-  const last = nodes[lastIdx];
-  const lastRow = Math.floor(lastIdx / rowCap);
-  const lastColInRow = lastIdx % rowCap;
-  const lastGoingRight = lastRow % 2 === 0;
+  const maxX = 4.25;
 
-  let rightPad: { x: number; z: number; rotY: number };
-  if (lastColInRow === rowCap - 1) {
-    rightPad = { x: last.x, z: last.z + stepZ, rotY: 0 };
-  } else {
-    rightPad = {
-      x: last.x + (lastGoingRight ? 1.48 : -1.48),
-      z: last.z,
+  const walkWing = (
+    indices: number[],
+    startEdgeX: number,
+    initialDirX: 1 | -1,
+    wrapDirZ: 1 | -1,
+    isLeftWing: boolean
+  ): PadAnchor => {
+    let edgeX = startEdgeX;
+    let edgeZ = 0;
+    let dirX: 1 | -1 = initialDirX;
+    let prevX = 0;
+    let prevZ = 0;
+    let prevIsDouble = anchor.isDouble;
+
+    for (const idx of indices) {
+      const tile = chain[idx];
+      const myHalf = tile.isDouble ? 0.34 : 0.74;
+      const wouldExceed =
+        dirX > 0 ? edgeX + myHalf * 2 > maxX : edgeX - myHalf * 2 < -maxX;
+
+      if (wouldExceed) {
+        const prevHalfZ = prevIsDouble ? 0.74 : 0.34;
+        const connHalfZ = myHalf;
+        const cx = prevIsDouble ? prevX : edgeX - dirX * 0.34;
+        const cz = prevZ + wrapDirZ * (prevHalfZ + connHalfZ);
+        const rotY = tile.isDouble ? 0 : -Math.PI / 2;
+
+        nodes[idx] = { x: cx, z: cz, rotY, isDouble: tile.isDouble };
+
+        dirX = dirX > 0 ? -1 : 1;
+        if (tile.isDouble) {
+          edgeZ = cz + wrapDirZ * 0.68;
+          edgeX = cx - dirX * 0.74;
+        } else {
+          edgeZ = cz + wrapDirZ * 0.4;
+          edgeX = cx + dirX * 0.34;
+        }
+        prevX = cx;
+        prevZ = cz;
+        prevIsDouble = tile.isDouble;
+      } else {
+        const cx = edgeX + dirX * myHalf;
+        const cz = edgeZ;
+        const rotY = tile.isDouble
+          ? Math.PI / 2
+          : isLeftWing
+          ? dirX < 0
+            ? 0
+            : Math.PI
+          : dirX > 0
+          ? 0
+          : Math.PI;
+
+        nodes[idx] = { x: cx, z: cz, rotY, isDouble: tile.isDouble };
+        edgeX = cx + dirX * myHalf;
+        prevX = cx;
+        prevZ = cz;
+        prevIsDouble = tile.isDouble;
+      }
+    }
+
+    const padHalf = 0.74;
+    const padExceeds =
+      dirX > 0 ? edgeX + padHalf * 2 > maxX + 0.55 : edgeX - padHalf * 2 < -(maxX + 0.55);
+    if (padExceeds) {
+      const prevHalfZ = prevIsDouble ? 0.74 : 0.34;
+      const cx = prevIsDouble ? prevX : edgeX - dirX * 0.34;
+      return {
+        x: cx,
+        z: prevZ + wrapDirZ * (prevHalfZ + padHalf),
+        rotY: Math.PI / 2,
+      };
+    }
+    return {
+      x: edgeX + dirX * padHalf,
+      z: edgeZ,
       rotY: 0,
     };
-  }
+  };
+
+  const leftIndices: number[] = [];
+  for (let i = anchorIdx - 1; i >= 0; i--) leftIndices.push(i);
+  const rightIndices: number[] = [];
+  for (let i = anchorIdx + 1; i < chain.length; i++) rightIndices.push(i);
+
+  const leftPad = walkWing(leftIndices, -anchorHalf, -1, -1, true);
+  const rightPad = walkWing(rightIndices, anchorHalf, 1, 1, false);
 
   return { nodes, leftPad, rightPad };
 }
 
-function DominoSvgPipHalf({ pips }: { pips: number }) {
+function DominoSvgPipHalf({ pips, compact = false }: { pips: number; compact?: boolean }) {
   const coords = PIP_POSITIONS[pips] ?? [];
   return (
-    <svg viewBox="0 0 40 40" className="h-7 w-7 sm:h-8 sm:w-8">
+    <svg viewBox="0 0 40 40" className={compact ? 'h-5 w-5 sm:h-6 sm:w-6' : 'h-7 w-7 sm:h-8 sm:w-8'}>
       {coords.map(([nx, ny], i) => (
         <circle
           key={i}
@@ -272,6 +318,7 @@ export function Dominoes3DView({
   const state = room.gameState as DominoesViewState | null;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [busy, setBusy] = useState(false);
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -282,8 +329,22 @@ export function Dominoes3DView({
   const selectedTileIdRef = useRef<string | null>(selectedTileId);
   const onActionRef = useRef(onAction);
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const padsGroupRef = useRef<THREE.Group | null>(null);
   const padMeshesRef = useRef<THREE.Mesh[]>([]);
+  const padAnchorsRef = useRef<{ leftPad: PadAnchor; rightPad: PadAnchor }>({
+    leftPad: { x: 0, z: 0, rotY: 0 },
+    rightPad: { x: 0, z: 0, rotY: 0 },
+  });
+  const anchorTileIdRef = useRef<string | null>(null);
+  const seenTileIdsRef = useRef<Set<string>>(new Set());
+  const chainInitRef = useRef<boolean>(false);
+  const tileAnimMapRef = useRef<
+    Map<string, { startTime: number; duration: number; targetY: number }>
+  >(new Map());
   const prevMoveRef = useRef<number>(-1);
+  const prevChainLenRef = useRef<number>(0);
+  const prevBoneyardRef = useRef<number>(0);
+  const prevWinnerRef = useRef<number | null>(null);
 
   stateRef.current = state;
   selectedTileIdRef.current = selectedTileId;
@@ -304,23 +365,48 @@ export function Dominoes3DView({
     [busy]
   );
 
-  // Audio feedback
+  // Audio feedback (stone snap on tile placement, single draw SFX, win/lose gate)
   useEffect(() => {
     if (!state) return;
-    if (prevMoveRef.current >= 0 && state.moveCount > prevMoveRef.current) {
-      if (state.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+
+    if (prevMoveRef.current < 0 || state.moveCount < prevMoveRef.current) {
+      prevMoveRef.current = state.moveCount;
+      prevChainLenRef.current = state.chain.length;
+      prevBoneyardRef.current = state.boneyardCount;
+      prevWinnerRef.current = state.winnerSeat;
+      return;
     }
+
+    if (state.moveCount > prevMoveRef.current) {
+      if (prevWinnerRef.current === null && state.winnerSeat !== null) {
+        if (state.winnerSeat === mySeatIndex) playWinSfx();
+        else if (mySeatIndex >= 0) playLoseSfx();
+      } else if (state.chain.length > prevChainLenRef.current) {
+        playStoneSnapSfx();
+      } else if (state.boneyardCount < prevBoneyardRef.current) {
+        playDiceSfx();
+      } else {
+        playMoveSfx();
+      }
+    } else if (prevWinnerRef.current === null && state.winnerSeat !== null) {
+      if (state.winnerSeat === mySeatIndex) playWinSfx();
+      else if (mySeatIndex >= 0) playLoseSfx();
+    }
+
     prevMoveRef.current = state.moveCount;
-  }, [state?.moveCount, state?.winnerSeat]);
+    prevChainLenRef.current = state.chain.length;
+    prevBoneyardRef.current = state.boneyardCount;
+    prevWinnerRef.current = state.winnerSeat;
+  }, [state?.moveCount, state?.chain.length, state?.boneyardCount, state?.winnerSeat, mySeatIndex]);
 
   // Clear selection when hand/turn updates
   useEffect(() => {
     setSelectedTileId(null);
   }, [state?.currentSeat, state?.moveCount]);
 
-  // Main Three.js Mahogany & Green Baize Table Setup
+  // Main Three.js Mahogany & Green Baize Table Setup (skipped in 2D mode)
   useEffect(() => {
+    if (viewMode === '2d' || webglError) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -444,8 +530,10 @@ export function Dominoes3DView({
     }
 
     const dynamicGroup = new THREE.Group();
-    scene.add(dynamicGroup);
+    const padsGroup = new THREE.Group();
+    scene.add(dynamicGroup, padsGroup);
     dynamicGroupRef.current = dynamicGroup;
+    padsGroupRef.current = padsGroup;
 
     // Interactive Raycasting (< 6px drag-vs-click guard)
     const raycaster = new THREE.Raycaster();
@@ -470,8 +558,8 @@ export function Dominoes3DView({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects(dynamicGroup.children, true);
-      for (const h of hits) {
+      const padHits = raycaster.intersectObjects(padsGroup.children, true);
+      for (const h of padHits) {
         const padSide = h.object.userData?.dominoSide as 'LEFT' | 'RIGHT' | undefined;
         if (padSide && selectedTileIdRef.current) {
           onActionRef.current({
@@ -479,12 +567,15 @@ export function Dominoes3DView({
             tileId: selectedTileIdRef.current,
             side: padSide,
           });
-          break;
+          return;
         }
+      }
+
+      const hits = raycaster.intersectObjects(dynamicGroup.children, true);
+      for (const h of hits) {
         if (h.object.userData?.dominoAction === 'DRAW_TILE') {
           const moves = getPlayableDominoMoves(cur.myHand, cur.leftEnd, cur.rightEnd);
           if (moves.length === 0 && cur.boneyardCount > 0) {
-            playDiceSfx();
             onActionRef.current({ type: 'DRAW_TILE' });
           }
           break;
@@ -518,6 +609,27 @@ export function Dominoes3DView({
       for (const pad of padMeshesRef.current) {
         pad.position.y = 0.09 + Math.sin(now * 0.006) * 0.035;
       }
+
+      // Smooth 300ms drop-in animation for newly placed dominoes
+      if (tileAnimMapRef.current.size > 0 && dynamicGroupRef.current) {
+        const nowPerf = performance.now();
+        dynamicGroupRef.current.children.forEach((child) => {
+          const tileId = child.userData?.tileId as string | undefined;
+          if (!tileId) return;
+          const anim = tileAnimMapRef.current.get(tileId);
+          if (!anim) return;
+          const t = Math.min(1, Math.max(0, (nowPerf - anim.startTime) / anim.duration));
+          const ease = 1 - Math.pow(1 - t, 3);
+          child.position.y = anim.targetY + (1 - ease) * 0.85;
+          child.scale.setScalar(0.88 + 0.12 * ease);
+          if (t >= 1) {
+            child.position.y = anim.targetY;
+            child.scale.setScalar(1);
+            tileAnimMapRef.current.delete(tileId);
+          }
+        });
+      }
+
       controls.update();
       renderer.render(scene, camera);
     };
@@ -529,13 +641,17 @@ export function Dominoes3DView({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      dynamicGroupRef.current = null;
+      padsGroupRef.current = null;
+      padMeshesRef.current = [];
+      tileAnimMapRef.current.clear();
       disposeSceneResources(scene);
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [viewMode, webglError]);
 
   const isMyTurn = Boolean(
     state && state.winnerSeat === null && state.currentSeat === mySeatIndex
@@ -572,17 +688,35 @@ export function Dominoes3DView({
       canTilePlayOnSide(selectedTile, state.leftEnd, state.rightEnd, 'RIGHT')
   );
 
-  // Sync 3D Serpentine Domino Chain, Placement Pads, Boneyard, and Opponent Racks
+  // Sync 3D Anchored Domino Chain, Boneyard, and Opponent Racks
+  // Decoupled from selectedTileId so selecting hand tiles NEVER rebuilds domino CanvasTextures!
   useEffect(() => {
+    if (!state) return;
+
+    // Maintain stable anchor tile ID for the entire round
+    if (state.chain.length === 0) {
+      anchorTileIdRef.current = null;
+      seenTileIdsRef.current.clear();
+      tileAnimMapRef.current.clear();
+      chainInitRef.current = true;
+    } else if (
+      state.chain.length === 1 ||
+      state.moveCount <= 1 ||
+      !anchorTileIdRef.current ||
+      !state.chain.some((t) => t.id === anchorTileIdRef.current)
+    ) {
+      anchorTileIdRef.current = state.chain[0].id;
+    }
+
+    if (viewMode === '2d' || webglError) return;
     const group = dynamicGroupRef.current;
-    if (!group || !state) return;
+    if (!group) return;
 
     const old = [...group.children];
     for (const child of old) {
       group.remove(child);
       disposeSceneResources(child);
     }
-    padMeshesRef.current = [];
 
     const ivoryMat = new THREE.MeshStandardMaterial({
       color: '#FAF6EB',
@@ -595,21 +729,46 @@ export function Dominoes3DView({
       metalness: 0.9,
     });
 
-    const layout = computeSerpentineLayout(state.chain);
+    const layout = computeAnchoredChainLayout(state.chain, anchorTileIdRef.current);
+    padAnchorsRef.current = { leftPad: layout.leftPad, rightPad: layout.rightPad };
 
-    // 1. Placed 3D Ivory Dominoes along Serpentine Path
-    const tileW = 1.32;
+    // 1. Placed 3D Ivory Dominoes along Anchored Path (flush double spacing)
+    const tileW = 1.44;
     const tileH = 0.22;
     const tileD = 0.66;
     const tileGeo = new RoundedBoxGeometry(tileW, tileH, tileD, 2, 0.045);
     const pinGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.024, 14);
     const topPlaneGeo = new THREE.PlaneGeometry(tileW - 0.08, tileD - 0.08);
+    const targetY = 0.04 + tileH / 2;
 
+    if (!chainInitRef.current) {
+      seenTileIdsRef.current.clear();
+      for (const placed of state.chain) seenTileIdsRef.current.add(placed.id);
+      chainInitRef.current = true;
+    } else if (state.moveCount <= 1 && state.chain.length <= 1 && seenTileIdsRef.current.size > 1) {
+      seenTileIdsRef.current.clear();
+      tileAnimMapRef.current.clear();
+    }
+
+    const nowPerf = performance.now();
     state.chain.forEach((placed, idx) => {
       const node = layout.nodes[idx];
+      const isNew = !seenTileIdsRef.current.has(placed.id);
+      if (isNew) {
+        seenTileIdsRef.current.add(placed.id);
+        tileAnimMapRef.current.set(placed.id, {
+          startTime: nowPerf,
+          duration: 300,
+          targetY,
+        });
+      }
+
       const tileGroup = new THREE.Group();
-      tileGroup.position.set(node.x, 0.04 + tileH / 2, node.z);
+      const activeAnim = tileAnimMapRef.current.get(placed.id);
+      tileGroup.position.set(node.x, activeAnim ? targetY + 0.85 : targetY, node.z);
+      if (activeAnim) tileGroup.scale.setScalar(0.88);
       tileGroup.rotation.y = node.rotY;
+      tileGroup.userData.tileId = placed.id;
 
       const body = new THREE.Mesh(tileGeo, ivoryMat);
       body.castShadow = true;
@@ -633,64 +792,7 @@ export function Dominoes3DView({
       group.add(tileGroup);
     });
 
-    // 2. Clickable 3D Emerald Placement Pads when a tile is selected!
-    if (isMyTurn && selectedTile) {
-      const padGeo = new THREE.BoxGeometry(1.36, 0.06, 0.78);
-      if (state.chain.length === 0) {
-        const tex = createPadTexture('ĐẶT ĐẦU TIÊN', `[${selectedTile.a}|${selectedTile.b}]`);
-        const pad = new THREE.Mesh(
-          padGeo,
-          new THREE.MeshStandardMaterial({
-            map: tex,
-            emissive: '#10B981',
-            emissiveIntensity: 0.45,
-            transparent: true,
-            opacity: 0.92,
-          })
-        );
-        pad.position.set(0, 0.09, 0);
-        pad.userData.dominoSide = 'RIGHT';
-        group.add(pad);
-        padMeshesRef.current.push(pad);
-      } else {
-        if (selectedCanLeft) {
-          const tex = createPadTexture('TRÁI', `Khớp ${state.leftEnd}`);
-          const pad = new THREE.Mesh(
-            padGeo,
-            new THREE.MeshStandardMaterial({
-              map: tex,
-              emissive: '#10B981',
-              emissiveIntensity: 0.5,
-              transparent: true,
-              opacity: 0.94,
-            })
-          );
-          pad.position.set(layout.leftPad.x, 0.09, layout.leftPad.z);
-          pad.userData.dominoSide = 'LEFT';
-          group.add(pad);
-          padMeshesRef.current.push(pad);
-        }
-        if (selectedCanRight) {
-          const tex = createPadTexture('PHẢI', `Khớp ${state.rightEnd}`);
-          const pad = new THREE.Mesh(
-            padGeo,
-            new THREE.MeshStandardMaterial({
-              map: tex,
-              emissive: '#10B981',
-              emissiveIntensity: 0.5,
-              transparent: true,
-              opacity: 0.94,
-            })
-          );
-          pad.position.set(layout.rightPad.x, 0.09, layout.rightPad.z);
-          pad.userData.dominoSide = 'RIGHT';
-          group.add(pad);
-          padMeshesRef.current.push(pad);
-        }
-      }
-    }
-
-    // 3. Boneyard stack in top-right corner of baize
+    // 2. Boneyard stack in top-right corner of baize
     if (state.boneyardCount > 0) {
       const stackGeo = new RoundedBoxGeometry(0.92, 0.16, 0.48, 2, 0.03);
       const visible = Math.min(12, state.boneyardCount);
@@ -713,7 +815,7 @@ export function Dominoes3DView({
       group.add(boneSprite);
     }
 
-    // 4. Opponents' standing tile racks along north & side rails
+    // 3. Opponents' standing tile racks along north & side rails
     const n = state.players.length;
     const myPos = Math.max(
       0,
@@ -766,7 +868,81 @@ export function Dominoes3DView({
 
       group.add(oppGroup);
     });
-  }, [state, isMyTurn, selectedTile, selectedCanLeft, selectedCanRight]);
+  }, [state, viewMode, webglError]);
+
+  // Lightweight placement pad sync (zero domino CanvasTexture rebuild when selecting tiles!)
+  useEffect(() => {
+    if (viewMode === '2d' || webglError) return;
+    const padsGroup = padsGroupRef.current;
+    if (!padsGroup || !state) return;
+
+    const old = [...padsGroup.children];
+    for (const child of old) {
+      padsGroup.remove(child);
+      disposeSceneResources(child);
+    }
+    padMeshesRef.current = [];
+
+    if (!isMyTurn || !selectedTile) return;
+
+    const padGeo = new THREE.BoxGeometry(1.44, 0.06, 0.78);
+    const { leftPad, rightPad } = padAnchorsRef.current;
+
+    if (state.chain.length === 0) {
+      const tex = createPadTexture('ĐẶT ĐẦU TIÊN', `[${selectedTile.a}|${selectedTile.b}]`);
+      const pad = new THREE.Mesh(
+        padGeo,
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          emissive: '#10B981',
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.92,
+        })
+      );
+      pad.position.set(0, 0.09, 0);
+      pad.userData.dominoSide = 'RIGHT';
+      padsGroup.add(pad);
+      padMeshesRef.current.push(pad);
+    } else {
+      if (selectedCanLeft) {
+        const tex = createPadTexture('TRÁI', `Khớp ${state.leftEnd}`);
+        const pad = new THREE.Mesh(
+          padGeo,
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            emissive: '#10B981',
+            emissiveIntensity: 0.5,
+            transparent: true,
+            opacity: 0.94,
+          })
+        );
+        pad.position.set(leftPad.x, 0.09, leftPad.z);
+        pad.rotation.y = leftPad.rotY;
+        pad.userData.dominoSide = 'LEFT';
+        padsGroup.add(pad);
+        padMeshesRef.current.push(pad);
+      }
+      if (selectedCanRight) {
+        const tex = createPadTexture('PHẢI', `Khớp ${state.rightEnd}`);
+        const pad = new THREE.Mesh(
+          padGeo,
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            emissive: '#10B981',
+            emissiveIntensity: 0.5,
+            transparent: true,
+            opacity: 0.94,
+          })
+        );
+        pad.position.set(rightPad.x, 0.09, rightPad.z);
+        pad.rotation.y = rightPad.rotY;
+        pad.userData.dominoSide = 'RIGHT';
+        padsGroup.add(pad);
+        padMeshesRef.current.push(pad);
+      }
+    }
+  }, [state, isMyTurn, selectedTile, selectedCanLeft, selectedCanRight, viewMode, webglError]);
 
   const currentPlayer = state?.players.find((p) => p.seatIndex === state.currentSeat) ?? null;
   const winnerPlayer =
@@ -792,6 +968,10 @@ export function Dominoes3DView({
         sendAction({ type: 'PLAY_TILE', tileId: tile.id, side: 'RIGHT' });
         return;
       }
+      if (l && r && state.leftEnd === state.rightEnd) {
+        sendAction({ type: 'PLAY_TILE', tileId: tile.id, side: 'LEFT' });
+        return;
+      }
       setSelectedTileId(null);
       return;
     }
@@ -815,25 +995,118 @@ export function Dominoes3DView({
 
   const mustDraw = isMyTurn && playableMoves.length === 0 && state.boneyardCount > 0;
   const mustPass = isMyTurn && playableMoves.length === 0 && state.boneyardCount === 0;
+  const effective2D = viewMode === '2d' || webglError;
+  const opponents2D = state.players.filter((p) => p.seatIndex !== state.mySeat);
 
   return (
     <div className="relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl sm:h-[630px]">
-      {!webglError ? (
+      {!effective2D ? (
         <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-emerald-950 p-6 text-slate-100">
-          <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-            Chế độ 2D dự phòng — Chuỗi Domino ({state.chain.length} quân)
+        <div className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#0A3A24] via-[#072B1B] to-[#051F14] px-3 pb-[175px] pt-[82px] text-slate-100 sm:px-5 sm:pb-[185px] sm:pt-[86px]">
+          {/* 2D Opponent Seat Badges with Hand Counts */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {opponents2D.map((opp) => {
+              const isOppTurn = state.currentSeat === opp.seatIndex && state.winnerSeat === null;
+              return (
+                <div
+                  key={opp.seatIndex}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs backdrop-blur-md transition-all ${
+                    isOppTurn
+                      ? 'border-emerald-400 bg-emerald-950/90 text-white shadow-[0_0_14px_rgba(16,185,129,0.35)]'
+                      : 'border-white/15 bg-slate-950/75 text-slate-200'
+                  }`}
+                >
+                  <span className="font-bold">{opp.name}</span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-black/40 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-amber-300">
+                    {opp.handCount} quân
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          <div className="flex max-w-full flex-wrap justify-center gap-1.5">
-            {state.chain.map((t) => (
-              <div
-                key={t.id}
-                className="flex items-center rounded-md border border-stone-400 bg-amber-50 px-2 py-1 font-mono text-xs font-black text-slate-900"
-              >
-                {t.leftPip} | {t.rightPip}
+
+          {/* 2D Visual SVG Domino Chain */}
+          <div className="my-auto flex flex-col items-center justify-center py-4">
+            {state.chain.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-emerald-400/35 bg-black/25 px-6 py-5 text-center">
+                <span className="text-xs font-semibold text-emerald-200">
+                  Bàn cờ đang trống — Chọn 1 quân bên dưới để mở bàn
+                </span>
+                {isMyTurn && selectedTile && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      sendAction({ type: 'PLAY_TILE', tileId: selectedTile.id, side: 'RIGHT' })
+                    }
+                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                  >
+                    Đặt [{selectedTile.a}|{selectedTile.b}]
+                  </button>
+                )}
               </div>
-            ))}
+            ) : (
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
+                {isMyTurn && selectedTile && selectedCanLeft && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      sendAction({ type: 'PLAY_TILE', tileId: selectedTile.id, side: 'LEFT' })
+                    }
+                    className="flex h-10 items-center gap-1 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-500/20 px-2.5 text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/35"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>{state.leftEnd}</span>
+                  </button>
+                )}
+
+                {state.chain.map((placed) => (
+                  <div
+                    key={placed.id}
+                    className={`flex items-center justify-center rounded-lg border-2 border-stone-300 bg-[#FFFDF5] p-0.5 shadow-md ${
+                      placed.isDouble ? 'flex-col' : 'flex-row'
+                    }`}
+                    title={`[${placed.leftPip}|${placed.rightPip}]`}
+                  >
+                    <DominoSvgPipHalf pips={placed.leftPip} compact />
+                    <div
+                      className={`flex items-center justify-center ${
+                        placed.isDouble ? 'my-0.5 w-full flex-row' : 'mx-0.5 h-6 flex-col'
+                      }`}
+                    >
+                      <span
+                        className={
+                          placed.isDouble ? 'h-[1.5px] w-full bg-slate-400' : 'h-full w-[1.5px] bg-slate-400'
+                        }
+                      />
+                      <span className="h-1 w-1 shrink-0 rounded-full bg-amber-500" />
+                      <span
+                        className={
+                          placed.isDouble ? 'h-[1.5px] w-full bg-slate-400' : 'h-full w-[1.5px] bg-slate-400'
+                        }
+                      />
+                    </div>
+                    <DominoSvgPipHalf pips={placed.rightPip} compact />
+                  </div>
+                ))}
+
+                {isMyTurn && selectedTile && selectedCanRight && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      sendAction({ type: 'PLAY_TILE', tileId: selectedTile.id, side: 'RIGHT' })
+                    }
+                    className="flex h-10 items-center gap-1 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-500/20 px-2.5 text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/35"
+                  >
+                    <span>{state.rightEnd}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -864,7 +1137,29 @@ export function Dominoes3DView({
                 ? 'Lượt của bạn'
                 : `Lượt: ${currentPlayer?.name ?? '...'}`}
             </div>
-            {!webglError && (
+            {/* [3D | 2D] Toggle */}
+            <div className="inline-flex items-center rounded-xl border border-white/15 bg-slate-950/85 p-0.5 text-[11px] font-bold backdrop-blur-md">
+              <button
+                type="button"
+                disabled={webglError}
+                onClick={() => setViewMode('3d')}
+                className={`rounded-lg px-2 py-1 transition disabled:opacity-40 ${
+                  !effective2D ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`rounded-lg px-2 py-1 transition ${
+                  effective2D ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                2D
+              </button>
+            </div>
+            {!effective2D && (
               <Button
                 type="button"
                 size="icon"
@@ -951,7 +1246,6 @@ export function Dominoes3DView({
             size="sm"
             disabled={busy}
             onClick={() => {
-              playDiceSfx();
               sendAction({ type: 'DRAW_TILE' });
             }}
             className="pointer-events-auto bg-amber-600 text-xs font-extrabold text-white shadow-lg hover:bg-amber-500"
@@ -1073,7 +1367,7 @@ export function Dominoes3DView({
         </div>
       )}
 
-      <VictoryCelebration active={state.winnerSeat !== null && state.winnerSeat >= 0} />
+      <VictoryCelebration active={state.winnerSeat !== null && state.winnerSeat === mySeatIndex} />
     </div>
   );
 }

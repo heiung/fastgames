@@ -128,6 +128,33 @@ export function isTimedGame(gameType: GameType): boolean {
   return gameType === 'werewolf' || gameType === 'explodingkittens' || gameType === 'spyfall';
 }
 
+export function getRecommendedAIDelayMs(gameType: GameType, state: unknown): number {
+  if (gameType === 'oanquan') {
+    const st = state as { lastMove?: { steps?: unknown[]; path?: unknown[] } | null } | null;
+    const stepCount = st?.lastMove?.steps?.length ?? st?.lastMove?.path?.length ?? 6;
+    const perStep = stepCount > 18 ? 105 : 160;
+    return Math.min(4200, Math.max(1500, stepCount * perStep + 550));
+  }
+  if (gameType === 'cangua' || gameType === 'monopoly') {
+    return 1050;
+  }
+  if (
+    gameType === 'othello' ||
+    gameType === 'connectfour' ||
+    gameType === 'chess' ||
+    gameType === 'xiangqi' ||
+    gameType === 'battleship' ||
+    gameType === 'dominoes' ||
+    gameType === 'uno' ||
+    gameType === 'explodingkittens' ||
+    gameType === 'splendor' ||
+    gameType === 'catan'
+  ) {
+    return 820;
+  }
+  return 650;
+}
+
 function toEngineSeats(seats: PlayerSeat[]): EngineSeat[] {
   return seats.map((s) => ({
     seatIndex: s.seatIndex,

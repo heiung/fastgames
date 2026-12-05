@@ -47,6 +47,13 @@ export interface WerewolfPrivateInfo {
   nightBittenPlayerId: string | null; // only revealed to witch during NIGHT_WITCH
 }
 
+export interface WerewolfExecutionResult {
+  seq: number;
+  dayNumber: number;
+  executedId: string | null;
+  votes: Record<string, string>;
+}
+
 export interface WerewolfFullState {
   dayNumber: number;
   phase: WerewolfPhase;
@@ -67,6 +74,7 @@ export interface WerewolfFullState {
   pendingHunterId: string | null;
   pendingHunterReturnPhase: 'DAY_DISCUSSION' | 'NEXT_NIGHT' | null;
   dawnDeaths: string[];
+  lastExecution: WerewolfExecutionResult | null;
   announcement: string;
   logs: string[];
   winnerTeam: 'VILLAGERS' | 'WEREWOLVES' | null;
@@ -81,6 +89,8 @@ export interface WerewolfViewState {
   myInfo: WerewolfPrivateInfo | null;
   dayVotes: Record<string, string>;
   pendingHunterId: string | null;
+  dawnDeaths: string[];
+  lastExecution: WerewolfExecutionResult | null;
   announcement: string;
   logs: string[];
   winnerTeam: 'VILLAGERS' | 'WEREWOLVES' | null;
@@ -176,6 +186,7 @@ export function createWerewolfState(
     pendingHunterId: null,
     pendingHunterReturnPhase: null,
     dawnDeaths: [],
+    lastExecution: null,
     announcement: 'Hãy xem kỹ thẻ vai trò bí mật của bạn trước khi đêm đầu tiên buông xuống!',
     logs: ['Quản trò đã chia xong bài. Trò chơi Ma Sói 3D bắt đầu!'],
     winnerTeam: null,
@@ -357,6 +368,12 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
   const isTie = sorted.length >= 2 && sorted[0][1] === sorted[1][1];
   const skipPrevails = skipCount > 0 && skipCount >= topVotes;
   const executedId = sorted.length > 0 && !isTie && !skipPrevails ? sorted[0][0] : null;
+  const nextExecution: WerewolfExecutionResult = {
+    seq: (state.lastExecution?.seq ?? 0) + 1,
+    dayNumber: state.dayNumber,
+    executedId,
+    votes: { ...state.dayVotes },
+  };
 
   if (!executedId) {
     const note = skipPrevails
@@ -364,7 +381,11 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
       : isTie
         ? `Ngày ${state.dayNumber}: Phiếu bầu hòa nhau — Không ai bị treo cổ.`
         : `Ngày ${state.dayNumber}: Làng quyết định không treo cổ ai.`;
-    return beginNight({ ...state, logs: [note, ...state.logs].slice(0, 40) }, now, state.dayNumber + 1);
+    return beginNight(
+      { ...state, lastExecution: nextExecution, logs: [note, ...state.logs].slice(0, 40) },
+      now,
+      state.dayNumber + 1
+    );
   }
 
   let deadHunterId: string | null = null;
@@ -384,6 +405,7 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
     return {
       ...state,
       players,
+      lastExecution: nextExecution,
       phase: 'GAME_OVER',
       phaseDeadline: 0,
       winnerTeam: 'VILLAGERS',
@@ -396,6 +418,7 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
     return {
       ...state,
       players,
+      lastExecution: nextExecution,
       phase: 'HUNTER_SHOT',
       pendingHunterId: deadHunterId,
       pendingHunterReturnPhase: 'NEXT_NIGHT',
@@ -409,6 +432,7 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
     return {
       ...state,
       players,
+      lastExecution: nextExecution,
       phase: 'GAME_OVER',
       phaseDeadline: 0,
       winnerTeam: 'WEREWOLVES',
@@ -417,7 +441,11 @@ function resolveDayVote(state: WerewolfFullState, now: number): WerewolfFullStat
     };
   }
 
-  return beginNight({ ...state, players, logs: [voteLog, ...state.logs].slice(0, 40) }, now, state.dayNumber + 1);
+  return beginNight(
+    { ...state, players, lastExecution: nextExecution, logs: [voteLog, ...state.logs].slice(0, 40) },
+    now,
+    state.dayNumber + 1
+  );
 }
 
 export function advanceWerewolfPhase(state: WerewolfFullState, now = Date.now()): WerewolfFullState {
@@ -783,6 +811,13 @@ export function sanitizeWerewolfStateForPlayer(
     myInfo,
     dayVotes: full.dayVotes,
     pendingHunterId: full.pendingHunterId,
+    dawnDeaths: [...(full.dawnDeaths ?? [])],
+    lastExecution: full.lastExecution
+      ? {
+          ...full.lastExecution,
+          votes: { ...full.lastExecution.votes },
+        }
+      : null,
     announcement: full.announcement,
     logs: full.logs,
     winnerTeam: full.winnerTeam,

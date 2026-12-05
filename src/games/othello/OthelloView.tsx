@@ -9,7 +9,13 @@ import {
   type OthelloDisc,
   type OthelloState,
 } from '@shared/games/othello';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCheckAlertSfx,
+  playFlipTickSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createFeltTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
@@ -722,16 +728,56 @@ export function OthelloView({
   const [resetTrigger, setResetTrigger] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const prevMoveCountRef = useRef(st.moveCount);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
 
   const handleWebglError = useCallback(() => setViewMode('2d'), []);
 
   useEffect(() => {
-    if (st.moveCount > prevMoveCountRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const moved = st.moveCount > prevMoveCountRef.current;
+    const winnerJustSet = st.winnerSeat !== null && prevWinnerRef.current === null;
+    const timers: number[] = [];
+
+    if (moved) {
+      playMoveSfx();
+      const flipTicks = Math.min(6, st.lastFlipped.length);
+      for (let i = 0; i < flipTicks; i++) {
+        timers.push(
+          window.setTimeout(() => {
+            playFlipTickSfx(i);
+          }, (i + 1) * 75)
+        );
+      }
+      if (st.lastPassedColor && st.winnerSeat === null) {
+        timers.push(
+          window.setTimeout(() => {
+            playCheckAlertSfx();
+          }, Math.max(160, (flipTicks + 1) * 75))
+        );
+      }
     }
+
+    if (winnerJustSet) {
+      const fireOutcome = () => {
+        if (mySeatIndex >= 0 && st.winnerSeat === mySeatIndex) {
+          playWinSfx();
+        } else if (st.winnerSeat !== -1) {
+          playLoseSfx();
+        }
+      };
+      if (moved) {
+        timers.push(window.setTimeout(fireOutcome, 380));
+      } else {
+        fireOutcome();
+      }
+    }
+
     prevMoveCountRef.current = st.moveCount;
-  }, [st.moveCount, st.winnerSeat]);
+    prevWinnerRef.current = st.winnerSeat;
+
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [st.moveCount, st.lastFlipped.length, st.lastPassedColor, st.winnerSeat, mySeatIndex]);
 
   useEffect(() => {
     if (!actionError) return;
@@ -795,41 +841,100 @@ export function OthelloView({
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-[#0E1626] px-3 pt-16 pb-14">
-          <div className="w-full max-w-[420px] rounded-2xl border-4 border-[#5C3A21] bg-[#462916] p-2.5 shadow-2xl">
-            <div className="grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-lg border-2 border-[#042418] bg-[#0E6B47]">
-              {st.board.map((disc, idx) => {
-                const isLegal = isMyTurn && legalSet.has(idx);
-                const isLast = st.lastMove === idx;
-                const isFlipped = flippedSet.has(idx);
-                const r = Math.floor(idx / 8);
-                const c = idx % 8;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={!isLegal}
-                    onClick={() => void handleMove(idx)}
-                    aria-label={`Ô ${String.fromCharCode(65 + c)}${r + 1}`}
-                    className={`relative flex items-center justify-center border border-[#073B26]/80 transition-colors ${
-                      (r + c) % 2 === 1 ? 'bg-black/[0.06]' : ''
-                    } ${
-                      isLegal ? 'cursor-pointer hover:bg-amber-300/20' : 'cursor-default'
-                    } ${isLast ? 'ring-2 ring-inset ring-amber-400' : ''}`}
-                  >
-                    {disc ? (
-                      <span
-                        className={`h-[76%] w-[76%] rounded-full shadow-md transition-all duration-300 ${
-                          disc === 'B'
-                            ? 'bg-gradient-to-br from-zinc-700 via-zinc-900 to-black ring-1 ring-white/15'
-                            : 'bg-gradient-to-br from-white via-slate-100 to-slate-300 ring-1 ring-slate-400/50'
-                        } ${isFlipped ? 'scale-105 ring-2 ring-emerald-300' : ''}`}
-                      />
-                    ) : isLegal ? (
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-300/90 shadow-[0_0_8px_rgba(250,204,21,0.9)]" />
-                    ) : null}
-                  </button>
-                );
-              })}
+          <div className="w-full max-w-[440px] rounded-2xl border-4 border-[#5C3A21] bg-[#462916] p-2.5 pt-1.5 pl-1.5 shadow-2xl">
+            {/* Subtle A-H top rim coordinates */}
+            <div className="mb-1 grid grid-cols-[16px_1fr] items-center">
+              <span />
+              <div className="grid grid-cols-8 text-center font-mono text-[10px] font-bold text-amber-200/70">
+                {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((col) => (
+                  <span key={col}>{col}</span>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-[16px_1fr] items-stretch">
+              {/* Subtle 1-8 left rim coordinates */}
+              <div className="grid grid-rows-8 items-center text-center font-mono text-[10px] font-bold text-amber-200/70">
+                {['1', '2', '3', '4', '5', '6', '7', '8'].map((rowNum) => (
+                  <span key={rowNum}>{rowNum}</span>
+                ))}
+              </div>
+
+              {/* Emerald 8x8 Baize Field + 4 Classic WOF Star Points */}
+              <div className="relative aspect-square w-full overflow-hidden rounded-lg border-2 border-[#042418] bg-[#0E6B47]">
+                <div className="grid h-full w-full grid-cols-8 grid-rows-8">
+                  {st.board.map((disc, idx) => {
+                    const isLegal = isMyTurn && legalSet.has(idx);
+                    const isLast = st.lastMove === idx;
+                    const isFlipped = flippedSet.has(idx);
+                    const r = Math.floor(idx / 8);
+                    const c = idx % 8;
+                    const originR = st.lastMove !== null ? Math.floor(st.lastMove / 8) : r;
+                    const originC = st.lastMove !== null ? st.lastMove % 8 : c;
+                    const chebyshevDist = Math.max(Math.abs(r - originR), Math.abs(c - originC));
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!isLegal}
+                        onClick={() => void handleMove(idx)}
+                        aria-label={`Ô ${String.fromCharCode(65 + c)}${r + 1}`}
+                        className={`relative flex items-center justify-center border border-[#073B26]/80 transition-colors ${
+                          (r + c) % 2 === 1 ? 'bg-black/[0.06]' : ''
+                        } ${
+                          isLegal ? 'cursor-pointer hover:bg-amber-300/20' : 'cursor-default'
+                        } ${isLast ? 'ring-2 ring-inset ring-amber-400' : ''}`}
+                      >
+                        {disc ? (
+                          <span
+                            key={
+                              isFlipped
+                                ? `${idx}-${st.moveCount}`
+                                : isLast && st.moveCount > 0
+                                ? `last-${idx}-${st.moveCount}`
+                                : `disc-${idx}`
+                            }
+                            style={
+                              isFlipped
+                                ? { animationDelay: `${chebyshevDist * 75}ms` }
+                                : undefined
+                            }
+                            className={`h-[76%] w-[76%] rounded-full shadow-md ${
+                              disc === 'B'
+                                ? 'bg-gradient-to-br from-zinc-700 via-zinc-900 to-black ring-1 ring-white/15'
+                                : 'bg-gradient-to-br from-white via-slate-100 to-slate-300 ring-1 ring-slate-400/50'
+                            } ${
+                              isFlipped
+                                ? 'animate-fg-disc-flip ring-2 ring-emerald-300'
+                                : isLast && st.moveCount > 0
+                                ? 'animate-fg-pop'
+                                : ''
+                            }`}
+                          />
+                        ) : isLegal ? (
+                          <span className="h-2.5 w-2.5 rounded-full bg-amber-300/90 shadow-[0_0_8px_rgba(250,204,21,0.9)]" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 4 WOF star dots at (2,2), (2,6), (6,2), (6,6) */}
+                {([
+                  [2, 2],
+                  [2, 6],
+                  [6, 2],
+                  [6, 6],
+                ] as const).map(([sr, sc]) => (
+                  <span
+                    key={`star-${sr}-${sc}`}
+                    aria-hidden="true"
+                    style={{ left: `${(sc / 8) * 100}%`, top: `${(sr / 8) * 100}%` }}
+                    className="pointer-events-none absolute z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#041E14] ring-1 ring-emerald-400/20"
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -884,23 +989,30 @@ export function OthelloView({
               <span className="hidden sm:inline">Đầu hàng</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-[#0B1220]/90 px-2.5 text-xs font-bold text-emerald-300 backdrop-blur-md transition hover:border-emerald-300 hover:text-white cursor-pointer"
-          >
-            {viewMode === '3d' ? (
-              <>
-                <Grid2X2 className="h-3.5 w-3.5" />
-                <span>2D</span>
-              </>
-            ) : (
-              <>
-                <Box className="h-3.5 w-3.5" />
-                <span>3D</span>
-              </>
-            )}
-          </button>
+          <div className="inline-flex items-center rounded-xl border border-white/15 bg-[#0B1220]/90 p-0.5 backdrop-blur-md">
+            <button
+              type="button"
+              aria-label="Xem bàn Othello 3D"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '3d' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>3D</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Xem bàn Othello 2D"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '2d' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Grid2X2 className="h-3.5 w-3.5" />
+              <span>2D</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -951,7 +1063,7 @@ export function OthelloView({
         </div>
       )}
 
-      <VictoryCelebration active={st.winnerSeat !== null && st.winnerSeat !== -1} />
+      <VictoryCelebration active={mySeatIndex >= 0 && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

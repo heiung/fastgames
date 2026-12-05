@@ -20,7 +20,12 @@ import {
 } from 'lucide-react';
 import type { PublicRoomState } from '@shared/types';
 import { ROLE_META, type WerewolfRole, type WerewolfViewState } from '@shared/games/werewolf';
-import { playWinSfx } from '@/lib/sound';
+import {
+  playCheckAlertSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { createBadgeTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
@@ -344,11 +349,19 @@ export function Werewolf3DView({
   const st = room.gameState as WerewolfViewState;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [roleVisible, setRoleVisible] = useState(true);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [witchHeal, setWitchHeal] = useState(false);
   const [witchPoisonId, setWitchPoisonId] = useState<string | null>(null);
+  const [centerBanner, setCenterBanner] = useState<{
+    id: number;
+    kind: 'DAWN' | 'EXECUTION';
+    title: string;
+    body: string;
+    badges: Array<{ label: string; tone: 'red' | 'amber' | 'emerald' | 'slate' }>;
+  } | null>(null);
 
   const stateRef = useRef(st);
   stateRef.current = st;
@@ -363,14 +376,135 @@ export function Werewolf3DView({
   const witchPoisonRef = useRef(witchPoisonId);
   witchPoisonRef.current = witchPoisonId;
   const resetCamRef = useRef<(() => void) | null>(null);
+  const prevPhaseRef = useRef<WerewolfViewState['phase'] | null>(null);
+  const prevExecSeqRef = useRef<number | null>(null);
+  const prevDayVoteCountRef = useRef<number | null>(null);
+  const prevWolfVoteCountRef = useRef<number | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
 
   const isNight = st.phase.startsWith('NIGHT_');
 
   useEffect(() => {
-    if (st.phase === 'GAME_OVER') playWinSfx();
-    setWitchHeal(false);
-    setWitchPoisonId(null);
-  }, [st.phase]);
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showTimedBanner = (banner: {
+    kind: 'DAWN' | 'EXECUTION';
+    title: string;
+    body: string;
+    badges: Array<{ label: string; tone: 'red' | 'amber' | 'emerald' | 'slate' }>;
+  }) => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+    }
+    const id = Date.now() + Math.random();
+    setCenterBanner({ id, ...banner });
+    bannerTimerRef.current = window.setTimeout(() => {
+      setCenterBanner((cur) => (cur?.id === id ? null : cur));
+      bannerTimerRef.current = null;
+    }, 3800);
+  };
+
+  // Phase audio cues, Dawn/Execution Center Banner & Win/Lose gating
+  useEffect(() => {
+    const prevPhase = prevPhaseRef.current;
+    const exec = st.lastExecution;
+    const dayVoteCount = Object.keys(st.dayVotes ?? {}).length;
+    const wolfVoteCount = Object.keys(st.myInfo?.wolfVotes ?? {}).length;
+
+    if (prevPhase !== null && prevPhase !== st.phase) {
+      setWitchHeal(false);
+      setWitchPoisonId(null);
+
+      if (st.phase === 'GAME_OVER' && st.winnerTeam) {
+        const myTeam = st.myInfo?.myRole ? ROLE_META[st.myInfo.myRole].team : null;
+        if (myTeam && myTeam === st.winnerTeam) {
+          playWinSfx();
+        } else {
+          playLoseSfx();
+        }
+      } else if (st.phase === 'DAWN_ANNOUNCEMENT') {
+        playCheckAlertSfx();
+        const deadList = (st.dawnDeaths ?? [])
+          .map((id) => st.players.find((p) => p.playerId === id))
+          .filter(Boolean);
+        showTimedBanner({
+          kind: 'DAWN',
+          title: `🌅 Bình minh Ngày ${st.dayNumber}`,
+          body: st.announcement,
+          badges:
+            deadList.length > 0
+              ? deadList.map((p) => ({
+                  label: `💀 ${p!.name}${p!.role ? ` (${ROLE_META[p!.role].name})` : ''}`,
+                  tone: 'red' as const,
+                }))
+              : [{ label: '✨ Đêm bình yên — Không ai thiệt mạng', tone: 'emerald' as const }],
+        });
+      } else if (st.phase === 'HUNTER_SHOT') {
+        playCheckAlertSfx();
+      } else {
+        playMoveSfx();
+      }
+    } else if (
+      (prevDayVoteCountRef.current !== null && dayVoteCount > prevDayVoteCountRef.current) ||
+      (prevWolfVoteCountRef.current !== null && wolfVoteCount > prevWolfVoteCountRef.current)
+    ) {
+      playMoveSfx();
+    }
+
+    // Execution result banner when lastExecution.seq increments
+    if (exec && prevExecSeqRef.current !== null && exec.seq > prevExecSeqRef.current) {
+      playCheckAlertSfx();
+      const victim = exec.executedId
+        ? st.players.find((p) => p.playerId === exec.executedId) ?? null
+        : null;
+      const tally: Record<string, number> = {};
+      let skips = 0;
+      for (const tid of Object.values(exec.votes ?? {})) {
+        if (tid === 'SKIP') skips += 1;
+        else if (tid) tally[tid] = (tally[tid] ?? 0) + 1;
+      }
+      const voteBadges: Array<{ label: string; tone: 'red' | 'amber' | 'emerald' | 'slate' }> =
+        Object.entries(tally)
+          .sort((a, b) => b[1] - a[1])
+          .map(([pid, cnt]) => {
+            const pl = st.players.find((p) => p.playerId === pid);
+            return {
+              label: `${pl?.name ?? '?'}: ${cnt} phiếu`,
+              tone: pid === exec.executedId ? ('red' as const) : ('amber' as const),
+            };
+          });
+      if (skips > 0) {
+        voteBadges.push({ label: `Phiếu trắng: ${skips}`, tone: 'slate' });
+      }
+      showTimedBanner({
+        kind: 'EXECUTION',
+        title: `⚖️ Kết quả Treo cổ Ngày ${exec.dayNumber}`,
+        body: victim
+          ? `${victim.name}${victim.role ? ` (${ROLE_META[victim.role].name})` : ''} đã bị cả làng bỏ phiếu treo cổ!`
+          : 'Phiếu bầu hòa hoặc phiếu trắng chiếm ưu thế — Không ai bị treo cổ hôm nay.',
+        badges: voteBadges,
+      });
+    }
+
+    prevPhaseRef.current = st.phase;
+    prevExecSeqRef.current = exec ? exec.seq : 0;
+    prevDayVoteCountRef.current = dayVoteCount;
+    prevWolfVoteCountRef.current = wolfVoteCount;
+  }, [
+    st.phase,
+    st.dayNumber,
+    st.winnerTeam,
+    st.announcement,
+    st.lastExecution?.seq,
+    st.dayVotes,
+    st.myInfo?.wolfVotes,
+    st.myInfo?.myRole,
+  ]);
 
   useEffect(() => {
     const update = () => {
@@ -499,13 +633,20 @@ export function Werewolf3DView({
     moonGroup.position.set(7.5, 6.2, -16.5);
     scene.add(moonGroup);
 
+    const sunOrbMat = new THREE.MeshBasicMaterial({
+      color: '#FDE047',
+      fog: false,
+      transparent: true,
+      opacity: 0,
+    });
     const sunOrb = new THREE.Mesh(
       new THREE.SphereGeometry(1.3, 24, 24),
-      new THREE.MeshBasicMaterial({ color: '#FDE047', fog: false })
+      sunOrbMat
     );
-    sunOrb.position.set(7.5, 6.4, -16.5);
+    sunOrb.position.set(4.0, 1.2, -16.5);
     sunOrb.visible = false;
     scene.add(sunOrb);
+    let dayBlend = 0;
 
     // Meadow + Cobblestone Plaza
     const ground = new THREE.Mesh(
@@ -929,8 +1070,16 @@ export function Werewolf3DView({
       hemi.intensity += ((nightMode ? 0.55 : 1.2) - hemi.intensity) * 0.06;
 
       starMat.opacity += ((nightMode ? 0.9 : 0) - starMat.opacity) * 0.05;
+      dayBlend += ((nightMode ? 0 : 1) - dayBlend) * 0.045;
+      moonGroup.position.set(7.5 + dayBlend * 3.2, 6.2 - dayBlend * 5.2, -16.5);
       moonGroup.visible = starMat.opacity > 0.08;
-      sunOrb.visible = !nightMode;
+      sunOrb.position.set(
+        4.0 + dayBlend * 3.5,
+        1.0 + Math.sin(dayBlend * Math.PI * 0.5) * 5.6,
+        -16.5
+      );
+      sunOrbMat.opacity = Math.min(1, dayBlend * 1.15);
+      sunOrb.visible = dayBlend > 0.02;
       cottageWindowMat.emissiveIntensity += ((nightMode ? 1.35 : 0.05) - cottageWindowMat.emissiveIntensity) * 0.06;
 
       const f1 = 1 + Math.sin(now * 0.014) * 0.18 + Math.cos(now * 0.023) * 0.1;
@@ -1138,6 +1287,13 @@ export function Werewolf3DView({
   const myRole = st.myInfo?.myRole;
   const roleMeta = myRole ? ROLE_META[myRole] : null;
   const alivePlayers = st.players.filter((p) => p.alive);
+  const is2DView = webglError || viewMode === '2d';
+  const didIWin = Boolean(
+    st.phase === 'GAME_OVER' &&
+      st.winnerTeam &&
+      roleMeta &&
+      roleMeta.team === st.winnerTeam
+  );
 
   const canActBodyguard = st.phase === 'NIGHT_BODYGUARD' && me?.alive && myRole === 'BODYGUARD';
   const canActWolf = st.phase === 'NIGHT_WOLVES' && me?.alive && myRole === 'WEREWOLF';
@@ -1146,14 +1302,198 @@ export function Werewolf3DView({
   const canActHunter = st.phase === 'HUNTER_SHOT' && st.pendingHunterId === myPlayerId;
   const canVoteDay = st.phase === 'DAY_VOTE' && me?.alive;
 
+  const liveVoteCounts = new Map<string, number>();
+  if (st.phase === 'DAY_VOTE') {
+    Object.values(st.dayVotes ?? {}).forEach((tid) => {
+      liveVoteCounts.set(tid, (liveVoteCounts.get(tid) ?? 0) + 1);
+    });
+  } else if (st.phase === 'NIGHT_WOLVES' && st.myInfo?.wolfVotes) {
+    Object.values(st.myInfo.wolfVotes).forEach((tid) => {
+      liveVoteCounts.set(tid, (liveVoteCounts.get(tid) ?? 0) + 1);
+    });
+  }
+
+  const handleVillagerSelect2D = (targetId: string) => {
+    const targetPlayer = st.players.find((p) => p.playerId === targetId);
+    if (!targetPlayer?.alive) return;
+    if (canActBodyguard) {
+      void onAction({ type: 'BODYGUARD_PROTECT', targetId });
+    } else if (canActWolf) {
+      void onAction({ type: 'WOLF_VOTE', targetId });
+    } else if (canActSeer && targetId !== myPlayerId) {
+      void onAction({ type: 'SEER_INSPECT', targetId });
+    } else if (canActWitch) {
+      if (targetId === st.myInfo?.nightBittenPlayerId && st.myInfo?.witchHealAvailable) {
+        setWitchHeal((v) => !v);
+        playMoveSfx();
+      } else if (targetId !== myPlayerId && st.myInfo?.witchPoisonAvailable) {
+        setWitchPoisonId((prev) => (prev === targetId ? null : targetId));
+        playMoveSfx();
+      }
+    } else if (canActHunter) {
+      void onAction({ type: 'HUNTER_SHOOT', targetId });
+    } else if (canVoteDay) {
+      void onAction({ type: 'DAY_VOTE', targetId });
+    }
+  };
+
   return (
     <div className="relative h-[480px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1E293B] bg-[#070B18] shadow-xl">
-      {webglError ? (
-        <div className="flex h-full items-center justify-center p-6 text-sm text-white">
-          Trình duyệt không hỗ trợ WebGL 3D.
+      {/* 3D Canvas kept mounted to avoid WebGL churn */}
+      {!webglError && (
+        <div
+          ref={mountRef}
+          className={is2DView ? 'hidden' : 'h-full w-full'}
+          aria-label="Làng Ma Sói 3D"
+        />
+      )}
+
+      {/* Interactive 2D Village Grid View */}
+      {is2DView && (
+        <div
+          className={`flex h-full w-full flex-col items-center justify-center overflow-y-auto px-3 pt-28 pb-24 transition-colors duration-700 ${
+            isNight
+              ? 'bg-[radial-gradient(circle_at_top,_#1E1B4B_0%,_#070B18_70%)]'
+              : 'bg-[radial-gradient(circle_at_top,_#1E3A5F_0%,_#0B1526_72%)]'
+          }`}
+        >
+          <div className="grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
+            {st.players.map((p) => {
+              const vCount = liveVoteCounts.get(p.playerId) ?? 0;
+              const isSpeaking = Boolean(speakingIds[p.playerId] && p.alive);
+              const isBitten = canActWitch && st.myInfo?.nightBittenPlayerId === p.playerId;
+              const isSelected =
+                (canVoteDay && st.dayVotes[myPlayerId] === p.playerId) ||
+                (canActWolf && st.myInfo?.wolfVotes[myPlayerId] === p.playerId) ||
+                (canActWitch && witchPoisonId === p.playerId) ||
+                (isBitten && witchHeal);
+              const canClick =
+                p.alive &&
+                (canActBodyguard ||
+                  canActWolf ||
+                  (canActSeer && p.playerId !== myPlayerId) ||
+                  (canActWitch &&
+                    ((isBitten && st.myInfo?.witchHealAvailable) ||
+                      (p.playerId !== myPlayerId && st.myInfo?.witchPoisonAvailable))) ||
+                  canActHunter ||
+                  canVoteDay);
+
+              return (
+                <button
+                  key={p.playerId}
+                  type="button"
+                  disabled={!canClick}
+                  onClick={() => handleVillagerSelect2D(p.playerId)}
+                  className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left backdrop-blur-sm transition ${
+                    !p.alive
+                      ? 'border-red-900/50 bg-slate-950/55 opacity-60 cursor-default'
+                      : isSelected
+                      ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400/70 cursor-pointer'
+                      : isBitten
+                      ? 'border-emerald-400 bg-emerald-950/50 cursor-pointer'
+                      : isSpeaking
+                      ? 'border-emerald-400/70 bg-slate-900/90'
+                      : canClick
+                      ? 'border-white/20 bg-slate-900/85 hover:border-amber-300/70 hover:bg-slate-800/90 cursor-pointer'
+                      : 'border-white/10 bg-slate-900/70 cursor-default'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {p.alive ? (
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/50"
+                          style={{ backgroundColor: p.color }}
+                        />
+                      ) : (
+                        <Skull className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                      )}
+                      <span
+                        className={`truncate text-xs font-extrabold ${
+                          p.alive ? 'text-white' : 'text-slate-400 line-through'
+                        }`}
+                      >
+                        {p.name}
+                        {p.playerId === myPlayerId ? ' (Bạn)' : ''}
+                      </span>
+                    </div>
+                    {vCount > 0 && (
+                      <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+                        {vCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                    {p.role && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 ${
+                          p.role === 'WEREWOLF'
+                            ? 'bg-red-600/30 text-red-200 border border-red-500/40'
+                            : 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+                        }`}
+                      >
+                        {ROLE_META[p.role].name}
+                      </span>
+                    )}
+                    {isBitten && (
+                      <span className="rounded bg-emerald-600/35 px-1.5 py-0.5 text-emerald-200">
+                        Bị Sói cắn
+                      </span>
+                    )}
+                    {!p.alive && (
+                      <span className="text-red-300/80">Đã tử nạn</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ) : (
-        <div ref={mountRef} className="h-full w-full" aria-label="Làng Ma Sói 3D" />
+      )}
+
+      {/* Center-Screen Dawn & Execution Announcement Banner (full untruncated text, 3.8s auto-hide) */}
+      {centerBanner && (
+        <div
+          key={centerBanner.id}
+          className="animate-fg-scale-in absolute inset-x-4 top-1/2 z-30 mx-auto max-w-md -translate-y-1/2 rounded-2xl border border-amber-400/50 bg-slate-950/94 p-4 text-center text-slate-100 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-amber-300">
+              {centerBanner.title}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCenterBanner(null)}
+              aria-label="Đóng thông báo"
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs sm:text-sm leading-relaxed text-slate-100">
+            {centerBanner.body}
+          </p>
+          {centerBanner.badges.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+              {centerBanner.badges.map((b, i) => (
+                <span
+                  key={i}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                    b.tone === 'red'
+                      ? 'border-red-400/45 bg-red-600/25 text-red-200'
+                      : b.tone === 'emerald'
+                      ? 'border-emerald-400/45 bg-emerald-600/25 text-emerald-200'
+                      : b.tone === 'amber'
+                      ? 'border-amber-400/45 bg-amber-500/20 text-amber-200'
+                      : 'border-white/15 bg-white/10 text-slate-200'
+                  }`}
+                >
+                  {b.label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {/* TOP-LEFT IN-SCREEN HUD: Phase + Countdown + Compact Secret Role Badge */}
@@ -1176,17 +1516,17 @@ export function Werewolf3DView({
           )}
         </div>
 
-        {/* Private Role Pill */}
+        {/* Private Role Pill — Dark Glass Village Card */}
         {roleMeta && myRole && (
-          <div className="rounded-xl border border-[#DC2626]/80 bg-white/95 px-2.5 py-2 text-[#171717] shadow-lg backdrop-blur-md">
+          <div className="rounded-xl border border-amber-400/35 bg-slate-950/88 px-3 py-2 text-slate-100 shadow-xl backdrop-blur-md">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#737373]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Vai trò của bạn
               </span>
               <button
                 type="button"
                 onClick={() => setRoleVisible((v) => !v)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#DC2626] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
               >
                 {roleVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                 {roleVisible ? 'Ẩn' : 'Xem'}
@@ -1196,17 +1536,17 @@ export function Werewolf3DView({
               <div className="mt-0.5 flex items-center gap-1.5">
                 <span
                   className={`text-xs font-extrabold ${
-                    roleMeta.team === 'WEREWOLVES' ? 'text-[#DC2626]' : 'text-[#171717]'
+                    roleMeta.team === 'WEREWOLVES' ? 'text-red-400' : 'text-sky-200'
                   }`}
                 >
                   {roleMeta.name}
                 </span>
                 {!me?.alive && (
-                  <span className="text-[10px] font-bold text-[#991B1B]">· Đã mất</span>
+                  <span className="text-[10px] font-bold text-red-400">· Đã mất</span>
                 )}
               </div>
             ) : (
-              <p className="mt-0.5 text-[11px] text-[#737373] italic">Đã ẩn</p>
+              <p className="mt-0.5 text-[11px] text-slate-400 italic">Đã ẩn</p>
             )}
           </div>
         )}
@@ -1221,8 +1561,34 @@ export function Werewolf3DView({
         )}
       </div>
 
-      {/* TOP-RIGHT IN-SCREEN HUD: Roster/Log Drawer Toggle + Camera Reset */}
+      {/* TOP-RIGHT IN-SCREEN HUD: 3D/2D Toggle + Roster/Log Drawer Toggle + Camera Reset */}
       <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 z-10 flex items-center gap-1.5">
+        {!webglError && (
+          <div className="flex h-[34px] items-center rounded-xl border border-white/15 bg-black/75 p-0.5 text-[11px] font-bold backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setViewMode('3d')}
+              className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                viewMode === '3d'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                viewMode === '2d'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              2D
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => setRosterOpen((v) => !v)}
@@ -1236,7 +1602,7 @@ export function Werewolf3DView({
           <Users className="h-3.5 w-3.5" />
           <span>{alivePlayers.length}/{st.players.length}</span>
         </button>
-        {!webglError && (
+        {!is2DView && (
           <button
             type="button"
             onClick={() => resetCamRef.current?.()}
@@ -1249,18 +1615,18 @@ export function Werewolf3DView({
         )}
       </div>
 
-      {/* IN-SCREEN COLLAPSIBLE ROSTER & LOGS DRAWER */}
+      {/* IN-SCREEN COLLAPSIBLE ROSTER & LOGS DRAWER — Dark Glass Village Card */}
       {rosterOpen && (
-        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[310px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#171717] shadow-2xl backdrop-blur-md animate-fg-scale-in">
-          <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
-            <span className="text-xs font-extrabold">
+        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[310px] rounded-2xl border border-white/15 bg-slate-950/92 p-3 text-slate-100 shadow-2xl backdrop-blur-md animate-fg-scale-in">
+          <div className="flex items-center justify-between pb-2 border-b border-white/10">
+            <span className="text-xs font-extrabold text-amber-200">
               Cư dân ({alivePlayers.length}/{st.players.length} sống)
             </span>
             <button
               type="button"
               onClick={() => setRosterOpen(false)}
               aria-label="Đóng danh sách cư dân"
-              className="rounded-lg p-1 text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -1271,24 +1637,24 @@ export function Werewolf3DView({
                 key={p.playerId}
                 className={`flex items-center justify-between rounded-lg border px-2 py-1 text-[11px] ${
                   p.alive
-                    ? 'border-[#E5E5E5] bg-[#FAFAFA]'
-                    : 'border-[#FECACA] bg-[#FEF2F2] text-[#737373] line-through'
+                    ? 'border-white/10 bg-white/5 text-slate-100'
+                    : 'border-red-500/30 bg-red-950/40 text-slate-400 line-through'
                 }`}
               >
                 <span className="truncate font-semibold">{p.name}</span>
                 {p.role && (
-                  <span className={`text-[10px] font-bold ${p.role === 'WEREWOLF' ? 'text-[#DC2626]' : 'text-[#171717]'}`}>
+                  <span className={`text-[10px] font-bold ${p.role === 'WEREWOLF' ? 'text-red-400' : 'text-sky-300'}`}>
                     {ROLE_META[p.role].name}
                   </span>
                 )}
               </div>
             ))}
           </div>
-          <div className="mt-2.5 pt-2 border-t border-neutral-200">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#737373]">Nhật ký</span>
-            <div className="mt-1 max-h-[120px] overflow-y-auto flex flex-col gap-1 text-[11px] text-[#525252]">
+          <div className="mt-2.5 pt-2 border-t border-white/10">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nhật ký</span>
+            <div className="mt-1 max-h-[120px] overflow-y-auto flex flex-col gap-1 text-[11px] text-slate-300">
               {st.logs.map((entry, idx) => (
-                <div key={idx} className="rounded bg-[#FAFAFA] px-2 py-1">
+                <div key={idx} className="rounded bg-white/5 px-2 py-1">
                   {entry}
                 </div>
               ))}
@@ -1371,7 +1737,11 @@ export function Werewolf3DView({
               <Button
                 size="sm"
                 variant={st.dayVotes[myPlayerId] === 'SKIP' ? 'primary' : 'outline'}
-                className={st.dayVotes[myPlayerId] === 'SKIP' ? '' : 'bg-white/95 text-[#171717]'}
+                className={
+                  st.dayVotes[myPlayerId] === 'SKIP'
+                    ? ''
+                    : 'border-white/20 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
+                }
                 onClick={() => onAction({ type: 'DAY_VOTE', targetId: 'SKIP' })}
               >
                 Bỏ phiếu trắng
@@ -1398,7 +1768,7 @@ export function Werewolf3DView({
         </div>
       </div>
 
-      <VictoryCelebration active={st.phase === 'GAME_OVER' && Boolean(st.winnerTeam)} />
+      <VictoryCelebration active={didIWin} />
     </div>
   );
 }

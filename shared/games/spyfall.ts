@@ -6,6 +6,14 @@ export interface SpyfallLocation {
   roles: string[];
 }
 
+export interface SpyfallAccusationResult {
+  seq: number;
+  accuserId: string;
+  targetId: string;
+  approved: boolean;
+  votes: Record<string, 'AGREE' | 'DISAGREE'>;
+}
+
 export interface SpyfallState {
   phase: 'QUESTIONING' | 'ACCUSATION_VOTE' | 'FINAL_VOTE' | 'GAME_OVER';
   locations: string[];
@@ -27,6 +35,7 @@ export interface SpyfallState {
     targetId: string;
     votes: Record<string, 'AGREE' | 'DISAGREE'>;
   } | null;
+  lastAccusationResult: SpyfallAccusationResult | null;
   finalVotes: Record<string, string>;
   roundNumber: number;
   logs: string[];
@@ -53,6 +62,7 @@ export interface SpyfallViewState {
   lastAskedSeat: number | null;
   roundDeadline: number;
   accusation: SpyfallState['accusation'];
+  lastAccusationResult: SpyfallAccusationResult | null;
   finalVotes: Record<string, string>;
   roundNumber: number;
   logs: string[];
@@ -456,6 +466,7 @@ export function createSpyfallState(
     lastAskedSeat: null,
     roundDeadline: now + 480_000,
     accusation: null,
+    lastAccusationResult: null,
     finalVotes: {},
     roundNumber: 1,
     logs: [
@@ -480,12 +491,20 @@ function resolveAccusation(state: SpyfallState): SpyfallState {
   const targetPlayer = state.players.find((p) => p.playerId === acc.targetId);
   const targetName = targetPlayer?.name ?? 'Nghi phạm';
   const allAgreed = voteEntries.every(([, v]) => v === 'AGREE');
+  const nextResult: SpyfallAccusationResult = {
+    seq: (state.lastAccusationResult?.seq ?? 0) + 1,
+    accuserId: acc.accuserId,
+    targetId: acc.targetId,
+    approved: allAgreed,
+    votes: { ...acc.votes },
+  };
 
   if (!allAgreed) {
     return {
       ...state,
       phase: 'QUESTIONING',
       accusation: null,
+      lastAccusationResult: nextResult,
       logs: [
         ...state.logs,
         `Tố cáo đối với ${targetName} không đạt đồng thuận 100%. Phiên thẩm vấn tiếp tục.`,
@@ -498,6 +517,8 @@ function resolveAccusation(state: SpyfallState): SpyfallState {
     return {
       ...state,
       phase: 'GAME_OVER',
+      accusation: null,
+      lastAccusationResult: nextResult,
       winnerTeam: 'AGENTS',
       winningPlayerIds: nonSpyIds(state),
       winReason: `Toàn bộ đặc vụ đồng thuận lật tẩy chính xác Gián Điệp ${targetName}! Địa điểm mật: ${state.secretLocation}.`,
@@ -512,6 +533,8 @@ function resolveAccusation(state: SpyfallState): SpyfallState {
   return {
     ...state,
     phase: 'GAME_OVER',
+    accusation: null,
+    lastAccusationResult: nextResult,
     winnerTeam: 'SPY',
     winningPlayerIds: [state.spyPlayerId],
     winReason: `Đặc vụ đã kết tội nhầm ${targetName} (${targetPlayer?.role ?? 'Vô tội'})! Gián Điệp ${spyPlayer?.name ?? ''} trốn thoát thành công.`,
@@ -833,6 +856,12 @@ export function sanitizeSpyfallState(
     lastAskedSeat: state.lastAskedSeat,
     roundDeadline: state.roundDeadline,
     accusation: state.accusation,
+    lastAccusationResult: state.lastAccusationResult
+      ? {
+          ...state.lastAccusationResult,
+          votes: { ...state.lastAccusationResult.votes },
+        }
+      : null,
     finalVotes: state.finalVotes,
     roundNumber: state.roundNumber,
     logs: state.logs,

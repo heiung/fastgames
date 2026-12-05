@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Flag, Grid2X2, Handshake, History, Languages, RotateCcw, Trophy, X } from 'lucide-react';
 import type { PublicRoomState } from '@shared/types';
@@ -7,7 +8,13 @@ import {
   type XiangqiCoord,
   type XiangqiGameState,
 } from '@shared/games/xiangqi';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCaptureSfx,
+  playCheckAlertSfx,
+  playLoseSfx,
+  playStoneSnapSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -35,16 +42,42 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [historyOpen, setHistoryOpen] = useState(false);
   const prevLenRef = useRef(st.history.length);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
   const handleWebglFallback = useCallback(() => setViewMode('2d'), []);
 
   useEffect(() => {
-    if (st.history.length > prevLenRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const winnerJustSet = st.winnerSeat !== null && prevWinnerRef.current === null;
+    const moveJustHappened = st.history.length > prevLenRef.current;
+
+    if (winnerJustSet) {
+      if (mySeatIndex >= 0 && st.winnerSeat === mySeatIndex) {
+        playWinSfx();
+      } else if (st.winnerSeat !== -1) {
+        playLoseSfx();
+      } else {
+        playStoneSnapSfx();
+      }
+    } else if (moveJustHappened) {
+      const lastRecord = st.history[st.history.length - 1];
+      const wasCapture = Boolean(lastRecord?.captured);
+      if (wasCapture) {
+        playCaptureSfx(lastRecord.captured?.type === 'R' || lastRecord.captured?.type === 'C');
+      } else if (!st.inCheck) {
+        playStoneSnapSfx();
+      }
+      if (st.inCheck) {
+        if (wasCapture) {
+          window.setTimeout(() => playCheckAlertSfx(), 90);
+        } else {
+          playCheckAlertSfx();
+        }
+      }
     }
+
     prevLenRef.current = st.history.length;
+    prevWinnerRef.current = st.winnerSeat;
     setSelected(null);
-  }, [st.history.length, st.winnerSeat]);
+  }, [st.history, st.inCheck, st.winnerSeat, mySeatIndex]);
 
   const myColor = mySeatIndex === 1 ? 'black' : 'red';
   const isMyTurn = st.winnerSeat === null && st.turn === myColor;
@@ -112,6 +145,35 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
             viewBox="0 0 536 592"
             className="h-full max-h-[500px] w-auto max-w-full rounded-2xl border-4 border-[#78350F] bg-[#E8C58E] shadow-2xl select-none"
           >
+            <defs>
+              <radialGradient id="xqPuckWood" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stopColor="#FFFDF5" />
+                <stop offset="72%" stopColor="#F5E4BE" />
+                <stop offset="100%" stopColor="#DFC18A" />
+              </radialGradient>
+              <filter id="xqPuckShadow" x="-30%" y="-30%" width="160%" height="160%">
+                <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.2" floodColor="#2B1204" floodOpacity="0.42" />
+              </filter>
+              <filter id="xqSelGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feDropShadow dx="0" dy="0" stdDeviation="3.2" floodColor="#FACC15" floodOpacity="0.9" />
+              </filter>
+            </defs>
+
+            {/* File numbers 1-9 along top and bottom margins */}
+            {Array.from({ length: 9 }, (_, c) => {
+              const x = 44 + c * 56;
+              return (
+                <g key={`file-num-${c}`} fill="#5C2D0C" fontSize="13" fontWeight="700" opacity="0.82">
+                  <text x={x} y="21" textAnchor="middle" fontFamily="ui-monospace, monospace">
+                    {c + 1}
+                  </text>
+                  <text x={x} y="576" textAnchor="middle" fontFamily="ui-monospace, monospace">
+                    {9 - c}
+                  </text>
+                </g>
+              );
+            })}
+
             <rect x="34" y="34" width="468" height="524" fill="none" stroke="#5C2D0C" strokeWidth="3" />
             {Array.from({ length: 10 }, (_, i) => {
               const y = 44 + i * 56;
@@ -153,10 +215,10 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
             })}
 
             <text x="160" y="304" textAnchor="middle" fill="#5C2D0C" fontSize="24" fontWeight="700" opacity="0.78">
-              楚 河
+              {flipped ? '漢 界' : '楚 河'}
             </text>
             <text x="376" y="304" textAnchor="middle" fill="#5C2D0C" fontSize="24" fontWeight="700" opacity="0.78">
-              漢 界
+              {flipped ? '楚 河' : '漢 界'}
             </text>
 
             {st.lastMove &&
@@ -176,11 +238,37 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
                 );
               })}
 
-            {st.board.map((row, r) =>
-              row.map((piece, c) => {
+            {(() => {
+              const cells: Array<{ r: number; c: number; isLastTo: boolean }> = [];
+              for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                  const isLastTo =
+                    st.lastMove !== null &&
+                    st.history.length > 0 &&
+                    st.lastMove.to.r === r &&
+                    st.lastMove.to.c === c;
+                  cells.push({ r, c, isLastTo });
+                }
+              }
+              // Draw last-moved puck on top so it slides cleanly above intervening pieces
+              cells.sort((a, b) => Number(a.isLastTo) - Number(b.isLastTo));
+
+              const glideDelta =
+                st.lastMove && st.history.length > 0
+                  ? (() => {
+                      const fromPt = toViewCoords(st.lastMove.from.r, st.lastMove.from.c);
+                      const toPt = toViewCoords(st.lastMove.to.r, st.lastMove.to.c);
+                      return { dx: fromPt.x - toPt.x, dy: fromPt.y - toPt.y };
+                    })()
+                  : null;
+
+              return cells.map(({ r, c, isLastTo }) => {
+                const piece = st.board[r]?.[c];
                 const { x, y } = toViewCoords(r, c);
                 const isSel = selected?.r === r && selected?.c === c;
                 const isTarget = legalTargets.some((t) => t.r === r && t.c === c);
+                const isCheckedGeneral =
+                  st.inCheck && piece?.type === 'K' && piece.color === st.turn;
 
                 return (
                   <g
@@ -189,25 +277,60 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
                     style={{ cursor: isMyTurn ? 'pointer' : 'default' }}
                   >
                     <circle cx={x} cy={y} r="25" fill="transparent" />
+                    {isCheckedGeneral && (
+                      <g className="animate-pulse">
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r="28"
+                          fill="rgba(220, 38, 38, 0.24)"
+                          stroke="#DC2626"
+                          strokeWidth="3.5"
+                        />
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r="24.5"
+                          fill="none"
+                          stroke="#FCA5A5"
+                          strokeWidth="1.5"
+                          opacity="0.85"
+                        />
+                      </g>
+                    )}
                     {piece && (
                       <g
-                        key={
-                          st.lastMove?.to.r === r && st.lastMove?.to.c === c
-                            ? `${r}-${c}-${st.history.length}`
-                            : `${r}-${c}`
+                        key={isLastTo ? `${r}-${c}-${st.history.length}` : `${r}-${c}`}
+                        className={isLastTo ? 'animate-fg-piece-glide' : ''}
+                        style={
+                          isLastTo && glideDelta
+                            ? ({
+                                transformOrigin: `${x}px ${y}px`,
+                                '--from-x': `${glideDelta.dx}px`,
+                                '--from-y': `${glideDelta.dy}px`,
+                              } as CSSProperties)
+                            : { transformOrigin: `${x}px ${y}px` }
                         }
-                        className={
-                          st.lastMove?.to.r === r && st.lastMove?.to.c === c ? 'animate-fg-pop' : ''
-                        }
-                        style={{ transformOrigin: `${x}px ${y}px` }}
                       >
+                        {isSel && (
+                          <circle
+                            cx={x}
+                            cy={y}
+                            r="25.5"
+                            fill="none"
+                            stroke="#FACC15"
+                            strokeWidth="4"
+                            filter="url(#xqSelGlow)"
+                          />
+                        )}
                         <circle
                           cx={x}
                           cy={y}
                           r="22"
-                          fill="#FDF6E3"
-                          stroke={isSel ? '#DC2626' : piece.color === 'red' ? '#B91C1C' : '#0F172A'}
-                          strokeWidth={isSel ? '4.5' : '2.5'}
+                          fill="url(#xqPuckWood)"
+                          stroke={piece.color === 'red' ? '#B91C1C' : '#0F172A'}
+                          strokeWidth="2.5"
+                          filter="url(#xqPuckShadow)"
                         />
                         <circle
                           cx={x}
@@ -236,8 +359,8 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
                     )}
                   </g>
                 );
-              })
-            )}
+              });
+            })()}
           </svg>
         </div>
       )}
@@ -405,7 +528,7 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
         </div>
       )}
 
-      <VictoryCelebration active={st.winnerSeat !== null && st.winnerSeat !== -1} />
+      <VictoryCelebration active={mySeatIndex >= 0 && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

@@ -18,7 +18,13 @@ import {
 } from 'lucide-react';
 import type { StandardGameViewProps } from '@shared/types';
 import type { CodenamesCardColor, CodenamesViewState } from '@shared/games/codenames';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playExplosionSfx,
+  playFlipTickSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import {
@@ -326,24 +332,125 @@ export function Codenames3DView({
   const onActionRef = useRef(onAction);
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [clueWord, setClueWord] = useState('');
   const [clueCount, setClueCount] = useState<number>(2);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showRoster, setShowRoster] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [clueCallout, setClueCallout] = useState<{
+    id: number;
+    team: 'RED' | 'BLUE';
+    word: string;
+    count: number;
+  } | null>(null);
+  const [assassinAlert, setAssassinAlert] = useState<number | null>(null);
+  const [turnToast, setTurnToast] = useState<{ id: number; text: string } | null>(null);
+  const [flippedKeys, setFlippedKeys] = useState<Record<number, number>>({});
 
   stateRef.current = state;
   onActionRef.current = onAction;
 
   const prevWinnerRef = useRef<string | null>(null);
+  const prevRevealedRef = useRef<Set<number> | null>(null);
+  const prevClueSigRef = useRef<string | null>(null);
+  const prevTeamRef = useRef<'RED' | 'BLUE' | null>(null);
+  const timersRef = useRef<number[]>([]);
+
   useEffect(() => {
-    const win = state?.winnerTeam ?? null;
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
+  // Diff state.cards, state.currentClue & winner for local + remote SFX & visual feedback
+  useEffect(() => {
+    if (!state) return;
+
+    // 1. Winner SFX gated per player
+    const win = state.winnerTeam ?? null;
     if (win && win !== prevWinnerRef.current) {
-      playWinSfx();
+      if (state.winningPlayerIds.includes(myPlayerId)) {
+        playWinSfx();
+      } else {
+        playLoseSfx();
+      }
     }
     prevWinnerRef.current = win;
-  }, [state?.winnerTeam]);
+
+    // 2. New Clue cipher callout
+    const clueSig = state.currentClue
+      ? `${state.currentClue.team}:${state.currentClue.word}:${state.currentClue.count}:${state.clueHistory.length}`
+      : '';
+    if (prevClueSigRef.current !== null && clueSig && clueSig !== prevClueSigRef.current && state.currentClue) {
+      const id = Date.now() + Math.random();
+      setClueCallout({
+        id,
+        team: state.currentClue.team,
+        word: state.currentClue.word,
+        count: state.currentClue.count,
+      });
+      playMoveSfx();
+      const tid = window.setTimeout(() => {
+        setClueCallout((cur) => (cur?.id === id ? null : cur));
+      }, 1800);
+      timersRef.current.push(tid);
+    }
+    prevClueSigRef.current = clueSig;
+
+    // 3. Newly revealed cards
+    const curRevealed = new Set<number>();
+    for (const c of state.cards) {
+      if (c.revealed) curRevealed.add(c.index);
+    }
+
+    if (prevRevealedRef.current !== null) {
+      const newlyRevealed = state.cards.filter(
+        (c) => c.revealed && !prevRevealedRef.current!.has(c.index)
+      );
+      if (newlyRevealed.length > 0) {
+        const now = Date.now();
+        setFlippedKeys((prev) => {
+          const next = { ...prev };
+          for (const c of newlyRevealed) next[c.index] = now;
+          return next;
+        });
+
+        const hitAssassin = newlyRevealed.find((c) => c.color === 'ASSASSIN');
+        if (hitAssassin) {
+          playExplosionSfx();
+          setAssassinAlert(now);
+          const tid = window.setTimeout(() => {
+            setAssassinAlert((cur) => (cur === now ? null : cur));
+          }, 2600);
+          timersRef.current.push(tid);
+        } else {
+          playFlipTickSfx(newlyRevealed[0].index);
+          const prevTeam = prevTeamRef.current;
+          const card = newlyRevealed[0];
+          const switchedTurn =
+            card.color === 'CIVILIAN' ||
+            (prevTeam !== null && card.color !== null && card.color !== prevTeam);
+          if (switchedTurn && state.phase !== 'GAME_OVER') {
+            const label =
+              card.color === 'CIVILIAN'
+                ? 'Đổi lượt! Lật trúng Dân thường.'
+                : 'Đổi lượt! Lật trúng Điệp viên đối thủ.';
+            setTurnToast({ id: now, text: label });
+            const tid = window.setTimeout(() => {
+              setTurnToast((cur) => (cur?.id === now ? null : cur));
+            }, 1900);
+            timersRef.current.push(tid);
+          }
+        }
+      }
+    }
+
+    prevRevealedRef.current = curRevealed;
+    prevTeamRef.current = state.currentTeam;
+  }, [state, myPlayerId]);
 
   const myPlayer = useMemo(
     () => state?.players.find((p) => p.playerId === myPlayerId) ?? null,
@@ -385,7 +492,7 @@ export function Codenames3DView({
         const err = await onActionRef.current(payload);
         if (err) {
           setErrorMsg(err);
-        } else {
+        } else if (payload.type !== 'GUESS_CARD' && payload.type !== 'GIVE_CLUE') {
           playMoveSfx();
         }
       } finally {
@@ -695,10 +802,7 @@ export function Codenames3DView({
       if (idx !== null && canClickCard(idx)) {
         onActionRef.current({ type: 'GUESS_CARD', index: idx }).then((err) => {
           if (err) setErrorMsg(err);
-          else {
-            setErrorMsg(null);
-            playMoveSfx();
-          }
+          else setErrorMsg(null);
         });
       }
     };
@@ -788,38 +892,145 @@ export function Codenames3DView({
     );
   }
 
+  const is2DView = webglFailed || viewMode === '2d';
   const activeTeamName = state.currentTeam === 'RED' ? 'Đội Đỏ' : 'Đội Xanh';
   const redPlayers = state.players.filter((p) => p.team === 'RED');
   const bluePlayers = state.players.filter((p) => p.team === 'BLUE');
 
   return (
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
-      {/* 3D Canvas or graceful 2D fallback */}
-      {!webglFailed ? (
-        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 pt-20 pb-24 overflow-y-auto bg-[#0F1C2E]">
-          <div className="grid grid-cols-5 gap-2 w-full max-w-2xl">
+      {/* 3D Canvas kept mounted to avoid WebGL churn */}
+      {!webglFailed && (
+        <div
+          ref={containerRef}
+          className={is2DView ? 'hidden' : 'absolute inset-0 h-full w-full'}
+        />
+      )}
+
+      {/* Top-down 2D 5x5 Vietnamese Word Dossier */}
+      {is2DView && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,_#162A42_0%,_#091322_75%)] p-3 pt-20 pb-24 overflow-y-auto">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 w-full max-w-3xl">
             {state.cards.map((card) => {
               const showBg = card.revealed && card.color;
-              const borderHex = card.color ? COLOR_HEX[card.color].border : '#475569';
+              const secretBorder = !card.revealed && card.color ? COLOR_HEX[card.color].border : '#475569';
+              const borderHex = showBg && card.color ? COLOR_HEX[card.color].border : secretBorder;
               const bgHex = showBg && card.color ? COLOR_HEX[card.color].bg : '#F7F1E3';
               const clickable = isMyOperativeTurn && !card.revealed;
+              const flipKey = flippedKeys[card.index];
+              const isSpymasterHint = !card.revealed && card.color !== null;
+
               return (
                 <button
-                  key={card.index}
+                  key={`${card.index}-${flipKey ?? 0}`}
                   type="button"
                   disabled={!clickable || busy}
                   onClick={() => handleAction({ type: 'GUESS_CARD', index: card.index })}
                   style={{ borderColor: borderHex, backgroundColor: bgHex }}
-                  className={`rounded-lg border-2 px-1.5 py-3 text-center text-[11px] sm:text-xs font-extrabold transition ${
-                    showBg ? 'text-white' : 'text-slate-900'
-                  } ${clickable ? 'cursor-pointer hover:scale-[1.03]' : 'cursor-default'}`}
+                  className={`relative flex min-h-[62px] sm:min-h-[78px] flex-col items-center justify-center rounded-xl border-2 px-1.5 py-2 text-center shadow-md transition ${
+                    flipKey ? 'animate-fg-disc-flip' : ''
+                  } ${showBg ? 'text-white' : 'text-slate-900'} ${
+                    clickable
+                      ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-sky-400/25 hover:ring-2 hover:ring-sky-400/70'
+                      : 'cursor-default'
+                  }`}
                 >
-                  {card.word}
+                  {/* Top dossier header: file code + secret/revealed emblem */}
+                  <div className="mb-0.5 flex w-full items-center justify-between px-0.5">
+                    <span
+                      className={`font-mono text-[8px] font-bold ${
+                        showBg ? 'text-white/70' : 'text-slate-400'
+                      }`}
+                    >
+                      #{String(card.index + 1).padStart(2, '0')}
+                    </span>
+                    {showBg && card.color === 'ASSASSIN' && (
+                      <Skull className="h-3.5 w-3.5 text-red-400" />
+                    )}
+                    {showBg && (card.color === 'RED' || card.color === 'BLUE') && (
+                      <Shield className="h-3.5 w-3.5 text-white" />
+                    )}
+                    {isSpymasterHint && card.color && (
+                      <span
+                        className="rounded px-1 py-0.2 text-[8px] font-black text-white"
+                        style={{ backgroundColor: COLOR_HEX[card.color].bg }}
+                      >
+                        {card.color === 'RED'
+                          ? 'ĐỎ'
+                          : card.color === 'BLUE'
+                          ? 'XANH'
+                          : card.color === 'ASSASSIN'
+                          ? 'ST'
+                          : 'DÂN'}
+                      </span>
+                    )}
+                  </div>
+                  <span className="line-clamp-2 text-[10px] sm:text-xs font-black uppercase leading-tight tracking-tight">
+                    {card.word}
+                  </span>
+                  {showBg && card.color && (
+                    <span className="mt-0.5 text-[8px] font-extrabold uppercase tracking-wider opacity-85">
+                      {COLOR_HEX[card.color].label}
+                    </span>
+                  )}
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Assassin Crimson Flash & Alert Banner */}
+      {assassinAlert !== null && (
+        <div
+          key={`assassin-${assassinAlert}`}
+          className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[radial-gradient(circle_at_center,_rgba(220,38,38,0.22)_0%,_rgba(127,29,29,0.78)_100%)]"
+        >
+          <div className="animate-fg-pop rounded-2xl border-2 border-red-400 bg-slate-950/95 px-6 py-4 text-center shadow-2xl">
+            <div className="text-xl sm:text-2xl font-black tracking-wide text-red-400">
+              ☠️ LẬT TRÚNG SÁT THỦ!
+            </div>
+            <div className="mt-1 text-xs font-semibold text-red-200">
+              Nhiệm vụ thất bại ngay lập tức!
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Clue Cipher Callout */}
+      {clueCallout && assassinAlert === null && (
+        <div
+          key={`clue-${clueCallout.id}`}
+          className="pointer-events-none absolute inset-x-4 top-20 z-30 flex justify-center"
+        >
+          <div
+            className={`animate-fg-pop flex items-center gap-2.5 rounded-2xl border-2 px-5 py-2.5 text-white shadow-2xl backdrop-blur-md ${
+              clueCallout.team === 'RED'
+                ? 'border-red-300 bg-red-600/95'
+                : 'border-blue-300 bg-blue-600/95'
+            }`}
+          >
+            <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-90">
+              Mật mã {clueCallout.team === 'RED' ? 'Đội Đỏ' : 'Đội Xanh'}:
+            </span>
+            <span className="text-base sm:text-lg font-black tracking-wide text-amber-200">
+              {clueCallout.word}
+            </span>
+            <span className="rounded-lg bg-black/30 px-2 py-0.5 font-mono text-sm font-black">
+              {clueCallout.count}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Turn Switch Toast (Civilian / Enemy Reveal) */}
+      {turnToast && assassinAlert === null && (
+        <div
+          key={`turn-${turnToast.id}`}
+          className="pointer-events-none absolute inset-x-4 top-20 z-30 flex justify-center"
+        >
+          <div className="animate-fg-pop rounded-xl border border-amber-300/60 bg-slate-950/92 px-4 py-2 text-xs font-extrabold text-amber-200 shadow-2xl backdrop-blur-md">
+            {turnToast.text}
           </div>
         </div>
       )}
@@ -896,6 +1107,32 @@ export function Codenames3DView({
 
         {/* Right Utility Buttons */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {!webglFailed && (
+            <div className="flex h-9 items-center rounded-xl border border-white/15 bg-slate-950/80 p-0.5 text-[11px] font-bold backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setViewMode('3d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '3d'
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '2d'
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                2D
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -920,7 +1157,7 @@ export function Codenames3DView({
             <History className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Lịch sử</span>
           </button>
-          {!webglFailed && (
+          {!is2DView && (
             <button
               type="button"
               onClick={resetCamera}
@@ -1158,7 +1395,11 @@ export function Codenames3DView({
         )}
       </div>
 
-      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+      <VictoryCelebration
+        active={
+          state.phase === 'GAME_OVER' && state.winningPlayerIds.includes(myPlayerId)
+        }
+      />
     </div>
   );
 }

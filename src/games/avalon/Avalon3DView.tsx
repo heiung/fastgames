@@ -20,8 +20,21 @@ import {
   X,
 } from 'lucide-react';
 import type { StandardGameViewProps } from '@shared/types';
-import { AVALON_ROLE_META, type AvalonViewState } from '@shared/games/avalon';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  AVALON_ROLE_META,
+  type AvalonQuestReveal,
+  type AvalonViewState,
+  type AvalonVoteResult,
+} from '@shared/games/avalon';
+import {
+  playCaptureSfx,
+  playCheckAlertSfx,
+  playExplosionSfx,
+  playFlipTickSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import {
@@ -304,9 +317,16 @@ export function Avalon3DView({
   const onActionRef = useRef(onAction);
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [showRoleCard, setShowRoleCard] = useState(true);
   const [showChronicle, setShowChronicle] = useState(false);
   const [assassinTargetId, setAssassinTargetId] = useState<string | null>(null);
+  const [voteReveal, setVoteReveal] = useState<AvalonVoteResult | null>(null);
+  const [questReveal, setQuestReveal] = useState<{
+    data: AvalonQuestReveal;
+    cards: Array<'SUCCESS' | 'FAIL'>;
+    revealedCount: number;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -316,13 +336,115 @@ export function Avalon3DView({
   onActionRef.current = onAction;
 
   const prevWinnerRef = useRef<string | null>(null);
+  const prevVoteSeqRef = useRef<number | null>(null);
+  const prevQuestSeqRef = useRef<number | null>(null);
+  const prevPhaseRef = useRef<AvalonViewState['phase'] | null>(null);
+  const prevProposalLenRef = useRef<number | null>(null);
+  const prevTeamVoteCountRef = useRef<number | null>(null);
+  const prevQuestCardCountRef = useRef<number | null>(null);
+  const voteTimersRef = useRef<number[]>([]);
+  const questTimersRef = useRef<number[]>([]);
+
   useEffect(() => {
-    const win = state?.winnerTeam ?? null;
+    return () => {
+      voteTimersRef.current.forEach((id) => window.clearTimeout(id));
+      questTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  // Remote & local SFX, Vote Token Reveal Banner & One-by-One Quest Suspense Reveal
+  useEffect(() => {
+    if (!state) return;
+
+    // 1. Winner SFX gated per player
+    const win = state.winnerTeam ?? null;
     if (win && win !== prevWinnerRef.current) {
-      playWinSfx();
+      if (state.winningPlayerIds.includes(myPlayerId)) {
+        playWinSfx();
+      } else {
+        playLoseSfx();
+      }
     }
     prevWinnerRef.current = win;
-  }, [state?.winnerTeam]);
+
+    // 2. Simultaneous Vote Token Reveal Banner (4.2s)
+    const lv = state.lastVoteResult;
+    if (lv && prevVoteSeqRef.current !== null && lv.seq > prevVoteSeqRef.current) {
+      voteTimersRef.current.forEach((id) => window.clearTimeout(id));
+      voteTimersRef.current = [];
+      setVoteReveal(lv);
+      const count = state.players.length;
+      for (let i = 0; i < count; i++) {
+        const tid = window.setTimeout(() => playFlipTickSfx(i), i * 60);
+        voteTimersRef.current.push(tid);
+      }
+      const dismissId = window.setTimeout(() => {
+        setVoteReveal((cur) => (cur?.seq === lv.seq ? null : cur));
+      }, 4200);
+      voteTimersRef.current.push(dismissId);
+    }
+    prevVoteSeqRef.current = lv ? lv.seq : 0;
+
+    // 3. One-by-One Quest Card Suspense Reveal (520ms per card)
+    const qr = state.lastQuestReveal;
+    if (qr && prevQuestSeqRef.current !== null && qr.seq > prevQuestSeqRef.current) {
+      questTimersRef.current.forEach((id) => window.clearTimeout(id));
+      questTimersRef.current = [];
+      const successCount = Math.max(0, qr.size - qr.failCount);
+      const cards: Array<'SUCCESS' | 'FAIL'> = [
+        ...Array<'SUCCESS'>(successCount).fill('SUCCESS'),
+        ...Array<'FAIL'>(qr.failCount).fill('FAIL'),
+      ];
+      setQuestReveal({ data: qr, cards, revealedCount: 0 });
+
+      cards.forEach((cardType, idx) => {
+        const tid = window.setTimeout(() => {
+          setQuestReveal((cur) =>
+            cur && cur.data.seq === qr.seq ? { ...cur, revealedCount: idx + 1 } : cur
+          );
+          if (cardType === 'FAIL') {
+            playExplosionSfx();
+          } else {
+            playFlipTickSfx(idx);
+          }
+          if (idx === cards.length - 1) {
+            const finalSfxId = window.setTimeout(() => {
+              if (qr.status === 'SUCCESS') playCaptureSfx(true);
+              else playCheckAlertSfx();
+            }, 220);
+            questTimersRef.current.push(finalSfxId);
+          }
+        }, (idx + 1) * 520);
+        questTimersRef.current.push(tid);
+      });
+
+      const dismissId = window.setTimeout(() => {
+        setQuestReveal((cur) => (cur && cur.data.seq === qr.seq ? null : cur));
+      }, cards.length * 520 + 2800);
+      questTimersRef.current.push(dismissId);
+    }
+    prevQuestSeqRef.current = qr ? qr.seq : 0;
+
+    // 4. Phase / remote action SFX
+    if (prevPhaseRef.current !== null) {
+      if (state.phase === 'ASSASSINATE_MERLIN' && prevPhaseRef.current !== 'ASSASSINATE_MERLIN') {
+        playCheckAlertSfx();
+      } else if (
+        state.phase !== prevPhaseRef.current ||
+        (prevProposalLenRef.current !== null && state.proposedTeamIds.length !== prevProposalLenRef.current) ||
+        (prevTeamVoteCountRef.current !== null && state.teamVoteCount > prevTeamVoteCountRef.current) ||
+        (prevQuestCardCountRef.current !== null && state.questCardCount > prevQuestCardCountRef.current)
+      ) {
+        if (state.phase !== 'GAME_OVER') {
+          playMoveSfx();
+        }
+      }
+    }
+    prevPhaseRef.current = state.phase;
+    prevProposalLenRef.current = state.proposedTeamIds.length;
+    prevTeamVoteCountRef.current = state.teamVoteCount;
+    prevQuestCardCountRef.current = state.questCardCount;
+  }, [state, myPlayerId]);
 
   useEffect(() => {
     if (state?.phase !== 'ASSASSINATE_MERLIN') {
@@ -355,8 +477,6 @@ export function Avalon3DView({
         const err = await onActionRef.current(payload);
         if (err) {
           setErrorMsg(err);
-        } else {
-          playMoveSfx();
         }
       } finally {
         setBusy(false);
@@ -643,10 +763,7 @@ export function Avalon3DView({
       if (st.phase === 'TEAM_PROPOSAL') {
         onActionRef.current({ type: 'TOGGLE_MEMBER', targetId: pid }).then((err) => {
           if (err) setErrorMsg(err);
-          else {
-            setErrorMsg(null);
-            playMoveSfx();
-          }
+          else setErrorMsg(null);
         });
       } else if (st.phase === 'ASSASSINATE_MERLIN') {
         setAssassinTargetId(pid);
@@ -811,6 +928,7 @@ export function Avalon3DView({
     );
   }
 
+  const is2DView = webglFailed || viewMode === '2d';
   const myRoleMeta = state.myInfo ? AVALON_ROLE_META[state.myInfo.role] : null;
   const knownEvilNames = (state.myInfo?.knownEvilIds ?? [])
     .map((id) => state.players.find((p) => p.playerId === id)?.name)
@@ -825,17 +943,24 @@ export function Avalon3DView({
 
   return (
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
-      {/* 3D Canvas or Graceful 2D Fallback */}
-      {!webglFailed ? (
-        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0C1021] p-4 pt-20 pb-28 overflow-y-auto">
+      {/* 3D Canvas kept mounted to avoid WebGL churn */}
+      {!webglFailed && (
+        <div
+          ref={containerRef}
+          className={is2DView ? 'hidden' : 'absolute inset-0 h-full w-full'}
+        />
+      )}
+
+      {/* Playable 2D Arthurian Round Table Board */}
+      {is2DView && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,_#1E2656_0%,_#0C1021_75%)] p-4 pt-20 pb-28 overflow-y-auto">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full max-w-2xl">
             {state.players.map((p) => {
               const isL = p.seatIndex === state.leaderSeat;
               const isProp = state.proposedTeamIds.includes(p.playerId);
               const isKnownEvil = state.myInfo?.knownEvilIds.includes(p.playerId);
               const isMystic = state.myInfo?.mysticCandidateIds.includes(p.playerId);
+              const isSpeaking = Boolean(speakingIds[p.playerId]);
               const canClick =
                 (state.phase === 'TEAM_PROPOSAL' && isLeader) ||
                 (state.phase === 'ASSASSINATE_MERLIN' && isAssassin && p.playerId !== myPlayerId);
@@ -849,18 +974,27 @@ export function Avalon3DView({
                       handleAction({ type: 'TOGGLE_MEMBER', targetId: p.playerId });
                     } else if (state.phase === 'ASSASSINATE_MERLIN') {
                       setAssassinTargetId(p.playerId);
+                      playMoveSfx();
                     }
                   }}
-                  className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition ${
+                  className={`flex flex-col gap-1.5 rounded-xl border p-3 text-left transition ${
                     assassinTargetId === p.playerId
-                      ? 'border-red-500 bg-red-950/60'
+                      ? 'border-red-500 bg-red-950/60 ring-1 ring-red-400/70'
                       : isProp
-                      ? 'border-sky-400 bg-sky-950/55'
+                      ? 'border-sky-400 bg-sky-950/55 ring-1 ring-sky-400/50'
+                      : isSpeaking
+                      ? 'border-emerald-400/70 bg-slate-900/90'
                       : 'border-white/15 bg-slate-900/80'
                   } ${canClick ? 'cursor-pointer hover:border-amber-300' : 'cursor-default'}`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/50"
+                        style={{ backgroundColor: p.color || '#6366F1' }}
+                      />
+                      <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                    </div>
                     {isL && <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
                   </div>
                   <div className="flex flex-wrap gap-1 text-[10px] font-bold">
@@ -942,6 +1076,32 @@ export function Avalon3DView({
 
         {/* Right Controls */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {!webglFailed && (
+            <div className="flex h-9 items-center rounded-xl border border-white/15 bg-slate-950/85 p-0.5 text-[11px] font-bold backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setViewMode('3d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '3d'
+                    ? 'bg-indigo-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '2d'
+                    ? 'bg-indigo-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                2D
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowRoleCard((v) => !v)}
@@ -958,7 +1118,7 @@ export function Avalon3DView({
             <ScrollText className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Biên niên sử</span>
           </button>
-          {!webglFailed && (
+          {!is2DView && (
             <button
               type="button"
               onClick={resetCamera}
@@ -1078,6 +1238,138 @@ export function Avalon3DView({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Simultaneous Vote Token Reveal Banner (4.2s) */}
+      {voteReveal && !questReveal && (
+        <div
+          key={`vote-reveal-${voteReveal.seq}`}
+          className="animate-fg-scale-in absolute inset-x-4 top-20 z-30 mx-auto max-w-lg rounded-2xl border border-amber-400/50 bg-slate-950/95 p-4 text-center text-xs text-slate-100 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
+            <span className="font-extrabold uppercase tracking-wide text-amber-300">
+              Kết Quả Biểu Quyết Đội ·{' '}
+              <strong className={voteReveal.approved ? 'text-emerald-300' : 'text-red-400'}>
+                {voteReveal.approved ? 'THÔNG QUA' : 'BÁC BỎ'}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setVoteReveal(null)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              aria-label="Đóng kết quả biểu quyết"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {state.players.map((p, idx) => {
+              const v = voteReveal.votes[p.playerId];
+              const isApprove = v === 'APPROVE';
+              return (
+                <div
+                  key={p.playerId}
+                  style={{ animationDelay: `${idx * 60}ms` }}
+                  className={`animate-fg-disc-flip flex flex-col items-center gap-1 rounded-xl border px-2.5 py-2 min-w-[78px] shadow-md ${
+                    isApprove
+                      ? 'border-slate-200 bg-slate-100 text-slate-950'
+                      : 'border-red-500/70 bg-slate-900 text-red-200'
+                  }`}
+                >
+                  <span className="max-w-[82px] truncate text-[11px] font-extrabold">
+                    {p.name}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      isApprove
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-red-700 text-white'
+                    }`}
+                  >
+                    {isApprove ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                    {isApprove ? 'Đồng ý' : 'Phản đối'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* One-by-One Quest Card Suspense Reveal Overlay */}
+      {questReveal && (
+        <div
+          key={`quest-reveal-${questReveal.data.seq}`}
+          className="animate-fg-scale-in absolute inset-x-4 top-1/2 z-40 mx-auto max-w-md -translate-y-1/2 rounded-2xl border-2 border-indigo-400/60 bg-slate-950/96 p-5 text-center text-slate-100 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+            <span className="flex items-center gap-1.5 text-sm font-black uppercase tracking-wide text-amber-300">
+              <Swords className="h-4 w-4" />
+              Lật Thẻ Nhiệm Vụ #{questReveal.data.questNumber}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQuestReveal(null)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              aria-label="Đóng lật thẻ nhiệm vụ"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5 py-2">
+            {questReveal.cards.map((cardType, idx) => {
+              const isFlipped = idx < questReveal.revealedCount;
+              return (
+                <div
+                  key={`${idx}-${isFlipped ? 'open' : 'closed'}`}
+                  className={`flex h-28 w-20 flex-col items-center justify-center rounded-xl border-2 p-2 shadow-xl transition ${
+                    !isFlipped
+                      ? 'border-indigo-400/40 bg-indigo-950/80 text-indigo-300'
+                      : cardType === 'SUCCESS'
+                      ? 'animate-fg-disc-flip border-blue-300 bg-gradient-to-b from-blue-600 to-blue-800 text-white'
+                      : 'animate-fg-disc-flip border-red-300 bg-gradient-to-b from-red-600 to-red-900 text-white'
+                  }`}
+                >
+                  {!isFlipped ? (
+                    <>
+                      <Shield className="h-7 w-7 opacity-60" />
+                      <span className="mt-1 text-[10px] font-bold">Thẻ #{idx + 1}</span>
+                    </>
+                  ) : cardType === 'SUCCESS' ? (
+                    <>
+                      <ShieldCheck className="h-8 w-8 text-blue-100" />
+                      <span className="mt-1.5 text-[10px] font-black uppercase">Thành Công</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="h-8 w-8 text-red-100" />
+                      <span className="mt-1.5 text-[10px] font-black uppercase">Thất Bại</span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {questReveal.revealedCount >= questReveal.cards.length ? (
+            <div
+              className={`animate-fg-pop mt-3 rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-wide ${
+                questReveal.data.status === 'SUCCESS'
+                  ? 'border-blue-400/60 bg-blue-600/25 text-blue-200'
+                  : 'border-red-400/60 bg-red-600/25 text-red-200'
+              }`}
+            >
+              {questReveal.data.status === 'SUCCESS'
+                ? `Nhiệm Vụ #${questReveal.data.questNumber} THÀNH CÔNG!`
+                : `Nhiệm Vụ #${questReveal.data.questNumber} THẤT BẠI (${questReveal.data.failCount} thẻ Phá Hoại)!`}
+            </div>
+          ) : (
+            <div className="mt-2 text-[11px] font-semibold text-slate-400">
+              Đang lật từng thẻ bí mật... ({questReveal.revealedCount}/{questReveal.cards.length})
+            </div>
+          )}
         </div>
       )}
 
@@ -1296,7 +1588,11 @@ export function Avalon3DView({
         )}
       </div>
 
-      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+      <VictoryCelebration
+        active={
+          state.phase === 'GAME_OVER' && state.winningPlayerIds.includes(myPlayerId)
+        }
+      />
     </div>
   );
 }

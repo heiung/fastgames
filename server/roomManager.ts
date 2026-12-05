@@ -69,6 +69,7 @@ import {
   applyRegisteredGameAction,
   createRegisteredGameState,
   findRegisteredActiveAISeat,
+  getRecommendedAIDelayMs,
   isRegisteredNewGame,
   pickRegisteredAIAction,
   resetRegisteredGameRound,
@@ -699,15 +700,7 @@ export class RoomManager {
     const aiSeat = this.findCurrentAISeat(room);
     if (!aiSeat) return;
 
-    const delay =
-      room.gameType === 'monopoly' ||
-      room.gameType === 'cangua' ||
-      room.gameType === 'uno' ||
-      room.gameType === 'explodingkittens' ||
-      room.gameType === 'splendor' ||
-      room.gameType === 'catan'
-        ? 650
-        : 480;
+    const delay = getRecommendedAIDelayMs(room.gameType, room.gameState);
     room.aiTimer = setTimeout(() => {
       room.aiTimer = null;
       if (room.phase !== 'PLAYING') return;

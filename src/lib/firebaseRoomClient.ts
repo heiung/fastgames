@@ -36,7 +36,7 @@ import {
   isValidRoomIdForGame,
   normalizeRoomId,
 } from '@shared/roomId';
-import { isTimedGame } from '@shared/gameRegistry';
+import { getRecommendedAIDelayMs, isTimedGame } from '@shared/gameRegistry';
 import { GAME_CATALOG, type ChatChannel, type PublicRoomState, type RoomSettings } from '@shared/types';
 import { rtdb as rawRtdb } from './firebase';
 import type {
@@ -149,15 +149,13 @@ export class FirebaseRoomClient implements RoomTransport {
     const activeAI = findRtdbActiveAISeat(record);
     if (activeAI) {
       if (!this.aiTimer) {
-        const delay =
-          record.meta.gameType === 'monopoly' ||
-          record.meta.gameType === 'cangua' ||
-          record.meta.gameType === 'uno' ||
-          record.meta.gameType === 'explodingkittens' ||
-          record.meta.gameType === 'splendor' ||
-          record.meta.gameType === 'catan'
-            ? 650
-            : 480;
+        let parsedState: unknown = null;
+        try {
+          parsedState = record.gameStateJson ? JSON.parse(record.gameStateJson) : null;
+        } catch {
+          parsedState = null;
+        }
+        const delay = getRecommendedAIDelayMs(record.meta.gameType, parsedState);
         const targetRoomId = record.meta.roomId;
         this.aiTimer = setTimeout(async () => {
           this.aiTimer = null;

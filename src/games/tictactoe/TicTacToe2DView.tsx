@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Crosshair, Grid2X2, RotateCcw, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PublicRoomState } from '@shared/types';
 import type { TicTacToeState } from '@shared/games/tictactoe';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playLoseSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -32,13 +32,20 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
   const cellPx = ZOOM_CELL_SIZES[zoomIdx];
   const handleWebglFallback = useCallback(() => setViewMode('2d'), []);
 
+  const myMark = mySeatIndex === 0 ? 'X' : mySeatIndex === 1 ? 'O' : null;
+
   useEffect(() => {
     if (st.moveCount > prevMoveRef.current) {
-      if (st.winner) playWinSfx();
-      else playMoveSfx();
+      if (st.winner) {
+        if (st.winner === 'DRAW') playMoveSfx();
+        else if (myMark && st.winner === myMark) playWinSfx();
+        else playLoseSfx();
+      } else {
+        playMoveSfx();
+      }
     }
     prevMoveRef.current = st.moveCount;
-  }, [st.moveCount, st.winner]);
+  }, [st.moveCount, st.winner, myMark]);
 
   const scrollToCell = useCallback(
     (targetIdx: number, behavior: ScrollBehavior = 'smooth') => {
@@ -65,8 +72,7 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
     return () => window.cancelAnimationFrame(raf);
   }, [isCaro25, viewMode, st.moveCount, scrollToCell]);
 
-  const myMark = mySeatIndex === 0 ? 'X' : 'O';
-  const isMyTurn = !st.winner && st.turn === myMark;
+  const isMyTurn = !st.winner && myMark !== null && st.turn === myMark;
   const isHost = mySeatIndex === 0;
   const seat0 = room.seats[0];
   const seat1 = room.seats[1];
@@ -102,83 +108,188 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
           />
         </Suspense>
       ) : !isCaro25 ? (
-        <div className="flex h-full w-full items-center justify-center bg-[#141B2D] p-4 pt-16 pb-14">
-          <div className="w-full max-w-[380px] aspect-square grid grid-cols-3 grid-rows-3 gap-3 p-3 rounded-2xl bg-[#F5F5F5] border border-[#E5E5E5] shadow-2xl">
-            {st.board.map((cell, idx) => {
-              const isWinCell = winSet?.has(idx) ?? false;
-              const isLast = st.lastMoveIndex === idx;
-              const clickable = !st.winner && isMyTurn && cell === null;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  data-cell={idx}
-                  disabled={!clickable}
-                  onClick={() => onAction({ cellIndex: idx })}
-                  aria-label={`Ô ${idx + 1}${cell ? ` (${cell})` : ' trống'}`}
-                  className={`relative flex items-center justify-center rounded-xl border transition-all duration-150 ${
-                    isWinCell
-                      ? 'border-2 border-emerald-500 bg-emerald-50'
-                      : isLast
-                      ? 'border-[#DC2626] bg-white'
-                      : 'border-[#E5E5E5] bg-white'
-                  } ${
-                    clickable
-                      ? 'hover:border-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer active:scale-95'
-                      : 'cursor-default'
-                  }`}
-                >
-                  {cell === 'X' && (
-                    <svg
-                      viewBox="0 0 64 64"
-                      className={`w-14 h-14 text-[#DC2626] ${isLast ? 'animate-fg-pop' : ''}`}
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M16 16 L48 48 M48 16 L16 48"
-                        stroke="currentColor"
-                        strokeWidth="7"
-                        strokeLinecap="round"
-                        className={isLast ? 'animate-fg-stroke' : ''}
-                      />
-                    </svg>
-                  )}
-                  {cell === 'O' && (
-                    <svg
-                      viewBox="0 0 64 64"
-                      className={`w-14 h-14 text-[#2563EB] ${isLast ? 'animate-fg-pop' : ''}`}
-                      aria-hidden="true"
-                    >
-                      <circle
-                        cx="32"
-                        cy="32"
-                        r="17"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="7"
-                        className={isLast ? 'animate-fg-stroke' : ''}
-                      />
-                    </svg>
-                  )}
-                </button>
-              );
-            })}
+        <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_35%,#1A2742_0%,#0E1626_75%)] p-4 pt-16 pb-14">
+          <div className="relative w-full max-w-[396px] aspect-square rounded-[24px] border-2 border-[#7A4924] bg-gradient-to-br from-[#5A2D14] via-[#401E0C] to-[#261106] p-3.5 sm:p-4 shadow-[0_24px_56px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,220,170,0.22)]">
+            {/* Subtle walnut wood-grain sheen & brass corner rivets */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-[22px] opacity-25"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(12deg, rgba(255,224,180,0.12) 0px, rgba(255,224,180,0.12) 2px, transparent 2px, transparent 10px)',
+              }}
+            />
+            <span className="pointer-events-none absolute left-2 top-2 h-2 w-2 rounded-full bg-gradient-to-br from-amber-200 to-amber-600 shadow-xs" />
+            <span className="pointer-events-none absolute right-2 top-2 h-2 w-2 rounded-full bg-gradient-to-br from-amber-200 to-amber-600 shadow-xs" />
+            <span className="pointer-events-none absolute left-2 bottom-2 h-2 w-2 rounded-full bg-gradient-to-br from-amber-200 to-amber-600 shadow-xs" />
+            <span className="pointer-events-none absolute right-2 bottom-2 h-2 w-2 rounded-full bg-gradient-to-br from-amber-200 to-amber-600 shadow-xs" />
+
+            <div className="relative grid h-full w-full grid-cols-3 grid-rows-3 gap-2.5 sm:gap-3 rounded-2xl bg-[#2E1508]/90 p-2 shadow-[inset_0_3px_10px_rgba(0,0,0,0.65)]">
+              {st.board.map((cell, idx) => {
+                const isWinCell = winSet?.has(idx) ?? false;
+                const isLast = st.lastMoveIndex === idx;
+                const clickable = !st.winner && isMyTurn && cell === null;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    data-cell={idx}
+                    disabled={!clickable}
+                    onClick={() => onAction({ cellIndex: idx })}
+                    aria-label={`Ô ${idx + 1}${cell ? ` (${cell})` : ' trống'}`}
+                    className={`group relative flex items-center justify-center rounded-xl border transition-all duration-150 ${
+                      isWinCell
+                        ? 'border-emerald-400 bg-gradient-to-br from-[#D1FAE5] via-[#A7F3D0] to-[#6EE7B7] shadow-[inset_0_2px_6px_rgba(6,95,70,0.22),0_0_18px_rgba(16,185,129,0.45)]'
+                        : isLast
+                        ? 'border-amber-400 bg-gradient-to-br from-[#FFF4D6] via-[#F5DFB0] to-[#E6C58D] ring-2 ring-amber-400/80 shadow-[inset_0_2px_7px_rgba(74,37,17,0.24)]'
+                        : 'border-[#9F6F3D]/70 bg-gradient-to-br from-[#F4E1BE] via-[#E9CCA0] to-[#D9B47E] shadow-[inset_0_3px_8px_rgba(68,34,12,0.28)]'
+                    } ${
+                      clickable
+                        ? 'hover:border-amber-300 hover:from-[#FFF5DC] hover:to-[#E8C996] cursor-pointer active:scale-95'
+                        : 'cursor-default'
+                    }`}
+                  >
+                    {/* Faint ghost hover preview on playable empty cells */}
+                    {clickable && myMark === 'X' && (
+                      <svg
+                        viewBox="0 0 64 64"
+                        className="pointer-events-none w-12 h-12 sm:w-14 sm:h-14 text-[#DC2626] opacity-0 group-hover:opacity-25 transition-opacity duration-150"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M16 16 L48 48 M48 16 L16 48"
+                          stroke="currentColor"
+                          strokeWidth="7"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    )}
+                    {clickable && myMark === 'O' && (
+                      <svg
+                        viewBox="0 0 64 64"
+                        className="pointer-events-none w-12 h-12 sm:w-14 sm:h-14 text-[#2563EB] opacity-0 group-hover:opacity-25 transition-opacity duration-150"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="17"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="7"
+                        />
+                      </svg>
+                    )}
+                    {cell === 'X' && (
+                      <svg
+                        viewBox="0 0 64 64"
+                        className={`w-14 h-14 sm:w-16 sm:h-16 text-[#DC2626] drop-shadow-[0_3px_4px_rgba(68,18,12,0.35)] ${
+                          isLast ? 'animate-fg-pop' : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M16 16 L48 48 M48 16 L16 48"
+                          stroke="currentColor"
+                          strokeWidth="8"
+                          strokeLinecap="round"
+                          className={isLast ? 'animate-fg-stroke' : ''}
+                        />
+                        <path
+                          d="M16 16 L48 48 M48 16 L16 48"
+                          stroke="rgba(255,255,255,0.28)"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    )}
+                    {cell === 'O' && (
+                      <svg
+                        viewBox="0 0 64 64"
+                        className={`w-14 h-14 sm:w-16 sm:h-16 text-[#2563EB] drop-shadow-[0_3px_4px_rgba(15,23,66,0.35)] ${
+                          isLast ? 'animate-fg-pop' : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="17"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="8"
+                          className={isLast ? 'animate-fg-stroke' : ''}
+                        />
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="17"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.28)"
+                          strokeWidth="2"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* Animated Glowing Emerald Winning Strike Beam */}
+              {st.winLine && st.winLine.length >= 2 && (() => {
+                const sIdx = st.winLine[0];
+                const eIdx = st.winLine[st.winLine.length - 1];
+                const x1 = (sIdx % 3) * 100 + 50;
+                const y1 = Math.floor(sIdx / 3) * 100 + 50;
+                const x2 = (eIdx % 3) * 100 + 50;
+                const y2 = Math.floor(eIdx / 3) * 100 + 50;
+                return (
+                  <svg
+                    viewBox="0 0 300 300"
+                    className="pointer-events-none absolute inset-2 h-[calc(100%-16px)] w-[calc(100%-16px)] z-10"
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="rgba(16,185,129,0.45)"
+                      strokeWidth="18"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="#10B981"
+                      strokeWidth="9"
+                      strokeLinecap="round"
+                      strokeDasharray="420"
+                      className="animate-fg-stroke"
+                    />
+                  </svg>
+                );
+              })()}
+            </div>
           </div>
         </div>
       ) : (
-        <div className="h-full w-full bg-[#141B2D] p-2.5 pt-14 pb-12">
+        <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_30%,#1A2742_0%,#0E1626_80%)] p-2.5 pt-14 pb-12">
           <div
             ref={viewportRef}
-            className="h-full w-full overflow-auto rounded-xl border-2 border-[#D4D4D8] bg-[#FFFDF9] shadow-inner"
+            className="h-full max-w-full overflow-auto rounded-xl border-4 border-[#4A2511] bg-[#EED6A5] shadow-[inset_0_2px_10px_rgba(58,28,10,0.32),0_18px_40px_rgba(0,0,0,0.5)]"
+            style={{ width: `${25 * cellPx + 8}px` }}
             aria-label="Bàn Cờ Ca-rô 25×25"
           >
             <div
-              className="grid select-none"
+              className="relative grid select-none"
               style={{
                 gridTemplateColumns: `repeat(25, ${cellPx}px)`,
                 gridTemplateRows: `repeat(25, ${cellPx}px)`,
                 width: `${25 * cellPx}px`,
                 height: `${25 * cellPx}px`,
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(139,90,43,0.06) 0px, rgba(139,90,43,0.06) 3px, rgba(255,250,235,0.04) 3px, rgba(255,250,235,0.04) 11px)',
               }}
             >
               {st.board.map((cell, idx) => {
@@ -187,6 +298,8 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
                 const isWinCell = winSet?.has(idx) ?? false;
                 const isLast = st.lastMoveIndex === idx;
                 const isCenter = r === 12 && c === 12;
+                const isHoshi =
+                  (r === 4 || r === 12 || r === 20) && (c === 4 || c === 12 || c === 20);
                 const clickable = !st.winner && isMyTurn && cell === null;
 
                 return (
@@ -197,29 +310,34 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
                     disabled={!clickable}
                     onClick={() => onAction({ cellIndex: idx })}
                     aria-label={`Hàng ${r + 1} Cột ${c + 1}${cell ? ` (${cell})` : ''}`}
-                    className={`relative flex items-center justify-center border-r border-b border-[#E4E4E7] transition-colors ${
+                    className={`relative flex items-center justify-center border-r border-b border-[#5C3A1E]/40 transition-colors ${
                       isWinCell
-                        ? 'bg-emerald-100 ring-2 ring-inset ring-emerald-500 z-10'
+                        ? 'bg-emerald-200/80 ring-2 ring-inset ring-emerald-500 z-10'
                         : isLast
-                        ? 'bg-[#FEF2F2] ring-2 ring-inset ring-[#DC2626] z-10'
+                        ? 'bg-amber-200/75 ring-2 ring-inset ring-amber-500 z-10'
                         : clickable
-                        ? 'bg-transparent hover:bg-[#FEF2F2] cursor-pointer'
+                        ? 'bg-transparent hover:bg-amber-100/60 cursor-pointer'
                         : 'bg-transparent cursor-default'
                     }`}
                   >
-                    {isCenter && !cell && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#A3A3A3]" aria-hidden="true" />
+                    {isHoshi && !cell && (
+                      <span
+                        className={`rounded-full bg-[#4A2511] ${isCenter ? 'h-2 w-2' : 'h-1.5 w-1.5 opacity-80'}`}
+                        aria-hidden="true"
+                      />
                     )}
                     {cell === 'X' && (
                       <svg
                         viewBox="0 0 24 24"
-                        className={`w-[72%] h-[72%] text-[#DC2626] ${isLast ? 'animate-fg-pop' : ''}`}
+                        className={`w-[74%] h-[74%] text-[#DC2626] drop-shadow-[0_1px_1px_rgba(68,18,12,0.3)] ${
+                          isLast ? 'animate-fg-pop' : ''
+                        }`}
                         aria-hidden="true"
                       >
                         <path
                           d="M5 5 L19 19 M19 5 L5 19"
                           stroke="currentColor"
-                          strokeWidth="3.2"
+                          strokeWidth="3.3"
                           strokeLinecap="round"
                           className={isLast ? 'animate-fg-stroke' : ''}
                         />
@@ -228,7 +346,9 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
                     {cell === 'O' && (
                       <svg
                         viewBox="0 0 24 24"
-                        className={`w-[72%] h-[72%] text-[#2563EB] ${isLast ? 'animate-fg-pop' : ''}`}
+                        className={`w-[74%] h-[74%] text-[#2563EB] drop-shadow-[0_1px_1px_rgba(15,23,66,0.3)] ${
+                          isLast ? 'animate-fg-pop' : ''
+                        }`}
                         aria-hidden="true"
                       >
                         <circle
@@ -237,7 +357,7 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
                           r="7"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="3"
+                          strokeWidth="3.2"
                           className={isLast ? 'animate-fg-stroke' : ''}
                         />
                       </svg>
@@ -245,6 +365,44 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
                   </button>
                 );
               })}
+
+              {/* Animated Glowing Emerald Winning Strike Beam on 25x25 */}
+              {st.winLine && st.winLine.length >= 2 && (() => {
+                const sIdx = st.winLine[0];
+                const eIdx = st.winLine[st.winLine.length - 1];
+                const x1 = (sIdx % 25 + 0.5) * cellPx;
+                const y1 = (Math.floor(sIdx / 25) + 0.5) * cellPx;
+                const x2 = (eIdx % 25 + 0.5) * cellPx;
+                const y2 = (Math.floor(eIdx / 25) + 0.5) * cellPx;
+                return (
+                  <svg
+                    className="pointer-events-none absolute inset-0 z-20"
+                    width={25 * cellPx}
+                    height={25 * cellPx}
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="rgba(16,185,129,0.45)"
+                      strokeWidth={Math.max(8, cellPx * 0.34)}
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="#10B981"
+                      strokeWidth={Math.max(4, cellPx * 0.16)}
+                      strokeLinecap="round"
+                      className="animate-fg-stroke"
+                    />
+                  </svg>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -367,7 +525,7 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
         </div>
       )}
 
-      <VictoryCelebration active={Boolean(st.winner && st.winner !== 'DRAW')} />
+      <VictoryCelebration active={Boolean(myMark && st.winner === myMark)} />
     </div>
   );
 }

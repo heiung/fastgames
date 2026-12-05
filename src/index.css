@@ -230,6 +230,82 @@
   animation: fg-delta-float 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes fg-disc-drop {
+  0% {
+    transform: translate3d(0, var(--drop-y, -240px), 0);
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.78, 0.55);
+  }
+  72% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.22, 0.8, 0.36, 1);
+  }
+  84% {
+    transform: translate3d(0, -14%, 0);
+    animation-timing-function: cubic-bezier(0.55, 0.08, 0.75, 0.65);
+  }
+  93% {
+    transform: translate3d(0, 0, 0);
+  }
+  97% {
+    transform: translate3d(0, -4%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fg-disc-flip {
+  0% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  48% {
+    transform: scale3d(0.06, 1.08, 1) translate3d(0, -5px, 0);
+  }
+  100% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fg-piece-glide {
+  0% {
+    transform: translate3d(var(--from-x, 0px), var(--from-y, 0px), 0) scale3d(1.06, 1.06, 1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes fg-sonar-ripple {
+  0% {
+    opacity: 0.92;
+    transform: scale3d(0.45, 0.45, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(1.85, 1.85, 1);
+  }
+}
+
+.animate-fg-disc-drop {
+  animation: fg-disc-drop 440ms both;
+  will-change: transform;
+}
+
+.animate-fg-disc-flip {
+  animation: fg-disc-flip 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-fg-piece-glide {
+  animation: fg-piece-glide 290ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-fg-sonar {
+  animation: fg-sonar-ripple 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
 .fg-delay-1 {
   animation-delay: 45ms;
 }

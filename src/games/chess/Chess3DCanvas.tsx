@@ -603,10 +603,16 @@ export function Chess3DCanvas({
         }
       }
 
-      // Expanding landing / capture shockwave ripples
+      // Expanding landing / capture shockwave ripples (wait until piece arrival time)
       if (ripplesRef.current.length > 0 && fxGroupRef.current) {
         const aliveRipples: typeof ripplesRef.current = [];
         for (const rip of ripplesRef.current) {
+          if (now < rip.startTime) {
+            rip.mesh.visible = false;
+            aliveRipples.push(rip);
+            continue;
+          }
+          rip.mesh.visible = true;
           const t = Math.min(1, (now - rip.startTime) / rip.duration);
           const ease = 1 - Math.pow(1 - t, 3);
           const sc = 0.35 + ease * 1.2;
@@ -647,12 +653,11 @@ export function Chess3DCanvas({
     };
   }, [flipped]);
 
-  // Sync 3D Staunton pieces & square highlights whenever board/selection changes
+  // Sync 3D Staunton pieces ONLY when board state, orientation, or lastMove changes
   useEffect(() => {
     const piecesGroup = piecesGroupRef.current;
-    const highlightsGroup = highlightsGroupRef.current;
     const mats = materialsRef.current;
-    if (!piecesGroup || !highlightsGroup || !mats) return;
+    if (!piecesGroup || !mats) return;
 
     // Clear previous pieces (keep shared materials intact)
     while (piecesGroup.children.length > 0) {
@@ -666,7 +671,6 @@ export function Chess3DCanvas({
     pieceObjectsRef.current.clear();
 
     const chess = new Chess(fen);
-    let checkedKingSq: string | null = null;
     let pieceCount = 0;
 
     for (let rIdx = 0; rIdx < 8; rIdx++) {
@@ -675,10 +679,6 @@ export function Chess3DCanvas({
         const piece = chess.get(sq);
         if (!piece) continue;
         pieceCount++;
-
-        if (inCheck && piece.type === 'k' && piece.color === turn) {
-          checkedKingSq = sq;
-        }
 
         const pMat = piece.color === 'w' ? mats.whiteMat : mats.blackMat;
         const aMat = piece.color === 'w' ? mats.whiteAccent : mats.blackAccent;
@@ -694,7 +694,7 @@ export function Chess3DCanvas({
       }
     }
 
-    // Trigger smooth 3D piece glide/leap + landing ripple when FEN updates via a move
+    // Trigger smooth 3D piece glide/leap + arrival landing ripple when FEN updates via a move
     const didFenChange = prevFenRef.current !== null && prevFenRef.current !== fen;
     if (didFenChange && lastMove) {
       const movedPiece = chess.get(lastMove.to as Square);
@@ -705,6 +705,7 @@ export function Chess3DCanvas({
         const fromW = squareToWorld(lastMove.from);
         const toW = squareToWorld(lastMove.to);
         const startNow = performance.now();
+        const moveDuration = isKnight ? 430 : 330;
 
         movedGroup.position.set(fromW.x, BOARD_TOP_Y, fromW.z);
         const nextMoves = [
@@ -715,7 +716,7 @@ export function Chess3DCanvas({
             toX: toW.x,
             toZ: toW.z,
             startTime: startNow,
-            duration: isKnight ? 430 : 330,
+            duration: moveDuration,
             peakY: isKnight ? 0.95 : isCapture ? 0.42 : 0.26,
           },
         ];
@@ -748,7 +749,7 @@ export function Chess3DCanvas({
         }
         activeMovesRef.current = nextMoves;
 
-        // Spawn expanding landing / capture ripple ring
+        // Spawn expanding landing / capture ripple ring delayed until piece arrival (~300-310ms)
         if (fxGroupRef.current) {
           const rippleMesh = new THREE.Mesh(
             new THREE.RingGeometry(0.28, 0.46, 32),
@@ -761,10 +762,11 @@ export function Chess3DCanvas({
           );
           rippleMesh.rotation.x = -Math.PI / 2;
           rippleMesh.position.set(toW.x, BOARD_TOP_Y + 0.02, toW.z);
+          rippleMesh.visible = false;
           fxGroupRef.current.add(rippleMesh);
           ripplesRef.current.push({
             mesh: rippleMesh,
-            startTime: startNow,
+            startTime: startNow + (isKnight ? 390 : isCapture ? 310 : 300),
             duration: isCapture ? 520 : 440,
           });
         }
@@ -772,8 +774,13 @@ export function Chess3DCanvas({
     }
     prevFenRef.current = fen;
     prevPieceCountRef.current = pieceCount;
+  }, [fen, flipped, lastMove]);
 
-    // Clear & rebuild 3D square highlights
+  // Decoupled 3D square highlights & legal target indicators (never rebuilds 32 pieces on click)
+  useEffect(() => {
+    const highlightsGroup = highlightsGroupRef.current;
+    if (!highlightsGroup) return;
+
     while (highlightsGroup.children.length > 0) {
       const c = highlightsGroup.children.pop()!;
       disposeSceneResources(c);
@@ -781,6 +788,22 @@ export function Chess3DCanvas({
     }
     checkedPlateRef.current = null;
     legalPulseMeshesRef.current = [];
+
+    const chess = new Chess(fen);
+    let checkedKingSq: string | null = null;
+    if (inCheck) {
+      for (let rIdx = 0; rIdx < 8; rIdx++) {
+        for (let fIdx = 0; fIdx < 8; fIdx++) {
+          const sq = `${FILES[fIdx]}${RANKS[rIdx]}` as Square;
+          const piece = chess.get(sq);
+          if (piece && piece.type === 'k' && piece.color === turn) {
+            checkedKingSq = sq;
+            break;
+          }
+        }
+        if (checkedKingSq) break;
+      }
+    }
 
     const addPlate = (sq: string, colorHex: string, opacity: number) => {
       const { x, z } = squareToWorld(sq);
@@ -836,7 +859,7 @@ export function Chess3DCanvas({
         legalPulseMeshesRef.current.push(dot);
       }
     });
-  }, [fen, inCheck, lastMove, legalTargets, selectedSq, turn]);
+  }, [fen, flipped, inCheck, lastMove, legalTargets, selectedSq, turn]);
 
   return (
     <div className="relative h-full w-full bg-[#0E1626]">

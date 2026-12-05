@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -5,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Box, ChevronDown, Compass, Flag, Grid2X2, RotateCcw, Trophy } from 'lucide-react';
 import type { StandardGameViewProps } from '@shared/types';
 import type { ConnectFourDisc, ConnectFourState } from '@shared/games/connectfour';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { playDiscDropSfx, playLoseSfx, playWinSfx } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createFeltTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
@@ -52,6 +53,7 @@ interface ConnectFour3DCanvasProps {
   board: ConnectFourDisc[];
   turn: 'R' | 'Y';
   winCells: number[] | null;
+  lastMove: { row: number; col: number } | null;
   moveCount: number;
   canInteract: boolean;
   onColumnClick: (col: number) => void;
@@ -63,6 +65,7 @@ function ConnectFour3DCanvas({
   board,
   turn,
   winCells,
+  lastMove,
   moveCount,
   canInteract,
   onColumnClick,
@@ -83,12 +86,16 @@ function ConnectFour3DCanvas({
 
   const discsGroupRef = useRef<THREE.Group | null>(null);
   const winGroupRef = useRef<THREE.Group | null>(null);
+  const lastMoveGroupRef = useRef<THREE.Group | null>(null);
   const ghostDiscRef = useRef<THREE.Mesh | null>(null);
   const hoverColBarRef = useRef<THREE.Mesh | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
 
   const discMapRef = useRef<Map<number, { mesh: THREE.Group; color: 'R' | 'Y' }>>(new Map());
   const dropAnimsRef = useRef<Map<number, DropAnimation>>(new Map());
+  const initializedRef = useRef<boolean>(false);
+  const winRevealAtRef = useRef<number>(0);
+  const lastMoveIdxRef = useRef<number | null>(null);
 
   const sharedRef = useRef<{
     discGeo: THREE.CylinderGeometry;
@@ -99,6 +106,8 @@ function ConnectFour3DCanvas({
     ghostGoldMat: THREE.MeshStandardMaterial;
     winRingGeo: THREE.TorusGeometry;
     winMat: THREE.MeshStandardMaterial;
+    lastRingGeo: THREE.TorusGeometry;
+    lastRingMat: THREE.MeshStandardMaterial;
   } | null>(null);
 
   useEffect(() => {
@@ -335,6 +344,10 @@ function ConnectFour3DCanvas({
     scene.add(discsGroup);
     discsGroupRef.current = discsGroup;
 
+    const lastMoveGroup = new THREE.Group();
+    scene.add(lastMoveGroup);
+    lastMoveGroupRef.current = lastMoveGroup;
+
     const winGroup = new THREE.Group();
     scene.add(winGroup);
     winGroupRef.current = winGroup;
@@ -388,7 +401,23 @@ function ConnectFour3DCanvas({
         roughness: 0.18,
         metalness: 0.25,
       }),
+      lastRingGeo: new THREE.TorusGeometry(HOLE_RADIUS + 0.015, 0.024, 10, 32),
+      lastRingMat: new THREE.MeshStandardMaterial({
+        color: '#FDE047',
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.85,
+        roughness: 0.22,
+        metalness: 0.55,
+      }),
     };
+
+    // Subtle golden rim rings (front & back) marking the last-dropped disc
+    const lastFrontRim = new THREE.Mesh(sharedRef.current.lastRingGeo, sharedRef.current.lastRingMat);
+    lastFrontRim.position.z = 0.205;
+    const lastBackRim = new THREE.Mesh(sharedRef.current.lastRingGeo, sharedRef.current.lastRingMat);
+    lastBackRim.position.z = -0.205;
+    lastMoveGroup.add(lastFrontRim, lastBackRim);
+    lastMoveGroup.visible = false;
 
     // Floating ghost preview disc above hovered column
     const ghostDisc = new THREE.Mesh(discGeo, ghostRedMat);
@@ -526,9 +555,25 @@ function ConnectFour3DCanvas({
         ghostDisc.position.y = FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.62 + Math.sin(now * 0.0065) * 0.08;
       }
 
-      // Subtle emerald glow pulse on win beam/rings
-      if (sharedRef.current && winGroupRef.current && winGroupRef.current.children.length > 0) {
-        sharedRef.current.winMat.emissiveIntensity = 1.05 + Math.sin(now * 0.007) * 0.4;
+      // Sync golden rim ring with last-dropped disc (hide while mid-drop so it lights up on arrival)
+      if (lastMoveGroupRef.current) {
+        const lIdx = lastMoveIdxRef.current;
+        if (lIdx !== null && !dropAnimsRef.current.has(lIdx)) {
+          lastMoveGroupRef.current.visible = true;
+        } else if (lIdx !== null && dropAnimsRef.current.has(lIdx)) {
+          lastMoveGroupRef.current.visible = false;
+        }
+      }
+
+      // Reveal delayed 3D win beam after winning disc lands (~380ms) & pulse emerald glow
+      if (winGroupRef.current && winGroupRef.current.children.length > 0) {
+        if (!winGroupRef.current.visible && winRevealAtRef.current > 0 && now >= winRevealAtRef.current) {
+          winGroupRef.current.visible = true;
+          winRevealAtRef.current = 0;
+        }
+        if (winGroupRef.current.visible && sharedRef.current) {
+          sharedRef.current.winMat.emissiveIntensity = 1.05 + Math.sin(now * 0.007) * 0.4;
+        }
       }
 
       controls.update();
@@ -548,6 +593,10 @@ function ConnectFour3DCanvas({
       controls.dispose();
       discMapRef.current.clear();
       dropAnimsRef.current.clear();
+      initializedRef.current = false;
+      winRevealAtRef.current = 0;
+      lastMoveIdxRef.current = null;
+      lastMoveGroupRef.current = null;
       sharedRef.current = null;
       disposeSceneResources(scene);
       renderer.dispose();
@@ -559,15 +608,18 @@ function ConnectFour3DCanvas({
     if (resetTrigger > 0) resetCamRef.current?.();
   }, [resetTrigger]);
 
-  // Synchronize dropped discs & emerald win beam
+  // Synchronize dropped discs, last-move golden rim & emerald win beam
   useEffect(() => {
     const discsGroup = discsGroupRef.current;
     const winGroup = winGroupRef.current;
+    const lastMoveGroup = lastMoveGroupRef.current;
     const shared = sharedRef.current;
     if (!discsGroup || !winGroup || !shared) return;
 
     const now = performance.now();
     const spawnTopY = FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.72;
+    const isInitialMount = !initializedRef.current;
+    let anyDiscDropped = false;
 
     // Remove cleared discs (new round)
     discMapRef.current.forEach((entry, idx) => {
@@ -578,7 +630,7 @@ function ConnectFour3DCanvas({
       }
     });
 
-    // Add newly dropped discs
+    // Add newly dropped discs (skip drop animation on initial mount so 2D -> 3D mid-game doesn't replay drops)
     for (let idx = 0; idx < ROWS * COLS; idx++) {
       const color = board[idx];
       if (!color) continue;
@@ -601,18 +653,34 @@ function ConnectFour3DCanvas({
       backRim.position.z = -DISC_THICKNESS * 0.5;
 
       discGroup.add(body, frontRim, backRim);
-      const shouldAnimate = moveCount > 0;
+      const shouldAnimate = !isInitialMount && moveCount > 0;
       discGroup.position.set(x, shouldAnimate ? spawnTopY : targetY, 0);
       discsGroup.add(discGroup);
       discMapRef.current.set(idx, { mesh: discGroup, color });
 
       if (shouldAnimate) {
+        anyDiscDropped = true;
         dropAnimsRef.current.set(idx, {
           startY: spawnTopY,
           targetY,
           startTime: now,
           duration: DROP_DURATION_MS,
         });
+      }
+    }
+    initializedRef.current = true;
+
+    // Position subtle golden rim ring on the last-dropped disc
+    if (lastMoveGroup) {
+      if (lastMove !== null) {
+        const lastIdx = lastMove.row * COLS + lastMove.col;
+        const [lx, ly] = cellToPos3D(lastMove.row, lastMove.col);
+        lastMoveGroup.position.set(lx, ly, 0);
+        lastMoveIdxRef.current = lastIdx;
+        lastMoveGroup.visible = !dropAnimsRef.current.has(lastIdx);
+      } else {
+        lastMoveIdxRef.current = null;
+        lastMoveGroup.visible = false;
       }
     }
 
@@ -656,8 +724,19 @@ function ConnectFour3DCanvas({
         );
         winGroup.add(beam);
       }
+
+      if (anyDiscDropped) {
+        winGroup.visible = false;
+        winRevealAtRef.current = now + 380;
+      } else {
+        winGroup.visible = true;
+        winRevealAtRef.current = 0;
+      }
+    } else {
+      winGroup.visible = true;
+      winRevealAtRef.current = 0;
     }
-  }, [board, winCells, moveCount]);
+  }, [board, winCells, lastMove, moveCount]);
 
   return <div ref={mountRef} className="h-full w-full touch-none select-none" />;
 }
@@ -675,16 +754,40 @@ export function ConnectFourView({
   const [resetTrigger, setResetTrigger] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const prevMoveCountRef = useRef(st.moveCount);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
 
   const handleWebglError = useCallback(() => setViewMode('2d'), []);
 
   useEffect(() => {
-    if (st.moveCount > prevMoveCountRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const dropped = st.moveCount > prevMoveCountRef.current;
+    const winnerJustSet = st.winnerSeat !== null && prevWinnerRef.current === null;
+    let winTimer: number | null = null;
+
+    if (dropped) {
+      playDiscDropSfx();
     }
+    if (winnerJustSet) {
+      const fireOutcome = () => {
+        if (mySeatIndex >= 0 && st.winnerSeat === mySeatIndex) {
+          playWinSfx();
+        } else if (st.winnerSeat !== -1) {
+          playLoseSfx();
+        }
+      };
+      if (dropped) {
+        winTimer = window.setTimeout(fireOutcome, 340);
+      } else {
+        fireOutcome();
+      }
+    }
+
     prevMoveCountRef.current = st.moveCount;
-  }, [st.moveCount, st.winnerSeat]);
+    prevWinnerRef.current = st.winnerSeat;
+
+    return () => {
+      if (winTimer !== null) window.clearTimeout(winTimer);
+    };
+  }, [st.moveCount, st.winnerSeat, mySeatIndex]);
 
   useEffect(() => {
     if (!actionError) return;
@@ -733,6 +836,7 @@ export function ConnectFourView({
           board={st.board}
           turn={st.turn}
           winCells={st.winCells}
+          lastMove={st.lastMove}
           moveCount={st.moveCount}
           canInteract={isMyTurn}
           onColumnClick={(col) => void handleDrop(col)}
@@ -778,7 +882,7 @@ export function ConnectFourView({
 
             {/* Upright Sapphire-Blue 7x6 Frame */}
             <div className="rounded-2xl border-4 border-[#1E40AF] bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] p-2.5 shadow-2xl">
-              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+              <div className="relative grid grid-cols-7 gap-1.5 sm:gap-2">
                 {Array.from({ length: ROWS * COLS }).map((_, idx) => {
                   const r = Math.floor(idx / COLS);
                   const c = idx % COLS;
@@ -808,7 +912,15 @@ export function ConnectFourView({
                     >
                       {disc && (
                         <span
-                          className={`block h-full w-full rounded-full shadow-inner transition-transform duration-300 ${
+                          key={isLast && st.moveCount > 0 ? `drop-${idx}-${st.moveCount}` : `disc-${idx}`}
+                          style={
+                            isLast && st.moveCount > 0
+                              ? ({ '--drop-y': `-${(r + 1.25) * 100}%` } as CSSProperties)
+                              : undefined
+                          }
+                          className={`block h-full w-full rounded-full shadow-inner ${
+                            isLast && st.moveCount > 0 ? 'relative z-10 animate-fg-disc-drop' : ''
+                          } ${
                             disc === 'R'
                               ? 'bg-gradient-to-br from-red-400 via-red-600 to-red-800'
                               : 'bg-gradient-to-br from-yellow-200 via-yellow-400 to-amber-600'
@@ -816,7 +928,7 @@ export function ConnectFourView({
                             isWin
                               ? 'ring-4 ring-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.95)]'
                               : isLast
-                              ? 'ring-2 ring-white/80'
+                              ? 'ring-2 ring-amber-300/90'
                               : ''
                           }`}
                         />
@@ -824,6 +936,48 @@ export function ConnectFourView({
                     </button>
                   );
                 })}
+
+                {/* Emerald SVG winning line overlay connecting winCells[0] -> winCells[last] */}
+                {st.winCells && st.winCells.length >= 4 && (() => {
+                  const first = st.winCells[0];
+                  const last = st.winCells[st.winCells.length - 1];
+                  const x1 = ((first % COLS) + 0.5) * 100;
+                  const y1 = (Math.floor(first / COLS) + 0.5) * 100;
+                  const x2 = ((last % COLS) + 0.5) * 100;
+                  const y2 = (Math.floor(last / COLS) + 0.5) * 100;
+                  return (
+                    <svg
+                      viewBox="0 0 700 600"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+                      aria-hidden="true"
+                    >
+                      <line
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke="#34D399"
+                        strokeWidth="26"
+                        strokeLinecap="round"
+                        opacity="0.4"
+                        pathLength={100}
+                        className="animate-fg-stroke"
+                      />
+                      <line
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke="#10B981"
+                        strokeWidth="13"
+                        strokeLinecap="round"
+                        pathLength={100}
+                        className="animate-fg-stroke"
+                      />
+                    </svg>
+                  );
+                })()}
               </div>
             </div>
 
@@ -882,23 +1036,30 @@ export function ConnectFourView({
               <span className="hidden sm:inline">Đầu hàng</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-400/35 bg-[#0B1220]/90 px-2.5 text-xs font-bold text-sky-300 backdrop-blur-md transition hover:border-sky-300 hover:text-white cursor-pointer"
-          >
-            {viewMode === '3d' ? (
-              <>
-                <Grid2X2 className="h-3.5 w-3.5" />
-                <span>2D</span>
-              </>
-            ) : (
-              <>
-                <Box className="h-3.5 w-3.5" />
-                <span>3D</span>
-              </>
-            )}
-          </button>
+          <div className="inline-flex items-center rounded-xl border border-white/15 bg-[#0B1220]/90 p-0.5 backdrop-blur-md">
+            <button
+              type="button"
+              aria-label="Xem bàn Nối 4 Hàng 3D"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '3d' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>3D</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Xem bàn Nối 4 Hàng 2D"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '2d' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Grid2X2 className="h-3.5 w-3.5" />
+              <span>2D</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -940,7 +1101,7 @@ export function ConnectFourView({
         </div>
       )}
 
-      <VictoryCelebration active={st.winnerSeat !== null && st.winnerSeat !== -1} />
+      <VictoryCelebration active={mySeatIndex >= 0 && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

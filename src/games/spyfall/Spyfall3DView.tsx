@@ -20,8 +20,13 @@ import {
   X,
 } from 'lucide-react';
 import type { StandardGameViewProps } from '@shared/types';
-import type { SpyfallViewState } from '@shared/games/spyfall';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import type { SpyfallAccusationResult, SpyfallViewState } from '@shared/games/spyfall';
+import {
+  playCheckAlertSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import {
@@ -191,9 +196,12 @@ export function Spyfall3DView({
   const onActionRef = useRef(onAction);
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
   const [showDossier, setShowDossier] = useState(true);
   const [showLocations, setShowLocations] = useState(false);
+  const [confirmGuessLoc, setConfirmGuessLoc] = useState<string | null>(null);
+  const [voteBreakdown, setVoteBreakdown] = useState<SpyfallAccusationResult | null>(null);
   const [crossedLocations, setCrossedLocations] = useState<Record<string, boolean>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -215,17 +223,85 @@ export function Spyfall3DView({
   useEffect(() => {
     setCrossedLocations({});
     setSelectedTargetId(null);
+    setConfirmGuessLoc(null);
     setErrorMsg(null);
   }, [gameSig]);
 
-  const prevWinnerRef = useRef<string | null>(null);
+  // Reset 2-step confirmation when locations drawer closes
   useEffect(() => {
-    const win = state?.winnerTeam ?? null;
+    if (!showLocations) setConfirmGuessLoc(null);
+  }, [showLocations]);
+
+  const prevWinnerRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<SpyfallViewState['phase'] | null>(null);
+  const prevRoundRef = useRef<number | null>(null);
+  const prevAccVoteCountRef = useRef<number | null>(null);
+  const prevFinalVoteCountRef = useRef<number | null>(null);
+  const prevAccResultSeqRef = useRef<number | null>(null);
+  const voteToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (voteToastTimerRef.current !== null) {
+        window.clearTimeout(voteToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Remote & local audio + 3.5s Accusation Vote Breakdown Toast
+  useEffect(() => {
+    if (!state) return;
+
+    const win = state.winnerTeam ?? null;
     if (win && win !== prevWinnerRef.current) {
-      playWinSfx();
+      if (state.winningPlayerIds.includes(myPlayerId)) {
+        playWinSfx();
+      } else {
+        playLoseSfx();
+      }
     }
     prevWinnerRef.current = win;
-  }, [state?.winnerTeam]);
+
+    // 3.5s Vote Breakdown Toast on new lastAccusationResult
+    const accRes = state.lastAccusationResult;
+    if (accRes && prevAccResultSeqRef.current !== null && accRes.seq > prevAccResultSeqRef.current) {
+      setVoteBreakdown(accRes);
+      if (voteToastTimerRef.current !== null) {
+        window.clearTimeout(voteToastTimerRef.current);
+      }
+      voteToastTimerRef.current = window.setTimeout(() => {
+        setVoteBreakdown(null);
+        voteToastTimerRef.current = null;
+      }, 3500);
+      if (state.phase !== 'GAME_OVER') {
+        playCheckAlertSfx();
+      }
+    }
+    prevAccResultSeqRef.current = accRes ? accRes.seq : 0;
+
+    // Phase & vote audio for remote & local changes
+    const accVoteCount = state.accusation ? Object.keys(state.accusation.votes).length : 0;
+    const finalVoteCount = Object.keys(state.finalVotes).length;
+    if (prevPhaseRef.current !== null) {
+      if (state.phase === 'ACCUSATION_VOTE' && prevPhaseRef.current !== 'ACCUSATION_VOTE') {
+        playCheckAlertSfx();
+      } else if (state.phase === 'FINAL_VOTE' && prevPhaseRef.current !== 'FINAL_VOTE') {
+        playCheckAlertSfx();
+      } else if (
+        (prevRoundRef.current !== null && state.roundNumber > prevRoundRef.current) ||
+        (prevAccVoteCountRef.current !== null && accVoteCount > prevAccVoteCountRef.current) ||
+        (prevFinalVoteCountRef.current !== null && finalVoteCount > prevFinalVoteCountRef.current)
+      ) {
+        if (state.phase !== 'GAME_OVER') {
+          playMoveSfx();
+        }
+      }
+    }
+    prevPhaseRef.current = state.phase;
+    prevRoundRef.current = state.roundNumber;
+    prevAccVoteCountRef.current = accVoteCount;
+    prevFinalVoteCountRef.current = finalVoteCount;
+  }, [state, myPlayerId]);
 
   const myPlayer = useMemo(
     () => state?.players.find((p) => p.playerId === myPlayerId) ?? null,
@@ -258,8 +334,6 @@ export function Spyfall3DView({
         const err = await onActionRef.current(payload);
         if (err) {
           setErrorMsg(err);
-        } else {
-          playMoveSfx();
         }
       } finally {
         setBusy(false);
@@ -530,10 +604,7 @@ export function Spyfall3DView({
       if (st.phase === 'FINAL_VOTE') {
         onActionRef.current({ type: 'FINAL_VOTE_CAST', targetId: pid }).then((err) => {
           if (err) setErrorMsg(err);
-          else {
-            setErrorMsg(null);
-            playMoveSfx();
-          }
+          else setErrorMsg(null);
         });
       } else {
         setSelectedTargetId((prev) => (prev === pid ? null : pid));
@@ -658,8 +729,16 @@ export function Spyfall3DView({
     );
   }
 
+  const is2DView = webglFailed || viewMode === '2d';
   const remainingMs = state.roundDeadline - nowMs;
   const myFinalVote = state.finalVotes[myPlayerId] ?? null;
+  const incomingFinalVoteCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const targetId of Object.values(state.finalVotes)) {
+      map[targetId] = (map[targetId] ?? 0) + 1;
+    }
+    return map;
+  }, [state.finalVotes]);
   const accusationTarget = state.accusation
     ? state.players.find((p) => p.playerId === state.accusation?.targetId) ?? null
     : null;
@@ -683,16 +762,25 @@ export function Spyfall3DView({
 
   return (
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
-      {/* 3D Scene or Graceful 2D Fallback */}
-      {!webglFailed ? (
-        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0B1220] p-4 pt-20 pb-28 overflow-y-auto">
+      {/* 3D Scene kept mounted to prevent WebGL churn */}
+      {!webglFailed && (
+        <div
+          ref={containerRef}
+          className={is2DView ? 'hidden' : 'absolute inset-0 h-full w-full'}
+        />
+      )}
+
+      {/* Playable 2D Noir Agency Board */}
+      {is2DView && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,_#122738_0%,_#090E1A_75%)] p-4 pt-20 pb-28 overflow-y-auto">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full max-w-xl">
             {state.players.map((p) => {
-              const isQ = state.questionerSeat === p.seatIndex;
+              const isQ = state.questionerSeat === p.seatIndex && state.phase === 'QUESTIONING';
+              const isAcc = state.accusation?.targetId === p.playerId;
+              const isSpyRev = state.revealedSpyId === p.playerId;
               const isSel = selectedTargetId === p.playerId;
               const isSpeaking = Boolean(speakingIds[p.playerId]);
+              const voteCount = incomingFinalVoteCounts[p.playerId] ?? 0;
               return (
                 <button
                   key={p.playerId}
@@ -702,24 +790,46 @@ export function Spyfall3DView({
                     if (state.phase === 'FINAL_VOTE') {
                       handleAction({ type: 'FINAL_VOTE_CAST', targetId: p.playerId });
                     } else {
-                      setSelectedTargetId(p.playerId);
+                      setSelectedTargetId((prev) => (prev === p.playerId ? null : p.playerId));
+                      playMoveSfx();
                     }
                   }}
-                  className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition cursor-pointer ${
-                    isSel
-                      ? 'border-sky-400 bg-sky-950/60'
+                  className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition ${
+                    p.playerId === myPlayerId || state.phase === 'GAME_OVER'
+                      ? 'cursor-default'
+                      : 'cursor-pointer'
+                  } ${
+                    isSpyRev || isAcc
+                      ? 'border-red-500 bg-red-950/60'
+                      : isSel
+                      ? 'border-sky-400 bg-sky-950/60 ring-1 ring-sky-400/60'
                       : isQ
                       ? 'border-amber-400 bg-amber-950/40'
-                      : 'border-white/15 bg-slate-900/80 hover:border-white/30'
+                      : 'border-white/15 bg-slate-900/80 hover:border-white/35'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-white truncate">{p.name}</span>
-                    {isSpeaking && <Mic className="h-3.5 w-3.5 text-emerald-400" />}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/50"
+                        style={{ backgroundColor: p.color || '#38BDF8' }}
+                      />
+                      <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {state.phase === 'FINAL_VOTE' && voteCount > 0 && (
+                        <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
+                          {voteCount} phiếu
+                        </span>
+                      )}
+                      {isSpeaking && <Mic className="h-3.5 w-3.5 text-emerald-400" />}
+                    </div>
                   </div>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-slate-300">
                     {p.revealedRole
                       ? p.revealedRole
+                      : isAcc
+                      ? 'Đang bị tố cáo!'
                       : isQ
                       ? 'Đang giữ đèn thẩm vấn'
                       : p.playerId === myPlayerId
@@ -768,6 +878,32 @@ export function Spyfall3DView({
 
         {/* Right Controls */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {!webglFailed && (
+            <div className="flex h-9 items-center rounded-xl border border-white/15 bg-slate-950/85 p-0.5 text-[11px] font-bold backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setViewMode('3d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '3d'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '2d'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                2D
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowDossier((v) => !v)}
@@ -784,7 +920,7 @@ export function Spyfall3DView({
             <MapPin className="h-3.5 w-3.5" />
             <span>24 Địa điểm</span>
           </button>
-          {!webglFailed && (
+          {!is2DView && (
             <button
               type="button"
               onClick={resetCamera}
@@ -885,21 +1021,86 @@ export function Spyfall3DView({
                     {loc}
                   </button>
                   {isSpy && state.phase !== 'GAME_OVER' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        handleAction({ type: 'SPY_GUESS_LOCATION', location: loc });
-                        setShowLocations(false);
-                      }}
-                      className="shrink-0 rounded-lg bg-red-600 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-red-500 cursor-pointer"
-                    >
-                      Đoán
-                    </button>
+                    confirmGuessLoc === loc ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            handleAction({ type: 'SPY_GUESS_LOCATION', location: loc });
+                            setConfirmGuessLoc(null);
+                            setShowLocations(false);
+                          }}
+                          className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white hover:bg-emerald-500 cursor-pointer"
+                        >
+                          Chốt!
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmGuessLoc(null)}
+                          className="rounded-lg bg-slate-700 px-1.5 py-1 text-[10px] font-bold text-slate-200 hover:bg-slate-600 cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmGuessLoc(loc)}
+                        className="shrink-0 rounded-lg bg-red-600 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-red-500 cursor-pointer"
+                      >
+                        Đoán
+                      </button>
+                    )
                   )}
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* 3.5s Accusation Vote Breakdown Toast */}
+      {voteBreakdown && (
+        <div
+          key={`acc-res-${voteBreakdown.seq}`}
+          className="animate-fg-scale-in absolute inset-x-4 top-20 z-30 mx-auto max-w-md rounded-2xl border border-amber-400/50 bg-slate-950/95 p-3.5 text-xs text-slate-100 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+            <span className="font-extrabold text-amber-300">
+              Kết quả biểu quyết tố cáo{' '}
+              {state.players.find((p) => p.playerId === voteBreakdown.targetId)?.name ?? 'Nghi phạm'}:{' '}
+              <strong className={voteBreakdown.approved ? 'text-emerald-300' : 'text-red-300'}>
+                {voteBreakdown.approved ? 'ĐỒNG THUẬN 100%' : 'KHÔNG ĐẠT'}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setVoteBreakdown(null)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {state.players
+              .filter((p) => p.playerId !== voteBreakdown.targetId)
+              .map((p) => {
+                const v = voteBreakdown.votes[p.playerId];
+                return (
+                  <span
+                    key={p.playerId}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                      v === 'AGREE'
+                        ? 'border border-emerald-400/40 bg-emerald-600/25 text-emerald-200'
+                        : 'border border-red-400/40 bg-red-600/25 text-red-200'
+                    }`}
+                  >
+                    {p.name}: {v === 'AGREE' ? 'Đồng ý' : 'Phản đối'}
+                  </span>
+                );
+              })}
           </div>
         </div>
       )}
@@ -991,23 +1192,37 @@ export function Spyfall3DView({
             <div className="flex flex-wrap gap-1.5">
               {state.players
                 .filter((p) => p.playerId !== myPlayerId)
-                .map((p) => (
-                  <button
-                    key={p.playerId}
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      handleAction({ type: 'FINAL_VOTE_CAST', targetId: p.playerId })
-                    }
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      myFinalVote === p.playerId
-                        ? 'border-amber-400 bg-amber-500 text-slate-950'
-                        : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                ))}
+                .map((p) => {
+                  const vCount = incomingFinalVoteCounts[p.playerId] ?? 0;
+                  return (
+                    <button
+                      key={p.playerId}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        handleAction({ type: 'FINAL_VOTE_CAST', targetId: p.playerId })
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        myFinalVote === p.playerId
+                          ? 'border-amber-400 bg-amber-500 text-slate-950'
+                          : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'
+                      }`}
+                    >
+                      <span>{p.name}</span>
+                      {vCount > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                            myFinalVote === p.playerId
+                              ? 'bg-slate-950/25 text-slate-950'
+                              : 'bg-amber-500/25 text-amber-300'
+                          }`}
+                        >
+                          {vCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
             </div>
           </div>
         ) : (
@@ -1093,7 +1308,11 @@ export function Spyfall3DView({
         )}
       </div>
 
-      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+      <VictoryCelebration
+        active={
+          state.phase === 'GAME_OVER' && state.winningPlayerIds.includes(myPlayerId)
+        }
+      />
     </div>
   );
 }

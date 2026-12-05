@@ -1,9 +1,16 @@
+import type { CSSProperties } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type PieceSymbol, type Color } from 'chess.js';
 import { Box, Flag, Grid2X2, Handshake, History, RotateCcw, Trophy, X } from 'lucide-react';
 import type { PublicRoomState } from '@shared/types';
 import type { ChessGameState } from '@shared/games/chess';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCaptureSfx,
+  playCheckAlertSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -20,6 +27,33 @@ interface Props {
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+const PIECE_VALUES: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+const BLACK_PIECE_UNICODE: Record<PieceSymbol, string> = {
+  k: '♚',
+  q: '♛',
+  r: '♜',
+  b: '♝',
+  n: '♞',
+  p: '♟',
+};
+
+const WHITE_PIECE_UNICODE: Record<PieceSymbol, string> = {
+  k: '♔',
+  q: '♕',
+  r: '♖',
+  b: '♗',
+  n: '♘',
+  p: '♙',
+};
 
 function ChessPieceSVG({ type, color }: { type: PieceSymbol; color: Color }) {
   const fill = color === 'w' ? '#FFFDF7' : '#1E293B';
@@ -91,16 +125,41 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [historyOpen, setHistoryOpen] = useState(false);
   const prevLenRef = useRef(st.history.length);
+  const prevWinnerRef = useRef<number | null>(st.winnerSeat);
   const handleWebglFallback = useCallback(() => setViewMode('2d'), []);
 
   useEffect(() => {
-    if (st.history.length > prevLenRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const winnerJustSet = st.winnerSeat !== null && prevWinnerRef.current === null;
+    const moveJustHappened = st.history.length > prevLenRef.current;
+
+    if (winnerJustSet) {
+      if (mySeatIndex >= 0 && st.winnerSeat === mySeatIndex) {
+        playWinSfx();
+      } else if (st.winnerSeat !== -1) {
+        playLoseSfx();
+      } else {
+        playMoveSfx();
+      }
+    } else if (moveJustHappened) {
+      const lastRecord = st.history[st.history.length - 1];
+      if (lastRecord?.captured) {
+        playCaptureSfx(lastRecord.captured === 'q' || lastRecord.captured === 'r');
+      } else if (!st.inCheck) {
+        playMoveSfx();
+      }
+      if (st.inCheck) {
+        if (lastRecord?.captured) {
+          window.setTimeout(() => playCheckAlertSfx(), 90);
+        } else {
+          playCheckAlertSfx();
+        }
+      }
     }
+
     prevLenRef.current = st.history.length;
+    prevWinnerRef.current = st.winnerSeat;
     setSelectedSq(null);
-  }, [st.history.length, st.winnerSeat]);
+  }, [st.history, st.inCheck, st.winnerSeat, mySeatIndex]);
 
   const myColor: Color = mySeatIndex === 1 ? 'b' : 'w';
   const isMyTurn = st.winnerSeat === null && st.turn === myColor;
@@ -145,10 +204,60 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
     }
   };
 
-  const displayRanks = flipped ? [...RANKS].reverse() : RANKS;
-  const displayFiles = flipped ? [...FILES].reverse() : FILES;
+  const displayRanks = useMemo(() => (flipped ? [...RANKS].reverse() : RANKS), [flipped]);
+  const displayFiles = useMemo(() => (flipped ? [...FILES].reverse() : FILES), [flipped]);
   const seat0 = room.seats[0];
   const seat1 = room.seats[1];
+
+  // Compute smooth 2D glide vectors for the last moved piece (plus castled Rook if King moved 2 files)
+  const glideOffsets = useMemo(() => {
+    const map = new Map<string, { fromX: string; fromY: string }>();
+    if (!st.lastMove || st.history.length === 0) return map;
+
+    const addGlide = (fromSq: string, toSq: string) => {
+      const fromCol = displayFiles.indexOf(fromSq[0]);
+      const fromRow = displayRanks.indexOf(fromSq[1]);
+      const toCol = displayFiles.indexOf(toSq[0]);
+      const toRow = displayRanks.indexOf(toSq[1]);
+      if (fromCol < 0 || fromRow < 0 || toCol < 0 || toRow < 0) return;
+      map.set(toSq, {
+        fromX: `${(fromCol - toCol) * 100}%`,
+        fromY: `${(fromRow - toRow) * 100}%`,
+      });
+    };
+
+    addGlide(st.lastMove.from, st.lastMove.to);
+
+    const lastRecord = st.history[st.history.length - 1];
+    const movedPiece = lastRecord?.piece ?? chess.get(st.lastMove.to as Square)?.type;
+    if (movedPiece === 'k') {
+      const fromF = FILES.indexOf(st.lastMove.from[0]);
+      const toF = FILES.indexOf(st.lastMove.to[0]);
+      if (Math.abs(fromF - toF) === 2) {
+        const rank = st.lastMove.from[1];
+        const rookFrom = `${toF > fromF ? 'h' : 'a'}${rank}`;
+        const rookTo = `${toF > fromF ? 'f' : 'd'}${rank}`;
+        addGlide(rookFrom, rookTo);
+      }
+    }
+
+    return map;
+  }, [chess, displayFiles, displayRanks, st.history, st.lastMove]);
+
+  const capturedSummary = useMemo(() => {
+    const sortDesc = (arr: PieceSymbol[]) =>
+      [...arr].sort((a, b) => PIECE_VALUES[b] - PIECE_VALUES[a]);
+    const whiteCaptured = sortDesc(st.capturedByWhite);
+    const blackCaptured = sortDesc(st.capturedByBlack);
+    const whitePts = whiteCaptured.reduce((acc, p) => acc + PIECE_VALUES[p], 0);
+    const blackPts = blackCaptured.reduce((acc, p) => acc + PIECE_VALUES[p], 0);
+    return {
+      whiteSymbols: whiteCaptured.map((p) => BLACK_PIECE_UNICODE[p]).join(''),
+      blackSymbols: blackCaptured.map((p) => WHITE_PIECE_UNICODE[p]).join(''),
+      whiteDiff: whitePts - blackPts,
+      blackDiff: blackPts - whitePts,
+    };
+  }, [st.capturedByWhite, st.capturedByBlack]);
 
   return (
     <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
@@ -175,75 +284,94 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
         </Suspense>
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-[#141B2D] p-3 pt-16 pb-14">
-          <div className="h-full max-h-[480px] aspect-square max-w-full rounded-2xl overflow-hidden border-4 border-[#4A321F] shadow-2xl grid grid-cols-8 grid-rows-8">
-            {displayRanks.map((rank, rIdx) =>
-              displayFiles.map((file, fIdx) => {
-                const sq = `${file}${rank}` as Square;
-                const isLight = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 0;
-                const piece = chess.get(sq);
-                const isSelected = selectedSq === sq;
-                const isLast = st.lastMove?.from === sq || st.lastMove?.to === sq;
-                const isTarget = legalTargets.has(sq);
-                const isKingInCheck = st.inCheck && piece?.type === 'k' && piece.color === st.turn;
+          <div className="h-full max-h-[480px] aspect-square max-w-full border-[6px] border-[#4B2613] bg-[#3B1D0E] p-1.5 sm:p-2 rounded-xl shadow-2xl">
+            <div className="h-full w-full rounded-md overflow-hidden ring-1 ring-[#D97706]/45 grid grid-cols-8 grid-rows-8">
+              {displayRanks.map((rank, rIdx) =>
+                displayFiles.map((file, fIdx) => {
+                  const sq = `${file}${rank}` as Square;
+                  const isLight = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 0;
+                  const piece = chess.get(sq);
+                  const isSelected = selectedSq === sq;
+                  const isLast = st.lastMove?.from === sq || st.lastMove?.to === sq;
+                  const isTarget = legalTargets.has(sq);
+                  const isKingInCheck = st.inCheck && piece?.type === 'k' && piece.color === st.turn;
+                  const glide = glideOffsets.get(sq);
 
-                return (
-                  <button
-                    key={sq}
-                    type="button"
-                    onClick={() => handleSquareClick(sq)}
-                    aria-label={`Ô ${sq}${piece ? ` có quân ${piece.type}` : ''}`}
-                    className={`relative flex items-center justify-center transition-colors cursor-pointer ${
-                      isKingInCheck
-                        ? 'bg-[#DC2626]'
-                        : isSelected
-                        ? 'bg-[#FDE047]'
-                        : isLast
-                        ? isLight
-                          ? 'bg-[#FDE68A]'
-                          : 'bg-[#D97706]'
-                        : isLight
-                        ? 'bg-[#F0D9B5]'
-                        : 'bg-[#B58863]'
-                    }`}
-                  >
-                    {fIdx === 0 && (
-                      <span
-                        className={`absolute left-1 top-0.5 text-[10px] font-bold leading-none ${
-                          isLight ? 'text-[#7C5836]' : 'text-[#F0D9B5]'
-                        }`}
-                      >
-                        {rank}
-                      </span>
-                    )}
-                    {rIdx === 7 && (
-                      <span
-                        className={`absolute right-1 bottom-0.5 text-[10px] font-bold leading-none ${
-                          isLight ? 'text-[#7C5836]' : 'text-[#F0D9B5]'
-                        }`}
-                      >
-                        {file}
-                      </span>
-                    )}
-                    {piece && (
-                      <div
-                        key={st.lastMove?.to === sq ? `${sq}-${st.history.length}` : sq}
-                        className={`flex h-full w-full items-center justify-center ${
-                          st.lastMove?.to === sq ? 'animate-fg-pop' : ''
-                        }`}
-                      >
-                        <ChessPieceSVG type={piece.type} color={piece.color} />
-                      </div>
-                    )}
-                    {isTarget && !piece && (
-                      <span className="h-3.5 w-3.5 rounded-full bg-emerald-600/85 ring-2 ring-white animate-fg-pop" />
-                    )}
-                    {isTarget && piece && (
-                      <span className="absolute inset-1 rounded-full border-[3px] border-[#DC2626] pointer-events-none animate-pulse" />
-                    )}
-                  </button>
-                );
-              })
-            )}
+                  return (
+                    <button
+                      key={sq}
+                      type="button"
+                      onClick={() => handleSquareClick(sq)}
+                      aria-label={`Ô ${sq}${piece ? ` có quân ${piece.type}` : ''}`}
+                      className={`relative flex items-center justify-center transition-colors cursor-pointer ${
+                        isKingInCheck
+                          ? 'bg-[#DC2626] animate-pulse ring-2 ring-inset ring-red-300'
+                          : isSelected
+                          ? 'bg-[#FDE047]'
+                          : isLast
+                          ? isLight
+                            ? 'bg-[#FDE68A]'
+                            : 'bg-[#D97706]'
+                          : isLight
+                          ? 'bg-[#F2DEC0]'
+                          : 'bg-[#9E6B43]'
+                      }`}
+                    >
+                      {fIdx === 0 && (
+                        <span
+                          className={`pointer-events-none absolute left-1 top-0.5 text-[10px] font-extrabold leading-none ${
+                            isKingInCheck
+                              ? 'text-red-100'
+                              : isLight
+                              ? 'text-[#7A4E2D]'
+                              : 'text-[#F2DEC0]'
+                          }`}
+                        >
+                          {rank}
+                        </span>
+                      )}
+                      {rIdx === 7 && (
+                        <span
+                          className={`pointer-events-none absolute right-1 bottom-0.5 text-[10px] font-extrabold leading-none ${
+                            isKingInCheck
+                              ? 'text-red-100'
+                              : isLight
+                              ? 'text-[#7A4E2D]'
+                              : 'text-[#F2DEC0]'
+                          }`}
+                        >
+                          {file}
+                        </span>
+                      )}
+                      {piece && (
+                        <div
+                          key={glide ? `${sq}-${st.history.length}` : sq}
+                          style={
+                            glide
+                              ? ({
+                                  '--from-x': glide.fromX,
+                                  '--from-y': glide.fromY,
+                                } as CSSProperties)
+                              : undefined
+                          }
+                          className={`flex h-full w-full items-center justify-center ${
+                            glide ? 'relative z-10 animate-fg-piece-glide' : ''
+                          }`}
+                        >
+                          <ChessPieceSVG type={piece.type} color={piece.color} />
+                        </div>
+                      )}
+                      {isTarget && !piece && (
+                        <span className="h-3.5 w-3.5 rounded-full bg-emerald-600/85 ring-2 ring-white animate-fg-pop" />
+                      )}
+                      {isTarget && piece && (
+                        <span className="absolute inset-1 rounded-full border-[3px] border-[#DC2626] pointer-events-none animate-pulse" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -350,17 +478,31 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
             </button>
           </div>
           <div className="mt-2 rounded-lg bg-[#FAFAFA] border border-[#E5E5E5] p-2 text-[11px] flex flex-col gap-1">
-            <div className="flex justify-between text-[#737373]">
-              <span>Trắng ăn:</span>
-              <strong className="font-mono-code text-[#171717]">
-                {st.capturedByWhite.map((p) => p.toUpperCase()).join(' ') || '—'}
-              </strong>
+            <div className="flex items-center justify-between gap-2 text-[#737373]">
+              <span className="shrink-0">Trắng ăn:</span>
+              <span className="flex items-center gap-1.5 min-w-0">
+                <strong className="text-sm leading-none tracking-tight text-[#171717] truncate">
+                  {capturedSummary.whiteSymbols || '—'}
+                </strong>
+                {capturedSummary.whiteDiff > 0 && (
+                  <span className="rounded bg-emerald-100 px-1 py-0.5 font-mono-code text-[10px] font-bold text-emerald-700">
+                    +{capturedSummary.whiteDiff}
+                  </span>
+                )}
+              </span>
             </div>
-            <div className="flex justify-between text-[#737373]">
-              <span>Đen ăn:</span>
-              <strong className="font-mono-code text-[#DC2626]">
-                {st.capturedByBlack.map((p) => p.toUpperCase()).join(' ') || '—'}
-              </strong>
+            <div className="flex items-center justify-between gap-2 text-[#737373]">
+              <span className="shrink-0">Đen ăn:</span>
+              <span className="flex items-center gap-1.5 min-w-0">
+                <strong className="text-sm leading-none tracking-tight text-[#DC2626] truncate">
+                  {capturedSummary.blackSymbols || '—'}
+                </strong>
+                {capturedSummary.blackDiff > 0 && (
+                  <span className="rounded bg-red-100 px-1 py-0.5 font-mono-code text-[10px] font-bold text-[#B91C1C]">
+                    +{capturedSummary.blackDiff}
+                  </span>
+                )}
+              </span>
             </div>
           </div>
           <div className="mt-2 max-h-[190px] overflow-y-auto grid grid-cols-2 gap-x-3 gap-y-1 text-xs font-mono-code">
@@ -458,7 +600,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
         </div>
       )}
 
-      <VictoryCelebration active={st.winnerSeat !== null && st.winnerSeat !== -1} />
+      <VictoryCelebration active={mySeatIndex >= 0 && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

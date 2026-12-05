@@ -145,6 +145,13 @@ describe('13 New Board Games — Official Rules, Privacy & Integration', () => {
     const moved = applyOAnQuanAction(st, 0, 'p1', { type: 'SOW', pit: 1, dir: 1 });
     expect(moved.error).toBeUndefined();
     expect(moved.state.turnSeat).toBe(1);
+    // Chronological sowing steps recorded for animation and end on final board snapshot
+    const steps = moved.state.lastMove?.steps ?? [];
+    expect(steps.length).toBeGreaterThan(5);
+    expect(steps[0].kind).toBe('PICKUP');
+    expect(steps[0].pit).toBe(1);
+    expect(steps[1].kind).toBe('DROP');
+    expect(steps[steps.length - 1].pitsSnapshot).toEqual(moved.state.pits);
 
     // AI picks valid move for Seat 1
     const aiAct = pickOAnQuanAIAction(moved.state, 1, 'medium');
@@ -283,9 +290,15 @@ describe('13 New Board Games — Official Rules, Privacy & Integration', () => {
     expect(res.error).toBeUndefined();
     st = res.state;
 
-    // If a PENDING_NOPE window opened, ticking past deadline resolves it
+    // If a PENDING_NOPE window opened, PASS_NOPE from one bot keeps window open for human until deadline
     if (st.phase === 'PENDING_NOPE' && st.pendingAction) {
-      const ticked = tickExplodingKittensState(st, st.pendingAction.nopeDeadline + 100);
+      const otherSeat = st.pendingAction.actorSeat === 0 ? 1 : 0;
+      const passed = applyExplodingKittensAction(st, otherSeat, `p${otherSeat + 1}`, { type: 'PASS_NOPE' }, 1500);
+      expect(passed.error).toBeUndefined();
+      expect(passed.state.phase).toBe('PENDING_NOPE');
+      expect(passed.state.pendingAction?.nopePassedSeats).toContain(otherSeat);
+
+      const ticked = tickExplodingKittensState(passed.state, st.pendingAction.nopeDeadline + 100);
       expect(ticked).toBeTruthy();
       expect(ticked!.phase).not.toBe('PENDING_NOPE');
     }
@@ -482,8 +495,12 @@ describe('13 New Board Games — Official Rules, Privacy & Integration', () => {
       }
     }
 
-    // After 3 Good quest successes -> enters ASSASSINATE_MERLIN phase!
+    // After 3 Good quest successes -> enters ASSASSINATE_MERLIN phase with vote & quest reveal metadata!
     expect(st.phase).toBe('ASSASSINATE_MERLIN');
+    const avView = sanitizeAvalonState(st, servant.playerId);
+    expect(avView.lastVoteResult?.seq).toBeGreaterThanOrEqual(3);
+    expect(avView.lastQuestReveal?.questNumber).toBe(3);
+    expect(avView.lastQuestReveal?.status).toBe('SUCCESS');
     const killRes = applyAvalonAction(st, assassin.seatIndex, assassin.playerId, {
       type: 'ASSASSINATE',
       targetId: merlin.playerId,

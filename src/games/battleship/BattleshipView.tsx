@@ -24,7 +24,13 @@ import {
   type BattleshipViewState,
   type ShotCell,
 } from '@shared/games/battleship';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playExplosionSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playSplashSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
@@ -391,6 +397,7 @@ function Battleship3DCanvas({
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
   const fxGroupRef = useRef<THREE.Group | null>(null);
   const reticleRef = useRef<THREE.Mesh | null>(null);
+  const lastShotRingRef = useRef<THREE.Mesh | null>(null);
   const ghostFootprintRef = useRef<THREE.Mesh | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
 
@@ -398,6 +405,16 @@ function Battleship3DCanvas({
   const shellsRef = useRef<ShellAnim[]>([]);
   const shockwavesRef = useRef<ShockwaveAnim[]>([]);
   const prevMoveCountRef = useRef<number>(view.moveCount);
+  const prevVisibleEnemyIdsRef = useRef<Set<string>>(
+    new Set(view.enemyVisibleShips.map((s) => s.id))
+  );
+  const pendingRevealRef = useRef<{
+    moveCount: number;
+    shot: NonNullable<BattleshipViewState['lastShot']>;
+    hiddenEnemyShipIds: Set<string>;
+  } | null>(null);
+  const impactTimerRef = useRef<number | null>(null);
+  const [impactRevealTick, setImpactRevealTick] = useState(0);
 
   useEffect(() => {
     if (resetTrigger > 0) {
@@ -585,6 +602,22 @@ function Battleship3DCanvas({
     reticle.visible = false;
     scene.add(reticle);
     reticleRef.current = reticle;
+
+    // Pulsing last-shot reticle ring on the most recently targeted cell
+    const lastShotRingGeo = new THREE.RingGeometry(CELL_SIZE * 0.34, CELL_SIZE * 0.46, 28);
+    lastShotRingGeo.rotateX(-Math.PI / 2);
+    const lastShotRing = new THREE.Mesh(
+      lastShotRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+      })
+    );
+    lastShotRing.visible = false;
+    scene.add(lastShotRing);
+    lastShotRingRef.current = lastShotRing;
 
     // Setup ship placement preview footprint on left basin
     const ghostFootprint = new THREE.Mesh(
@@ -778,6 +811,14 @@ function Battleship3DCanvas({
         reticle.scale.set(pulse, pulse, 1);
       }
 
+      // Pulsing last-shot marker ring
+      if (lastShotRingRef.current && lastShotRingRef.current.visible) {
+        const pulse = 1 + Math.sin(tSec * 5.2) * 0.1;
+        lastShotRingRef.current.scale.set(pulse, 1, pulse);
+        (lastShotRingRef.current.material as THREE.MeshBasicMaterial).opacity =
+          0.62 + Math.sin(tSec * 5.2) * 0.28;
+      }
+
       // Flickering crimson flames on HIT cells
       for (const fp of flamePivotsRef.current) {
         const flick = 0.85 + Math.sin(tSec * 12 + fp.phase) * 0.22;
@@ -851,12 +892,18 @@ function Battleship3DCanvas({
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      if (impactTimerRef.current !== null) {
+        window.clearTimeout(impactTimerRef.current);
+        impactTimerRef.current = null;
+      }
       flamePivotsRef.current = [];
       shellsRef.current = [];
       shockwavesRef.current = [];
+      pendingRevealRef.current = null;
       dynamicGroupRef.current = null;
       fxGroupRef.current = null;
       reticleRef.current = null;
+      lastShotRingRef.current = null;
       ghostFootprintRef.current = null;
       disposeSceneResources(scene);
       renderer.dispose();
@@ -864,11 +911,82 @@ function Battleship3DCanvas({
     };
   }, []);
 
-  // Rebuild ships & hit/miss markers whenever game state or selected ship updates
+  // Rebuild ships & hit/miss markers whenever game state, selected ship, or impact reveal updates
   useEffect(() => {
     const dynGroup = dynamicGroupRef.current;
     const fxGroup = fxGroupRef.current;
     if (!dynGroup || !fxGroup) return;
+
+    // Launch arcing neutral amber shell and hold back newest shot result + newly sunk ship for 380ms
+    const isNewShot = view.moveCount > prevMoveCountRef.current && view.lastShot !== null;
+    if (isNewShot && view.lastShot) {
+      const ls = view.lastShot;
+      const hiddenEnemyShipIds = new Set<string>();
+      for (const s of view.enemyVisibleShips) {
+        if (!prevVisibleEnemyIdsRef.current.has(s.id)) {
+          hiddenEnemyShipIds.add(s.id);
+        }
+      }
+      pendingRevealRef.current = {
+        moveCount: view.moveCount,
+        shot: ls,
+        hiddenEnemyShipIds,
+      };
+      prevMoveCountRef.current = view.moveCount;
+
+      const isMyShot = ls.shooter === view.mySeat || (view.mySeat === -1 && ls.shooter === 0);
+      const fromX = isMyShot ? LEFT_CENTER_X : RIGHT_CENTER_X;
+      const targetBasinX = isMyShot ? RIGHT_CENTER_X : LEFT_CENTER_X;
+      const targetPos = cellToWorld(targetBasinX, ls.r, ls.c);
+
+      // Neutral glowing amber shell so trajectory does not spoil HIT vs MISS before impact
+      const shellMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.115, 14, 14),
+        new THREE.MeshBasicMaterial({ color: '#FBBF24' })
+      );
+      const start = new THREE.Vector3(fromX, WATER_Y + 0.45, 0);
+      const end = new THREE.Vector3(targetPos.x, WATER_Y + 0.12, targetPos.z);
+      shellMesh.position.copy(start);
+      fxGroup.add(shellMesh);
+
+      shellsRef.current.push({
+        mesh: shellMesh,
+        start,
+        end,
+        startTime: performance.now(),
+        duration: 380,
+        hit: ls.hit,
+      });
+
+      if (impactTimerRef.current !== null) {
+        window.clearTimeout(impactTimerRef.current);
+      }
+      const targetMoveCount = view.moveCount;
+      impactTimerRef.current = window.setTimeout(() => {
+        impactTimerRef.current = null;
+        if (pendingRevealRef.current?.moveCount === targetMoveCount) {
+          pendingRevealRef.current = null;
+          setImpactRevealTick((n) => n + 1);
+        }
+      }, 380);
+    } else if (view.moveCount < prevMoveCountRef.current) {
+      pendingRevealRef.current = null;
+      prevMoveCountRef.current = view.moveCount;
+      prevVisibleEnemyIdsRef.current = new Set(view.enemyVisibleShips.map((s) => s.id));
+      if (impactTimerRef.current !== null) {
+        window.clearTimeout(impactTimerRef.current);
+        impactTimerRef.current = null;
+      }
+    }
+
+    const activePending =
+      pendingRevealRef.current && pendingRevealRef.current.moveCount === view.moveCount
+        ? pendingRevealRef.current
+        : null;
+
+    if (!activePending) {
+      prevVisibleEnemyIdsRef.current = new Set(view.enemyVisibleShips.map((s) => s.id));
+    }
 
     // Clean previous dynamic children
     while (dynGroup.children.length > 0) {
@@ -916,14 +1034,24 @@ function Battleship3DCanvas({
       addShipToBasin(ship, LEFT_CENTER_X, false, ship.id === selectedShipId);
     }
 
-    // Right basin: Enemy Visible Ships (ONLY sunk during BATTLE, all at GAME_OVER)
+    // Right basin: Enemy Visible Ships (hold back newly sunk ship during 380ms shell flight)
     for (const ship of view.enemyVisibleShips) {
+      if (activePending?.hiddenEnemyShipIds.has(ship.id)) continue;
       addShipToBasin(ship, RIGHT_CENTER_X, true, false);
     }
 
-    // Render shots onto both basins
-    const renderShots = (shots: ShotCell[], basinCenterX: number) => {
+    const pendingShotIsMyShot = activePending
+      ? activePending.shot.shooter === view.mySeat ||
+        (view.mySeat === -1 && activePending.shot.shooter === 0)
+      : false;
+    const pendingCellIdx = activePending
+      ? activePending.shot.r * BOARD_DIM + activePending.shot.c
+      : -1;
+
+    // Render shots onto both basins (skip newest shot cell while shell is still in flight)
+    const renderShots = (shots: ShotCell[], basinCenterX: number, skipIdx: number) => {
       for (let i = 0; i < shots.length; i++) {
+        if (i === skipIdx) continue;
         const cell = shots[i];
         if (cell === 'EMPTY') continue;
         const r = Math.floor(i / BOARD_DIM);
@@ -994,37 +1122,27 @@ function Battleship3DCanvas({
       }
     };
 
-    renderShots(view.enemyShotsOnMe, LEFT_CENTER_X);
-    renderShots(view.myShotsOnEnemy, RIGHT_CENTER_X);
+    renderShots(view.enemyShotsOnMe, LEFT_CENTER_X, activePending && !pendingShotIsMyShot ? pendingCellIdx : -1);
+    renderShots(view.myShotsOnEnemy, RIGHT_CENTER_X, activePending && pendingShotIsMyShot ? pendingCellIdx : -1);
 
-    // Launch arcing shell animation whenever a new shot fires
-    if (view.moveCount > prevMoveCountRef.current && view.lastShot) {
-      const ls = view.lastShot;
-      const isMyShot = ls.shooter === view.mySeat || (view.mySeat === -1 && ls.shooter === 0);
-      const fromX = isMyShot ? LEFT_CENTER_X : RIGHT_CENTER_X;
-      const targetBasinX = isMyShot ? RIGHT_CENTER_X : LEFT_CENTER_X;
-      const targetPos = cellToWorld(targetBasinX, ls.r, ls.c);
-
-      const shellMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 12, 12),
-        new THREE.MeshBasicMaterial({ color: ls.hit ? '#FACC15' : '#38BDF8' })
-      );
-      const start = new THREE.Vector3(fromX, WATER_Y + 0.45, 0);
-      const end = new THREE.Vector3(targetPos.x, WATER_Y + 0.12, targetPos.z);
-      shellMesh.position.copy(start);
-      fxGroup.add(shellMesh);
-
-      shellsRef.current.push({
-        mesh: shellMesh,
-        start,
-        end,
-        startTime: performance.now(),
-        duration: 380,
-        hit: ls.hit,
-      });
+    // Position pulsing lastShot reticle ring once impact is revealed
+    const lastShotRing = lastShotRingRef.current;
+    if (lastShotRing) {
+      if (view.lastShot && !activePending) {
+        const ls = view.lastShot;
+        const isMyShot = ls.shooter === view.mySeat || (view.mySeat === -1 && ls.shooter === 0);
+        const targetBasinX = isMyShot ? RIGHT_CENTER_X : LEFT_CENTER_X;
+        const { x, z } = cellToWorld(targetBasinX, ls.r, ls.c);
+        lastShotRing.position.set(x, WATER_Y + 0.034, z);
+        (lastShotRing.material as THREE.MeshBasicMaterial).color.set(
+          ls.hit ? '#FB923C' : '#38BDF8'
+        );
+        lastShotRing.visible = true;
+      } else {
+        lastShotRing.visible = false;
+      }
     }
-    prevMoveCountRef.current = view.moveCount;
-  }, [view, selectedShipId]);
+  }, [view, selectedShipId, impactRevealTick]);
 
   return <div ref={mountRef} className="h-full w-full touch-none select-none" />;
 }
@@ -1044,11 +1162,15 @@ export function BattleshipView({
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [mobileBoardTab, setMobileBoardTab] = useState<'enemy' | 'mine'>('mine');
   const [selectedShipId, setSelectedShipId] = useState<string>('carrier');
+  const [hoveredCell, setHoveredCell] = useState<{ r: number; c: number } | null>(null);
+  const [shellInFlightMove, setShellInFlightMove] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resetTrigger, setResetTrigger] = useState(0);
 
   const prevMoveRef = useRef<number>(view?.moveCount ?? 0);
+  const prevWinnerRef = useRef<number | null>(view?.winnerSeat ?? null);
   const errorTimerRef = useRef<number | null>(null);
+  const sfxTimersRef = useRef<number[]>([]);
 
   const handleWebglError = useCallback(() => {
     setViewMode('2d');
@@ -1068,6 +1190,8 @@ export function BattleshipView({
   useEffect(() => {
     return () => {
       if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current);
+      for (const id of sfxTimersRef.current) window.clearTimeout(id);
+      sfxTimersRef.current = [];
     };
   }, []);
 
@@ -1075,22 +1199,65 @@ export function BattleshipView({
   useEffect(() => {
     if (!view) return;
     if (view.phase === 'SETUP') setMobileBoardTab('mine');
-    else if (view.phase === 'BATTLE') setMobileBoardTab('enemy');
+    else if (view.phase === 'BATTLE') {
+      setMobileBoardTab('enemy');
+      setHoveredCell(null);
+    }
   }, [view?.phase]);
 
   useEffect(() => {
     if (!view) return;
-    if (view.moveCount > prevMoveRef.current) {
-      if (view.phase === 'GAME_OVER') playWinSfx();
-      else playMoveSfx();
+    const shotFired = view.moveCount > prevMoveRef.current;
+    const winnerJustSet = view.winnerSeat !== null && prevWinnerRef.current === null;
+
+    if (shotFired && view.lastShot) {
+      const isHit = view.lastShot.hit || Boolean(view.lastShot.sunkShipName);
+      const impactDelay = viewMode === '3d' ? 380 : 0;
+      const moveSnap = view.moveCount;
+
+      if (impactDelay > 0) {
+        setShellInFlightMove(moveSnap);
+        const timerId = window.setTimeout(() => {
+          setShellInFlightMove((curr) => (curr === moveSnap ? null : curr));
+          if (isHit) playExplosionSfx();
+          else playSplashSfx();
+        }, impactDelay);
+        sfxTimersRef.current.push(timerId);
+      } else {
+        if (isHit) playExplosionSfx();
+        else playSplashSfx();
+      }
     }
+
+    if (winnerJustSet) {
+      const winnerSeat = view.winnerSeat;
+      const fireOutcome = () => {
+        if (mySeatIndex >= 0 && winnerSeat === mySeatIndex) {
+          playWinSfx();
+        } else if (winnerSeat !== -1) {
+          playLoseSfx();
+        }
+      };
+      if (shotFired && viewMode === '3d') {
+        const winTimer = window.setTimeout(fireOutcome, 520);
+        sfxTimersRef.current.push(winTimer);
+      } else {
+        fireOutcome();
+      }
+    }
+
     prevMoveRef.current = view.moveCount;
-  }, [view?.moveCount, view?.phase]);
+    prevWinnerRef.current = view.winnerSeat;
+  }, [view?.moveCount, view?.lastShot, view?.winnerSeat, viewMode, mySeatIndex]);
 
   const dispatchAction = useCallback(
-    async (action: Record<string, unknown>) => {
+    async (action: Record<string, unknown>): Promise<boolean> => {
       const err = await onAction(action);
-      if (err) showError(err);
+      if (err) {
+        showError(err);
+        return false;
+      }
+      return true;
     },
     [onAction, showError]
   );
@@ -1129,6 +1296,8 @@ export function BattleshipView({
       r: clampedR,
       c: clampedC,
       horizontal: nextHoriz,
+    }).then((ok) => {
+      if (ok) playMoveSfx();
     });
   };
 
@@ -1146,6 +1315,8 @@ export function BattleshipView({
       r: clampedR,
       c: clampedC,
       horizontal: activeSelectedShip.horizontal,
+    }).then((ok) => {
+      if (ok) playMoveSfx();
     });
   };
 
@@ -1159,29 +1330,57 @@ export function BattleshipView({
   const winnerName =
     view.winnerSeat === 0 ? seat0Name : view.winnerSeat === 1 ? seat1Name : null;
 
-  // Build quick lookup maps for 2D grid rendering
+  // Build quick lookup maps (with segment index) for continuous 2D naval hull rendering
   const myShipCellMap = useMemo(() => {
-    const map = new Map<number, BattleshipShip>();
+    const map = new Map<number, { ship: BattleshipShip; segIndex: number }>();
     for (const s of view.myFleet) {
-      for (const [sr, sc] of getShipCells(s)) {
-        map.set(sr * BOARD_DIM + sc, s);
-      }
+      const cells = getShipCells(s);
+      cells.forEach(([sr, sc], segIndex) => {
+        map.set(sr * BOARD_DIM + sc, { ship: s, segIndex });
+      });
     }
     return map;
   }, [view.myFleet]);
 
   const enemyVisibleCellMap = useMemo(() => {
-    const map = new Map<number, BattleshipShip>();
+    const map = new Map<number, { ship: BattleshipShip; segIndex: number }>();
     for (const s of view.enemyVisibleShips) {
-      for (const [sr, sc] of getShipCells(s)) {
-        map.set(sr * BOARD_DIM + sc, s);
-      }
+      const cells = getShipCells(s);
+      cells.forEach(([sr, sc], segIndex) => {
+        map.set(sr * BOARD_DIM + sc, { ship: s, segIndex });
+      });
     }
     return map;
   }, [view.enemyVisibleShips]);
 
+  // Multi-cell green/red hover placement preview during SETUP
+  const setupPreview = useMemo(() => {
+    if (!isSetupEditable || !activeSelectedShip || !hoveredCell) {
+      return { cells: new Set<number>(), valid: false };
+    }
+    const { r, c } = hoveredCell;
+    const valid = canPlaceShipClient(
+      r,
+      c,
+      activeSelectedShip.length,
+      activeSelectedShip.horizontal,
+      view.myFleet,
+      activeSelectedShip.id
+    );
+    const cells = new Set<number>();
+    for (let i = 0; i < activeSelectedShip.length; i++) {
+      const cr = activeSelectedShip.horizontal ? r : r + i;
+      const cc = activeSelectedShip.horizontal ? c + i : c;
+      if (cr >= 0 && cr < BOARD_DIM && cc >= 0 && cc < BOARD_DIM) {
+        cells.add(cr * BOARD_DIM + cc);
+      }
+    }
+    return { cells, valid };
+  }, [isSetupEditable, activeSelectedShip, hoveredCell, view.myFleet]);
+
   const lastShotLabel = useMemo(() => {
     if (!view.lastShot) return null;
+    if (viewMode === '3d' && shellInFlightMove === view.moveCount) return null;
     const coord = `${COLS[view.lastShot.c]}${view.lastShot.r + 1}`;
     const shooterIsMe = view.lastShot.shooter === mySeatIndex;
     const prefix = shooterIsMe ? 'Bạn' : 'Địch';
@@ -1191,13 +1390,17 @@ export function BattleshipView({
     return view.lastShot.hit
       ? `${prefix} bắn ${coord}: TRÚNG MỤC TIÊU!`
       : `${prefix} bắn ${coord}: Trượt xuống biển.`;
-  }, [view.lastShot, mySeatIndex]);
+  }, [view.lastShot, view.moveCount, viewMode, shellInFlightMove, mySeatIndex]);
 
   const render2DGrid = (kind: 'mine' | 'enemy') => {
     const isMine = kind === 'mine';
     const shots = isMine ? view.enemyShotsOnMe : view.myShotsOnEnemy;
     const shipMap = isMine ? myShipCellMap : enemyVisibleCellMap;
     const interactive = isMine ? isSetupEditable : isMyBattleTurn;
+    const lastShotIsMyShot = view.lastShot
+      ? view.lastShot.shooter === mySeatIndex ||
+        (mySeatIndex === -1 && view.lastShot.shooter === 0)
+      : false;
 
     return (
       <div className="flex flex-col items-center gap-1.5">
@@ -1215,7 +1418,12 @@ export function BattleshipView({
           </span>
         </div>
 
-        <div className="w-full max-w-[272px] rounded-xl border border-sky-500/30 bg-[#082035] p-1.5 shadow-xl">
+        <div
+          className="w-full max-w-[272px] rounded-xl border border-sky-500/30 bg-[#082035] p-1.5 shadow-xl"
+          onMouseLeave={() => {
+            if (isMine) setHoveredCell(null);
+          }}
+        >
           {/* Column headers A-J */}
           <div className="mb-0.5 grid grid-cols-[16px_repeat(10,minmax(0,1fr))] gap-[2px] text-center font-mono text-[9px] font-bold text-sky-300/75">
             <span />
@@ -1236,17 +1444,49 @@ export function BattleshipView({
                 {Array.from({ length: BOARD_DIM }).map((__, c) => {
                   const idx = r * BOARD_DIM + c;
                   const shot = shots[idx];
-                  const ship = shipMap.get(idx);
+                  const shipEntry = shipMap.get(idx);
+                  const ship = shipEntry?.ship;
+                  const segIndex = shipEntry?.segIndex ?? -1;
                   const isSelectedCell =
                     isMine && isSetupEditable && ship?.id === activeSelectedShip?.id;
+                  const isPreviewCell = isMine && isSetupEditable && setupPreview.cells.has(idx);
+                  const isLastShotCell = Boolean(
+                    view.lastShot &&
+                      view.lastShot.r === r &&
+                      view.lastShot.c === c &&
+                      (isMine ? !lastShotIsMyShot : lastShotIsMyShot)
+                  );
                   const canClick =
                     (isMine && isSetupEditable) || (!isMine && isMyBattleTurn && shot === 'EMPTY');
+
+                  // Continuous naval hull geometry across grid cells (bow/stern rounded caps + gapless body)
+                  let hullPosClass = '';
+                  if (ship) {
+                    const isFirst = segIndex === 0;
+                    const isLast = segIndex === ship.length - 1;
+                    if (ship.horizontal) {
+                      hullPosClass = [
+                        'inset-y-[14%]',
+                        isFirst ? 'left-[10%] rounded-l-full' : '-left-[3px]',
+                        isLast ? 'right-[8%] rounded-r-full' : '-right-[3px]',
+                      ].join(' ');
+                    } else {
+                      hullPosClass = [
+                        'inset-x-[14%]',
+                        isFirst ? 'top-[10%] rounded-t-full' : '-top-[3px]',
+                        isLast ? 'bottom-[8%] rounded-b-full' : '-bottom-[3px]',
+                      ].join(' ');
+                    }
+                  }
 
                   return (
                     <button
                       key={`c-${idx}`}
                       type="button"
                       disabled={!canClick}
+                      onMouseEnter={() => {
+                        if (isMine && isSetupEditable) setHoveredCell({ r, c });
+                      }}
                       onClick={() => {
                         if (isMine && isSetupEditable) {
                           if (ship && ship.id !== activeSelectedShip?.id) {
@@ -1259,29 +1499,76 @@ export function BattleshipView({
                         }
                       }}
                       aria-label={`${isMine ? 'Hạm đội' : 'Radar'} ${COLS[c]}${r + 1}`}
-                      className={`relative aspect-square w-full rounded-[3px] border transition ${
-                        ship
-                          ? ship.sunk
-                            ? 'border-rose-500/70 bg-rose-950/90'
-                            : isSelectedCell
-                            ? 'border-sky-300 bg-sky-500/70 ring-1 ring-sky-300'
-                            : 'border-slate-400/60 bg-slate-500/80'
-                          : isMine
+                      className={`relative aspect-square w-full overflow-visible rounded-[3px] border transition ${
+                        isMine
                           ? 'border-sky-400/20 bg-sky-950/60'
                           : 'border-cyan-400/20 bg-[#061D2C]'
+                      } ${
+                        isLastShotCell
+                          ? view.lastShot?.hit
+                            ? 'ring-1 ring-orange-400/90'
+                            : 'ring-1 ring-sky-300/90'
+                          : ''
                       } ${
                         canClick
                           ? interactive && !isMine
                             ? 'cursor-crosshair hover:border-rose-400 hover:bg-rose-500/25'
-                            : 'cursor-pointer hover:border-sky-300 hover:bg-sky-500/25'
+                            : 'cursor-pointer hover:border-sky-300/70'
                           : 'cursor-default'
                       }`}
                     >
+                      {/* Connected continuous naval hull */}
+                      {ship && (
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute z-[1] ${hullPosClass} ${
+                            ship.sunk
+                              ? 'bg-gradient-to-br from-rose-900 via-rose-950 to-red-950 ring-1 ring-rose-500/60'
+                              : isSelectedCell
+                              ? 'bg-gradient-to-br from-sky-300 via-sky-500 to-sky-700 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
+                              : 'bg-gradient-to-br from-slate-300 via-slate-500 to-slate-700 shadow-inner'
+                          }`}
+                        >
+                          {segIndex === Math.floor(ship.length / 2) && (
+                            <span
+                              className={`absolute inset-0 m-auto h-1.5 w-1.5 rounded-full ${
+                                ship.sunk ? 'bg-rose-400/50' : 'bg-slate-900/55'
+                              }`}
+                            />
+                          )}
+                        </span>
+                      )}
+
+                      {/* Multi-cell SETUP hover placement preview (green valid / red blocked) */}
+                      {isPreviewCell && (
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute inset-0 z-[5] rounded-[2px] border ${
+                            setupPreview.valid
+                              ? 'border-emerald-300 bg-emerald-400/45'
+                              : 'border-rose-400 bg-rose-500/50'
+                          }`}
+                        />
+                      )}
+
+                      {/* Expanding sonar ring highlighting the latest shot */}
+                      {isLastShotCell && (
+                        <span
+                          key={`sonar-${view.moveCount}`}
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -inset-[2px] z-20 rounded-full border-2 animate-fg-sonar ${
+                            view.lastShot?.hit
+                              ? 'border-orange-400 bg-orange-500/25'
+                              : 'border-sky-300 bg-sky-400/20'
+                          }`}
+                        />
+                      )}
+
                       {shot === 'MISS' && (
-                        <span className="absolute inset-0 m-auto h-2 w-2 rounded-full bg-sky-100/85 shadow" />
+                        <span className="pointer-events-none absolute inset-0 z-10 m-auto h-2 w-2 rounded-full bg-sky-100/90 shadow" />
                       )}
                       {shot === 'HIT' && (
-                        <span className="absolute inset-0 m-auto flex items-center justify-center">
+                        <span className="pointer-events-none absolute inset-0 z-10 m-auto flex items-center justify-center">
                           <span className="h-3 w-3 rounded-full bg-gradient-to-tr from-rose-600 via-orange-500 to-amber-300 shadow-[0_0_8px_rgba(249,115,22,0.85)]" />
                         </span>
                       )}
@@ -1351,7 +1638,11 @@ export function BattleshipView({
             <>
               <button
                 type="button"
-                onClick={() => void dispatchAction({ type: 'RANDOMIZE_FLEET' })}
+                onClick={() =>
+                  void dispatchAction({ type: 'RANDOMIZE_FLEET' }).then((ok) => {
+                    if (ok) playMoveSfx();
+                  })
+                }
                 className="inline-flex items-center gap-1 rounded-xl border border-sky-400/40 bg-sky-500/20 px-2.5 py-1.5 text-xs font-semibold text-sky-100 backdrop-blur-md transition hover:bg-sky-500/35 cursor-pointer"
                 title="Xếp đội hình ngẫu nhiên"
               >
@@ -1553,7 +1844,7 @@ export function BattleshipView({
         </div>
       )}
 
-      <VictoryCelebration active={isGameOver} />
+      <VictoryCelebration active={mySeatIndex >= 0 && view.winnerSeat === mySeatIndex} />
     </div>
   );
 }

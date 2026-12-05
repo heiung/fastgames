@@ -41,6 +41,15 @@ export interface UnoPendingWild4 {
   wasIllegal: boolean;
 }
 
+export interface UnoLastEvent {
+  seq: number;
+  type: 'PLAY' | 'DRAW' | 'PENALTY' | 'UNO' | 'CAUGHT_UNO';
+  actorSeat: number;
+  targetSeat: number | null;
+  card: UnoCard | null;
+  count: number;
+}
+
 export interface UnoState {
   players: UnoPlayer[];
   drawPile: UnoCard[];
@@ -51,6 +60,7 @@ export interface UnoState {
   drawnCardId: string | null;
   pendingWild4: UnoPendingWild4 | null;
   unoVulnerableSeat: number | null;
+  lastEvent: UnoLastEvent | null;
   logs: string[];
   moveCount: number;
   winnerSeat: number | null;
@@ -81,6 +91,7 @@ export interface UnoViewState {
     chosenColor: UnoColor;
   } | null;
   unoVulnerableSeat: number | null;
+  lastEvent: UnoLastEvent | null;
   logs: string[];
   moveCount: number;
   winnerSeat: number | null;
@@ -172,7 +183,25 @@ function cloneUnoState(state: UnoState): UnoState {
     drawPile: state.drawPile.map((c) => ({ ...c })),
     discardPile: state.discardPile.map((c) => ({ ...c })),
     pendingWild4: state.pendingWild4 ? { ...state.pendingWild4 } : null,
+    lastEvent: state.lastEvent
+      ? {
+          ...state.lastEvent,
+          card: state.lastEvent.card ? { ...state.lastEvent.card } : null,
+        }
+      : null,
     logs: [...state.logs],
+  };
+}
+
+function setLastEvent(state: UnoState, ev: Omit<UnoLastEvent, 'seq'>): void {
+  const prevSeq = state.lastEvent?.seq ?? 0;
+  state.lastEvent = {
+    seq: prevSeq + 1,
+    type: ev.type,
+    actorSeat: ev.actorSeat,
+    targetSeat: ev.targetSeat,
+    card: ev.card ? { ...ev.card } : null,
+    count: ev.count,
   };
 }
 
@@ -287,6 +316,7 @@ export function createUnoState(
     drawnCardId: null,
     pendingWild4: null,
     unoVulnerableSeat: null,
+    lastEvent: null,
     logs: [
       `Ván UNO 108 lá bắt đầu! Lá mở đầu: ${formatCardName(firstCard)}.`,
     ],
@@ -334,6 +364,13 @@ export function applyUnoAction(
       next.unoVulnerableSeat = null;
     }
     next.moveCount += 1;
+    setLastEvent(next, {
+      type: 'UNO',
+      actorSeat: seatIndex,
+      targetSeat: null,
+      card: null,
+      count: 0,
+    });
     pushLog(next, `${actor.name} hô lớn: UNO!`);
     return { state: next };
   }
@@ -355,6 +392,13 @@ export function applyUnoAction(
     next.players[targetPos].saidUno = false;
     next.unoVulnerableSeat = null;
     next.moveCount += 1;
+    setLastEvent(next, {
+      type: 'CAUGHT_UNO',
+      actorSeat: seatIndex,
+      targetSeat: next.players[targetPos].seatIndex,
+      card: null,
+      count: drawn.length,
+    });
     pushLog(
       next,
       `${next.players[actorPos].name} bắt lỗi quên hô UNO! ${next.players[targetPos].name} phải rút phạt +${drawn.length} lá.`
@@ -383,6 +427,13 @@ export function applyUnoAction(
       next.pendingWild4 = null;
       next.currentSeat = stepSeat(next.players, pending.victimSeat, next.direction, 1);
       next.moveCount += 1;
+      setLastEvent(next, {
+        type: 'PENALTY',
+        actorSeat: pending.offenderSeat,
+        targetSeat: pending.victimSeat,
+        card: null,
+        count: drawn.length,
+      });
       pushLog(
         next,
         `${next.players[victimPos].name} chấp nhận rút +${drawn.length} lá và mất lượt.`
@@ -401,6 +452,13 @@ export function applyUnoAction(
       next.pendingWild4 = null;
       next.currentSeat = pending.victimSeat;
       next.moveCount += 1;
+      setLastEvent(next, {
+        type: 'PENALTY',
+        actorSeat: pending.victimSeat,
+        targetSeat: pending.offenderSeat,
+        card: null,
+        count: drawn.length,
+      });
       pushLog(
         next,
         `Khiếu nại thành công! ${next.players[offenderPos].name} đánh +4 trái luật (vẫn có màu ${COLOR_LABEL_VI[pending.prevColor]}) nên phải rút +${drawn.length} lá; ${next.players[victimPos].name} được đi lượt.`
@@ -413,6 +471,13 @@ export function applyUnoAction(
       next.pendingWild4 = null;
       next.currentSeat = stepSeat(next.players, pending.victimSeat, next.direction, 1);
       next.moveCount += 1;
+      setLastEvent(next, {
+        type: 'PENALTY',
+        actorSeat: pending.offenderSeat,
+        targetSeat: pending.victimSeat,
+        card: null,
+        count: drawn.length,
+      });
       pushLog(
         next,
         `Khiếu nại thất bại! Lá +4 hợp lệ — ${next.players[victimPos].name} phải rút phạt +${drawn.length} lá và mất lượt.`
@@ -446,6 +511,13 @@ export function applyUnoAction(
     const card = drawn[0];
     next.players[actorPos].hand.push(card);
     next.players[actorPos].saidUno = false;
+    setLastEvent(next, {
+      type: 'DRAW',
+      actorSeat: seatIndex,
+      targetSeat: null,
+      card: null,
+      count: drawn.length,
+    });
 
     if (isUnoCardPlayable(card, topDiscard, next.activeColor)) {
       next.drawnCardId = card.id;
@@ -512,6 +584,13 @@ export function applyUnoAction(
       next.activeColor = chosenColor;
       next.winnerSeat = seatIndex;
       next.winReason = `${nextActor.name} đã đánh hết bài và thắng ván UNO!`;
+      setLastEvent(next, {
+        type: 'PLAY',
+        actorSeat: seatIndex,
+        targetSeat: null,
+        card,
+        count: 1,
+      });
       pushLog(next, `${nextActor.name} đánh lá cuối ${formatCardName(card)} và chiến thắng!`);
       return { state: next };
     }
@@ -533,6 +612,13 @@ export function applyUnoAction(
 
     if (card.value === 'REVERSE') {
       next.direction = next.direction === 1 ? -1 : 1;
+      setLastEvent(next, {
+        type: 'PLAY',
+        actorSeat: seatIndex,
+        targetSeat: null,
+        card,
+        count: 1,
+      });
       if (next.players.length === 2) {
         // Official 2-player Mattel rule: Reverse acts identically to Skip
         next.currentSeat = seatIndex;
@@ -554,6 +640,13 @@ export function applyUnoAction(
       const skippedSeat = stepSeat(next.players, seatIndex, next.direction, 1);
       const skippedPlayer = next.players[getSeatPosition(next.players, skippedSeat)];
       next.currentSeat = stepSeat(next.players, seatIndex, next.direction, 2);
+      setLastEvent(next, {
+        type: 'PLAY',
+        actorSeat: seatIndex,
+        targetSeat: skippedSeat,
+        card,
+        count: 1,
+      });
       pushLog(
         next,
         `${nextActor.name} đánh ${formatCardName(card)} — ${skippedPlayer.name} bị mất lượt.`
@@ -568,6 +661,13 @@ export function applyUnoAction(
       next.players[victimPos].hand.push(...drawn);
       next.players[victimPos].saidUno = false;
       next.currentSeat = stepSeat(next.players, seatIndex, next.direction, 2);
+      setLastEvent(next, {
+        type: 'PLAY',
+        actorSeat: seatIndex,
+        targetSeat: victimSeat,
+        card,
+        count: drawn.length,
+      });
       pushLog(
         next,
         `${nextActor.name} đánh ${formatCardName(card)} — ${next.players[victimPos].name} rút +${drawn.length} lá và mất lượt.`
@@ -586,6 +686,13 @@ export function applyUnoAction(
         wasIllegal: wasIllegalWild4,
       };
       next.currentSeat = victimSeat;
+      setLastEvent(next, {
+        type: 'PLAY',
+        actorSeat: seatIndex,
+        targetSeat: victimSeat,
+        card,
+        count: 4,
+      });
       pushLog(
         next,
         `${nextActor.name} đánh Đổi màu +4 (chọn màu ${COLOR_LABEL_VI[chosenColor]}) vào ${victimPlayer.name}! Chờ chấp nhận hoặc khiếu nại.`
@@ -595,6 +702,13 @@ export function applyUnoAction(
 
     // Number or standard WILD
     next.currentSeat = stepSeat(next.players, seatIndex, next.direction, 1);
+    setLastEvent(next, {
+      type: 'PLAY',
+      actorSeat: seatIndex,
+      targetSeat: null,
+      card,
+      count: 1,
+    });
     const suffix =
       card.color === 'WILD' ? ` (đổi sang màu ${COLOR_LABEL_VI[chosenColor]})` : '';
     pushLog(next, `${nextActor.name} đánh ${formatCardName(card)}${suffix}.`);
@@ -800,6 +914,12 @@ export function sanitizeUnoState(
         }
       : null,
     unoVulnerableSeat: state.unoVulnerableSeat,
+    lastEvent: state.lastEvent
+      ? {
+          ...state.lastEvent,
+          card: state.lastEvent.card ? { ...state.lastEvent.card } : null,
+        }
+      : null,
     logs: [...state.logs],
     moveCount: state.moveCount,
     winnerSeat: state.winnerSeat,

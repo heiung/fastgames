@@ -173,6 +173,8 @@ export interface MonopolyGameState {
   winnerSeat: number | null;
   chanceIndex: number;
   chestIndex: number;
+  rollCount: number;
+  actionCount: number;
 }
 
 export const MONOPOLY_PLAYER_COLORS = ['#EF4444', '#3B82F6', '#22C55E', '#F59E0B'];
@@ -214,6 +216,8 @@ export function createMonopolyState(
     winnerSeat: null,
     chanceIndex: 0,
     chestIndex: 0,
+    rollCount: 0,
+    actionCount: 0,
   };
 }
 
@@ -581,6 +585,25 @@ export type MonopolyAction =
   | { type: 'END_TURN' };
 
 export function applyMonopolyAction(
+  state: MonopolyGameState,
+  seatIndex: number,
+  action: MonopolyAction
+): { state: MonopolyGameState; error?: string } {
+  const result = applyMonopolyActionInner(state, seatIndex, action);
+  if (result.error) return result;
+  return {
+    state: {
+      ...result.state,
+      rollCount:
+        action.type === 'ROLL_DICE'
+          ? (state.rollCount ?? 0) + 1
+          : (state.rollCount ?? 0),
+      actionCount: (state.actionCount ?? 0) + 1,
+    },
+  };
+}
+
+function applyMonopolyActionInner(
   state: MonopolyGameState,
   seatIndex: number,
   action: MonopolyAction

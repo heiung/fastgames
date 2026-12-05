@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Box,
   Compass,
+  FastForward,
   Flag,
   Grid2X2,
   RotateCcw,
@@ -18,8 +19,15 @@ import {
   getOAnQuanNetScore,
   type OAnQuanPit,
   type OAnQuanState,
+  type OAnQuanStep,
 } from '@shared/games/oanquan';
-import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCaptureSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playPebbleSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createFeltTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
@@ -96,12 +104,49 @@ function createCountBadgeTexture(
   return tex;
 }
 
+function createStepLabelTexture(text: string, variant: 'hand' | 'relay' | 'capture'): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 88;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 88);
+
+  const bg =
+    variant === 'capture'
+      ? 'rgba(220, 38, 38, 0.96)'
+      : variant === 'relay'
+      ? 'rgba(5, 150, 105, 0.96)'
+      : 'rgba(245, 158, 11, 0.96)';
+  const stroke =
+    variant === 'capture' ? '#FDE047' : variant === 'relay' ? '#A7F3D0' : '#FEF08A';
+  const ink = variant === 'hand' ? '#1E1B4B' : '#FFFFFF';
+
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 236, 68, 22);
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 45);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface OAnQuan3DCanvasProps {
   pits: OAnQuanPit[];
   mySeatIndex: number;
   selectedPit: number | null;
   lastPath: number[];
-  moveCount: number;
+  activeStep: OAnQuanStep | null;
+  stepTick: number;
   canInteract: boolean;
   onPitClick: (pitIndex: number) => void;
   onWebglError: () => void;
@@ -113,7 +158,8 @@ function OAnQuan3DCanvas({
   mySeatIndex,
   selectedPit,
   lastPath,
-  moveCount,
+  activeStep,
+  stepTick,
   canInteract,
   onPitClick,
   onWebglError,
@@ -136,6 +182,12 @@ function OAnQuan3DCanvas({
   const pathGroupRef = useRef<THREE.Group | null>(null);
   const selectRingRef = useRef<THREE.Mesh | null>(null);
   const hoverRingRef = useRef<THREE.Mesh | null>(null);
+  const activeRingRef = useRef<THREE.Mesh | null>(null);
+  const handGroupRef = useRef<THREE.Group | null>(null);
+  const handTargetPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, DECK_Y + 0.95, 0));
+  const handHopStartRef = useRef<number>(0);
+  const dropPebbleRef = useRef<{ mesh: THREE.Mesh; start: number; from: THREE.Vector3; to: THREE.Vector3 } | null>(null);
+  const captureWaveRef = useRef<{ mesh: THREE.Mesh; start: number } | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
   const popStartTimeRef = useRef<number>(0);
   const animatedPitsRef = useRef<Map<number, { group: THREE.Group; delay: number }>>(new Map());
@@ -439,9 +491,67 @@ function OAnQuan3DCanvas({
     scene.add(pathGroup);
     pathGroupRef.current = pathGroup;
 
+    // Active sowing pit halo ring + floating hand pebble cluster + drop pebble + capture shockwave
+    const activeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.59, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#FDE047',
+        emissive: '#F59E0B',
+        emissiveIntensity: 1.25,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+      })
+    );
+    activeRing.rotation.x = -Math.PI / 2;
+    activeRing.position.y = DECK_Y + 0.032;
+    activeRing.visible = false;
+    scene.add(activeRing);
+    activeRingRef.current = activeRing;
+
+    const handGroup = new THREE.Group();
+    handGroup.visible = false;
+    scene.add(handGroup);
+    handGroupRef.current = handGroup;
+
+    const captureWave = new THREE.Mesh(
+      new THREE.RingGeometry(0.35, 0.55, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#FBBF24',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+      })
+    );
+    captureWave.rotation.x = -Math.PI / 2;
+    captureWave.position.y = DECK_Y + 0.04;
+    captureWave.visible = false;
+    scene.add(captureWave);
+    captureWaveRef.current = { mesh: captureWave, start: -9999 };
+
     // Shared pebble & Quan gemstone resources
     const pebbleGeo = new THREE.IcosahedronGeometry(0.115, 2);
     pebbleGeo.scale(1.08, 0.64, 0.96);
+
+    const dropPebbleMesh = new THREE.Mesh(
+      pebbleGeo,
+      new THREE.MeshStandardMaterial({
+        color: '#FEF3C7',
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.15,
+      })
+    );
+    dropPebbleMesh.castShadow = true;
+    dropPebbleMesh.visible = false;
+    scene.add(dropPebbleMesh);
+    dropPebbleRef.current = {
+      mesh: dropPebbleMesh,
+      start: -9999,
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+    };
 
     const quanGeo = new THREE.DodecahedronGeometry(0.32, 1);
     quanGeo.scale(1.05, 0.78, 1.28);
@@ -584,12 +694,53 @@ function OAnQuan3DCanvas({
         selectRingRef.current.scale.set(s, s, 1);
       }
 
-      // Ripple settle animation for pits touched by last sow
+      // Smoothly glide floating hand cluster across pits during sowing
+      if (handGroupRef.current && handGroupRef.current.visible) {
+        const hopElapsed = now - handHopStartRef.current;
+        const hopT = Math.min(1, Math.max(0, hopElapsed / 145));
+        const hopArc = Math.sin(hopT * Math.PI) * 0.26;
+        const target = handTargetPosRef.current;
+        handGroupRef.current.position.x += (target.x - handGroupRef.current.position.x) * 0.32;
+        handGroupRef.current.position.z += (target.z - handGroupRef.current.position.z) * 0.32;
+        handGroupRef.current.position.y = target.y + hopArc + Math.sin(now * 0.01) * 0.03;
+      }
+
+      if (activeRingRef.current && activeRingRef.current.visible) {
+        const s = 1 + Math.sin(now * 0.014) * 0.08;
+        activeRingRef.current.scale.set(s, s, 1);
+      }
+
+      if (dropPebbleRef.current && dropPebbleRef.current.mesh.visible) {
+        const dtMs = now - dropPebbleRef.current.start;
+        const t = Math.min(1, Math.max(0, dtMs / 135));
+        const ease = t * t;
+        dropPebbleRef.current.mesh.position.lerpVectors(
+          dropPebbleRef.current.from,
+          dropPebbleRef.current.to,
+          ease
+        );
+        if (t >= 1) {
+          dropPebbleRef.current.mesh.visible = false;
+        }
+      }
+
+      if (captureWaveRef.current && captureWaveRef.current.mesh.visible) {
+        const dtMs = now - captureWaveRef.current.start;
+        const t = Math.min(1, Math.max(0, dtMs / 360));
+        const sc = 0.65 + t * 2.1;
+        captureWaveRef.current.mesh.scale.set(sc, sc, 1);
+        (captureWaveRef.current.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+        if (t >= 1) {
+          captureWaveRef.current.mesh.visible = false;
+        }
+      }
+
+      // Ripple settle animation for active pit touched by sow step
       animatedPitsRef.current.forEach((entry, pitIdx) => {
         const elapsed = now - (popStartTimeRef.current + entry.delay);
         if (elapsed < 0) return;
-        const t = Math.min(1, elapsed / 260);
-        entry.group.position.y = Math.sin(t * Math.PI) * 0.22;
+        const t = Math.min(1, elapsed / 220);
+        entry.group.position.y = Math.sin(t * Math.PI) * 0.16;
         if (t >= 1) {
           entry.group.position.y = 0;
           animatedPitsRef.current.delete(pitIdx);
@@ -612,6 +763,10 @@ function OAnQuan3DCanvas({
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       controls.dispose();
       animatedPitsRef.current.clear();
+      activeRingRef.current = null;
+      handGroupRef.current = null;
+      dropPebbleRef.current = null;
+      captureWaveRef.current = null;
       sharedRef.current = null;
       disposeSceneResources(scene);
       renderer.dispose();
@@ -705,11 +860,10 @@ function OAnQuan3DCanvas({
         pitStoneGroup.add(pebble);
       }
 
-      if (moveCount > 0 && pathIndexMap.has(idx)) {
-        const stepOrder = pathIndexMap.get(idx) ?? 0;
+      if (activeStep && activeStep.pit === idx && activeStep.kind === 'DROP') {
         animatedPitsRef.current.set(idx, {
           group: pitStoneGroup,
-          delay: Math.min(stepOrder, 14) * 40,
+          delay: 0,
         });
       }
 
@@ -718,7 +872,7 @@ function OAnQuan3DCanvas({
         pit.dan,
         pit.quan,
         isQuan,
-        selectedPit === idx
+        selectedPit === idx || (activeStep?.pit === idx)
       );
       const spriteMat = new THREE.SpriteMaterial({
         map: badgeTex,
@@ -751,9 +905,126 @@ function OAnQuan3DCanvas({
         selectRingRef.current.visible = false;
       }
     }
-  }, [pits, selectedPit, lastPath, moveCount]);
+
+    // Active sowing hand cluster, pit highlight ring, pebble drop & capture burst
+    const handGroup = handGroupRef.current;
+    const activeRing = activeRingRef.current;
+    if (handGroup && activeRing) {
+      // Dispose any previous label sprite in handGroup before rebuilding
+      while (handGroup.children.length > 0) {
+        const child = handGroup.children.pop()!;
+        if (child instanceof THREE.Sprite && child.material instanceof THREE.SpriteMaterial) {
+          child.material.map?.dispose();
+          child.material.dispose();
+        }
+      }
+
+      if (activeStep && activeStep.pit >= 0) {
+        const [ax, az] = pitCenter3D(activeStep.pit);
+        const prevVisible = handGroup.visible;
+        handTargetPosRef.current.set(ax, DECK_Y + 0.96, az);
+        handHopStartRef.current = performance.now();
+        if (!prevVisible) {
+          handGroup.position.set(ax, DECK_Y + 0.96, az);
+        }
+        handGroup.visible = true;
+
+        // Orbiting pebbles remaining in hand
+        const handVis = Math.min(activeStep.handAfter, 10);
+        for (let i = 0; i < handVis; i++) {
+          const ang = (i / Math.max(1, handVis)) * Math.PI * 2 + stepTick * 0.4;
+          const rad = handVis === 1 ? 0 : 0.16 + (i % 2) * 0.08;
+          const pMesh = new THREE.Mesh(
+            shared.pebbleGeo,
+            shared.pebbleMats[i % shared.pebbleMats.length]
+          );
+          pMesh.position.set(Math.cos(ang) * rad, (i % 3) * 0.04, Math.sin(ang) * rad);
+          pMesh.castShadow = true;
+          handGroup.add(pMesh);
+        }
+
+        // Floating step caption sprite above hand
+        const labelText =
+          activeStep.kind === 'CAPTURE'
+            ? activeStep.capturedQuanDelta > 0
+              ? `Ăn Quan +${activeStep.capturedPointsDelta}!`
+              : `Ăn +${activeStep.capturedPointsDelta}đ!`
+            : activeStep.kind === 'RELAY_PICKUP'
+            ? `Rải tiếp (${activeStep.handAfter})`
+            : activeStep.kind === 'PICKUP'
+            ? `Bốc ${activeStep.handAfter} quân`
+            : activeStep.handAfter > 0
+            ? `Cầm: ${activeStep.handAfter}`
+            : 'Thả viên cuối';
+        const variant =
+          activeStep.kind === 'CAPTURE'
+            ? 'capture'
+            : activeStep.kind === 'RELAY_PICKUP'
+            ? 'relay'
+            : 'hand';
+        const lblTex = createStepLabelTexture(labelText, variant);
+        const lblSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: lblTex, transparent: true, depthTest: false })
+        );
+        lblSprite.position.set(0, 0.42, 0);
+        lblSprite.scale.set(1.38, 0.48, 1);
+        handGroup.add(lblSprite);
+
+        // Active pit rim ring color
+        activeRing.position.set(ax, DECK_Y + 0.032, az);
+        const ringMat = activeRing.material as THREE.MeshStandardMaterial;
+        if (activeStep.kind === 'CAPTURE') {
+          ringMat.color.set('#F97316');
+          ringMat.emissive.set('#DC2626');
+        } else if (activeStep.kind === 'RELAY_PICKUP') {
+          ringMat.color.set('#34D399');
+          ringMat.emissive.set('#059669');
+        } else {
+          ringMat.color.set('#FDE047');
+          ringMat.emissive.set('#F59E0B');
+        }
+        activeRing.visible = true;
+
+        // Animate pebble dropping from hand into pit on DROP
+        if (activeStep.kind === 'DROP' && dropPebbleRef.current) {
+          dropPebbleRef.current.from.set(ax, DECK_Y + 0.85, az);
+          dropPebbleRef.current.to.set(ax, WELL_FLOOR_Y + 0.22, az);
+          dropPebbleRef.current.start = performance.now();
+          dropPebbleRef.current.mesh.position.copy(dropPebbleRef.current.from);
+          dropPebbleRef.current.mesh.visible = true;
+        }
+
+        // Expanding golden burst on CAPTURE
+        if (activeStep.kind === 'CAPTURE' && captureWaveRef.current) {
+          captureWaveRef.current.mesh.position.set(ax, DECK_Y + 0.045, az);
+          captureWaveRef.current.mesh.scale.set(0.65, 0.65, 1);
+          captureWaveRef.current.start = performance.now();
+          captureWaveRef.current.mesh.visible = true;
+        }
+      } else {
+        handGroup.visible = false;
+        activeRing.visible = false;
+      }
+    }
+  }, [pits, selectedPit, lastPath, activeStep, stepTick]);
 
   return <div ref={mountRef} className="h-full w-full touch-none select-none" />;
+}
+
+interface QueuedSowPlayback {
+  moveCount: number;
+  seat: 0 | 1;
+  steps: OAnQuanStep[];
+  stepIdx: number;
+}
+
+interface ActivePlaybackView {
+  moveCount: number;
+  seat: 0 | 1;
+  step: OAnQuanStep;
+  stepIdx: number;
+  totalSteps: number;
+  tick: number;
 }
 
 export function OAnQuanView({
@@ -768,18 +1039,139 @@ export function OAnQuanView({
   const [selectedPit, setSelectedPit] = useState<number | null>(null);
   const [resetTrigger, setResetTrigger] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
-  const prevMoveCountRef = useRef(st.moveCount);
+  const [playback, setPlayback] = useState<ActivePlaybackView | null>(null);
+
+  const queueRef = useRef<QueuedSowPlayback[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const lastQueuedMoveRef = useRef<number>(st.moveCount);
+  const tickCounterRef = useRef<number>(0);
+  const winnerRef = useRef<number | null>(st.winnerSeat);
+  const mySeatRef = useRef<number>(mySeatIndex);
+  winnerRef.current = st.winnerSeat;
+  mySeatRef.current = mySeatIndex;
 
   const handleWebglError = useCallback(() => setViewMode('2d'), []);
 
-  useEffect(() => {
-    if (st.moveCount > prevMoveCountRef.current) {
-      if (st.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
-      setSelectedPit(null);
+  const clearPlaybackTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-    prevMoveCountRef.current = st.moveCount;
-  }, [st.moveCount, st.winnerSeat]);
+  }, []);
+
+  const skipPlayback = useCallback(() => {
+    clearPlaybackTimer();
+    queueRef.current = [];
+    setPlayback(null);
+  }, [clearPlaybackTimer]);
+
+  const runNextPlaybackFrame = useCallback(() => {
+    clearPlaybackTimer();
+    const head = queueRef.current[0];
+    if (!head) {
+      setPlayback(null);
+      if (winnerRef.current !== null) {
+        if (winnerRef.current === -1) playMoveSfx();
+        else if (winnerRef.current === mySeatRef.current) playWinSfx();
+        else playLoseSfx();
+      }
+      return;
+    }
+
+    const step = head.steps[head.stepIdx];
+    if (!step) {
+      queueRef.current.shift();
+      runNextPlaybackFrame();
+      return;
+    }
+
+    tickCounterRef.current += 1;
+    setPlayback({
+      moveCount: head.moveCount,
+      seat: head.seat,
+      step,
+      stepIdx: head.stepIdx,
+      totalSteps: head.steps.length,
+      tick: tickCounterRef.current,
+    });
+
+    if (step.kind === 'DROP') {
+      playPebbleSfx(head.stepIdx);
+    } else if (step.kind === 'CAPTURE') {
+      playCaptureSfx(step.capturedQuanDelta > 0);
+    } else {
+      playMoveSfx();
+    }
+
+    const fastMode = head.steps.length > 18 || queueRef.current.length > 1;
+    const durationMs =
+      step.kind === 'CAPTURE'
+        ? fastMode
+          ? 240
+          : 380
+        : step.kind === 'RELAY_PICKUP'
+        ? fastMode
+          ? 180
+          : 270
+        : step.kind === 'PICKUP'
+        ? fastMode
+          ? 150
+          : 230
+        : step.kind === 'RESEED'
+        ? 260
+        : fastMode
+        ? 95
+        : 155;
+
+    head.stepIdx += 1;
+    timerRef.current = window.setTimeout(() => {
+      if (head.stepIdx >= head.steps.length) {
+        queueRef.current.shift();
+      }
+      runNextPlaybackFrame();
+    }, durationMs);
+  }, [clearPlaybackTimer]);
+
+  useEffect(() => {
+    if (st.moveCount === 0) {
+      clearPlaybackTimer();
+      queueRef.current = [];
+      lastQueuedMoveRef.current = 0;
+      setPlayback(null);
+      return;
+    }
+    if (st.moveCount > lastQueuedMoveRef.current) {
+      lastQueuedMoveRef.current = st.moveCount;
+      setSelectedPit(null);
+      const steps = st.lastMove?.steps;
+      if (steps && steps.length > 0 && st.lastMove) {
+        const wasIdle = queueRef.current.length === 0 && timerRef.current === null;
+        queueRef.current.push({
+          moveCount: st.moveCount,
+          seat: st.lastMove.seat,
+          steps,
+          stepIdx: 0,
+        });
+        if (wasIdle) {
+          runNextPlaybackFrame();
+        }
+      } else {
+        if (st.winnerSeat !== null) {
+          if (st.winnerSeat === -1) playMoveSfx();
+          else if (st.winnerSeat === mySeatIndex) playWinSfx();
+          else playLoseSfx();
+        } else {
+          playMoveSfx();
+        }
+      }
+    }
+  }, [st.moveCount, st.lastMove, st.winnerSeat, mySeatIndex, clearPlaybackTimer, runNextPlaybackFrame]);
+
+  useEffect(() => {
+    return () => {
+      clearPlaybackTimer();
+    };
+  }, [clearPlaybackTimer]);
 
   useEffect(() => {
     if (!actionError) return;
@@ -787,19 +1179,22 @@ export function OAnQuanView({
     return () => window.clearTimeout(t);
   }, [actionError]);
 
+  const isAnimating = playback !== null;
+  const displayPits = playback ? playback.step.pitsSnapshot : st.pits;
   const isMyTurn =
     st.winnerSeat === null &&
     (mySeatIndex === 0 || mySeatIndex === 1) &&
     st.turnSeat === mySeatIndex;
+  const canInteractNow = isMyTurn && !isAnimating;
 
   // Clear selection if turn switches away or selected pit becomes empty
   useEffect(() => {
-    if (!isMyTurn) {
+    if (!canInteractNow) {
       setSelectedPit(null);
     } else if (selectedPit !== null && (st.pits[selectedPit]?.dan ?? 0) <= 0) {
       setSelectedPit(null);
     }
-  }, [isMyTurn, selectedPit, st.pits]);
+  }, [canInteractNow, selectedPit, st.pits]);
 
   const score0 = getOAnQuanNetScore(st, 0);
   const score1 = getOAnQuanNetScore(st, 1);
@@ -810,25 +1205,25 @@ export function OAnQuanView({
 
   const handlePitClick = useCallback(
     (pitIdx: number) => {
-      if (!isMyTurn) return;
+      if (!canInteractNow) return;
       const isMine =
         (mySeatIndex === 0 && pitIdx >= 0 && pitIdx <= 4) ||
         (mySeatIndex === 1 && pitIdx >= 6 && pitIdx <= 10);
       if (!isMine || (st.pits[pitIdx]?.dan ?? 0) <= 0) return;
       setSelectedPit((prev) => (prev === pitIdx ? null : pitIdx));
     },
-    [isMyTurn, mySeatIndex, st.pits]
+    [canInteractNow, mySeatIndex, st.pits]
   );
 
   const handleSow = useCallback(
     async (dir: 1 | -1) => {
-      if (selectedPit === null || !isMyTurn) return;
+      if (selectedPit === null || !canInteractNow) return;
       const pit = selectedPit;
       setSelectedPit(null);
       const err = await onAction({ type: 'SOW', pit, dir });
       if (err) setActionError(err);
     },
-    [selectedPit, isMyTurn, onAction]
+    [selectedPit, canInteractNow, onAction]
   );
 
   const handleResign = useCallback(async () => {
@@ -845,19 +1240,59 @@ export function OAnQuanView({
   const leftQuanIdx = flip2D ? 5 : 11;
   const rightQuanIdx = flip2D ? 11 : 5;
 
-  const turnLabel =
-    st.winnerSeat !== null
-      ? st.winnerSeat === -1
-        ? 'Hòa điểm'
-        : `${st.winnerSeat === 0 ? seat0?.name ?? 'Bên 1' : seat1?.name ?? 'Bên 2'} thắng`
-      : `Lượt ${st.turnSeat === 0 ? seat0?.name ?? 'Bên 1' : seat1?.name ?? 'Bên 2'}`;
+  const activeActorName = playback
+    ? playback.seat === 0
+      ? seat0?.name ?? 'Bên 1'
+      : seat1?.name ?? 'Bên 2'
+    : null;
+
+  const turnLabel = playback
+    ? `${activeActorName} đang rải...`
+    : st.winnerSeat !== null
+    ? st.winnerSeat === -1
+      ? 'Hòa điểm'
+      : `${st.winnerSeat === 0 ? seat0?.name ?? 'Bên 1' : seat1?.name ?? 'Bên 2'} thắng`
+    : `Lượt ${st.turnSeat === 0 ? seat0?.name ?? 'Bên 1' : seat1?.name ?? 'Bên 2'}`;
+
+  const renderStepFloatingBadge = (idx: number) => {
+    if (!playback || playback.step.pit !== idx) return null;
+    const step = playback.step;
+    const text =
+      step.kind === 'CAPTURE'
+        ? step.capturedQuanDelta > 0
+          ? `Ăn Quan +${step.capturedPointsDelta}!`
+          : `+${step.capturedPointsDelta}đ!`
+        : step.kind === 'RELAY_PICKUP'
+        ? `Rải tiếp (${step.handAfter})`
+        : step.kind === 'PICKUP'
+        ? `Bốc ${step.handAfter}`
+        : step.handAfter > 0
+        ? `Cầm ${step.handAfter}`
+        : 'Viên cuối';
+    const tone =
+      step.kind === 'CAPTURE'
+        ? 'bg-red-600 text-yellow-200 border-yellow-300'
+        : step.kind === 'RELAY_PICKUP'
+        ? 'bg-emerald-600 text-white border-emerald-200'
+        : 'bg-amber-400 text-slate-950 border-amber-100';
+    return (
+      <span
+        key={playback.tick}
+        className={`pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow-lg animate-fg-pop ${tone}`}
+      >
+        {text}
+      </span>
+    );
+  };
 
   const render2DPit = (idx: number, isBottom: boolean) => {
-    const pit = st.pits[idx] ?? { dan: 0, quan: 0 };
-    const isSelectable = isMyTurn && isBottom && pit.dan > 0;
+    const pit = displayPits[idx] ?? { dan: 0, quan: 0 };
+    const isSelectable = canInteractNow && isBottom && pit.dan > 0;
     const isSelected = selectedPit === idx;
-    const inPath = lastPathSet.has(idx);
-    const dotCount = Math.min(pit.dan, 12);
+    const isActivePit = playback?.step.pit === idx;
+    const activeKind = isActivePit ? playback?.step.kind : null;
+    const inPath = !playback && lastPathSet.has(idx);
+    const dotCount = Math.min(pit.dan, 14);
 
     return (
       <button
@@ -866,23 +1301,38 @@ export function OAnQuanView({
         disabled={!isSelectable}
         onClick={() => handlePitClick(idx)}
         aria-label={`Ô dân ${idx + 1}: ${pit.dan} quân`}
-        className={`relative flex flex-col items-center justify-center rounded-xl border-2 p-1.5 transition-all ${
-          isSelected
-            ? 'border-amber-300 bg-[#5A3218] shadow-[0_0_16px_rgba(251,191,36,0.5)] scale-[1.03]'
+        className={`relative flex flex-col items-center justify-center rounded-2xl border-2 p-1.5 sm:p-2 transition-all duration-150 shadow-[inset_0_3px_8px_rgba(0,0,0,0.45)] ${
+          activeKind === 'CAPTURE'
+            ? 'border-orange-300 bg-[#882C13] ring-4 ring-orange-400/75 scale-[1.07] z-10'
+            : activeKind === 'RELAY_PICKUP'
+            ? 'border-emerald-300 bg-[#1B5E3F] ring-4 ring-emerald-400/75 scale-[1.07] z-10'
+            : isActivePit
+            ? 'border-amber-200 bg-[#663616] ring-4 ring-amber-300/80 scale-[1.06] z-10'
+            : isSelected
+            ? 'border-amber-300 bg-[#5A3218] shadow-[0_0_16px_rgba(251,191,36,0.5)] scale-[1.04]'
             : inPath
             ? 'border-sky-400/70 bg-[#6A3D1F]'
-            : 'border-[#4D2912] bg-[#7C4A26]'
-        } ${isSelectable ? 'cursor-pointer hover:border-amber-300/80' : 'cursor-default'}`}
+            : 'border-[#542D14] bg-gradient-to-b from-[#784623] to-[#613619]'
+        } ${isSelectable ? 'cursor-pointer hover:border-amber-300/85 hover:brightness-110' : 'cursor-default'}`}
       >
-        <div className="flex flex-wrap items-center justify-center gap-0.5 max-w-[46px] min-h-[26px]">
+        {renderStepFloatingBadge(idx)}
+        <div className="flex flex-wrap items-center justify-center gap-0.5 max-w-[48px] min-h-[28px]">
           {Array.from({ length: dotCount }).map((_, i) => (
             <span
               key={i}
-              className="h-2 w-2 rounded-full bg-gradient-to-br from-stone-100 to-stone-400 shadow-xs"
+              className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-gradient-to-br from-stone-100 via-stone-200 to-stone-400 shadow-xs ${
+                isActivePit && activeKind === 'DROP' && i === dotCount - 1 ? 'animate-fg-pop' : ''
+              }`}
             />
           ))}
         </div>
-        <span className="mt-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-bold text-amber-100">
+        <span
+          className={`mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
+            isActivePit
+              ? 'bg-amber-400 text-slate-950'
+              : 'bg-black/55 text-amber-100'
+          }`}
+        >
           {pit.dan}
         </span>
       </button>
@@ -890,34 +1340,47 @@ export function OAnQuanView({
   };
 
   const render2DQuan = (idx: number, side: 'left' | 'right') => {
-    const pit = st.pits[idx] ?? { dan: 0, quan: 0 };
+    const pit = displayPits[idx] ?? { dan: 0, quan: 0 };
     const isJade = idx === 11;
-    const inPath = lastPathSet.has(idx);
+    const isActivePit = playback?.step.pit === idx;
+    const activeKind = isActivePit ? playback?.step.kind : null;
+    const inPath = !playback && lastPathSet.has(idx);
     return (
       <div
-        className={`flex flex-col items-center justify-center border-2 px-2 py-3 ${
-          side === 'left' ? 'rounded-l-[64px] rounded-r-xl' : 'rounded-r-[64px] rounded-l-xl'
+        className={`relative flex flex-col items-center justify-center border-2 px-2 py-3 transition-all duration-150 shadow-[inset_0_4px_10px_rgba(0,0,0,0.48)] ${
+          side === 'left' ? 'rounded-l-[64px] rounded-r-2xl' : 'rounded-r-[64px] rounded-l-2xl'
         } ${
-          inPath ? 'border-sky-400/70 bg-[#6A3D1F]' : 'border-[#4D2912] bg-[#6E3E1E]'
+          activeKind === 'CAPTURE'
+            ? 'border-orange-300 bg-[#882C13] ring-4 ring-orange-400/75 scale-[1.04] z-10'
+            : isActivePit
+            ? 'border-amber-200 bg-[#663616] ring-4 ring-amber-300/80 scale-[1.04] z-10'
+            : inPath
+            ? 'border-sky-400/70 bg-[#6A3D1F]'
+            : 'border-[#542D14] bg-gradient-to-b from-[#73411F] to-[#5B3116]'
         }`}
       >
+        {renderStepFloatingBadge(idx)}
         {pit.quan > 0 && (
           <div
-            className={`mb-1.5 h-8 w-8 rounded-full shadow-lg ring-2 ring-white/30 ${
+            className={`mb-1.5 h-8 w-8 sm:h-9 sm:w-9 rounded-full shadow-lg ring-2 ring-white/35 ${
               isJade
-                ? 'bg-gradient-to-br from-emerald-300 via-emerald-500 to-emerald-800'
-                : 'bg-gradient-to-br from-amber-300 via-amber-500 to-amber-800'
+                ? 'bg-gradient-to-br from-emerald-200 via-emerald-500 to-emerald-800'
+                : 'bg-gradient-to-br from-amber-200 via-amber-500 to-amber-800'
             }`}
           />
         )}
         {pit.dan > 0 && (
-          <div className="mb-1 flex flex-wrap justify-center gap-0.5 max-w-[36px]">
-            {Array.from({ length: Math.min(pit.dan, 8) }).map((_, i) => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full bg-stone-200" />
+          <div className="mb-1 flex flex-wrap justify-center gap-0.5 max-w-[38px]">
+            {Array.from({ length: Math.min(pit.dan, 10) }).map((_, i) => (
+              <span key={i} className="h-2 w-2 rounded-full bg-gradient-to-br from-stone-100 to-stone-400" />
             ))}
           </div>
         )}
-        <span className="rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-amber-200">
+        <span
+          className={`rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
+            isActivePit ? 'bg-amber-400 text-slate-950' : 'bg-black/60 text-amber-200'
+          }`}
+        >
           {pit.quan > 0 ? (pit.dan > 0 ? `Q+${pit.dan}` : 'QUAN') : pit.dan}
         </span>
       </div>
@@ -928,27 +1391,34 @@ export function OAnQuanView({
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
       {viewMode === '3d' ? (
         <OAnQuan3DCanvas
-          pits={st.pits}
+          pits={displayPits}
           mySeatIndex={mySeatIndex}
           selectedPit={selectedPit}
-          lastPath={st.lastMove?.path ?? []}
-          moveCount={st.moveCount}
-          canInteract={isMyTurn}
+          lastPath={playback ? [] : st.lastMove?.path ?? []}
+          activeStep={playback?.step ?? null}
+          stepTick={playback?.tick ?? 0}
+          canInteract={canInteractNow}
           onPitClick={handlePitClick}
           onWebglError={handleWebglError}
           resetTrigger={resetTrigger}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[#0E1626] px-3 pt-16 pb-20">
-          <div className="w-full max-w-[600px] rounded-[40px] border-4 border-[#5E2E14] bg-gradient-to-b from-[#A97543] to-[#8C5A2E] p-3 shadow-2xl">
-            <div className="grid grid-cols-[72px_1fr_72px] sm:grid-cols-[92px_1fr_92px] gap-2">
+        <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_40%,#1A2742_0%,#0E1626_78%)] px-3 pt-16 pb-20">
+          <div
+            className="w-full max-w-[620px] rounded-[46px] border-4 border-[#5E2E14] bg-gradient-to-b from-[#B9824D] via-[#9D6837] to-[#804F25] p-3.5 sm:p-4 shadow-[0_24px_54px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,232,190,0.3)]"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(6deg, rgba(255,235,200,0.06) 0px, rgba(255,235,200,0.06) 2px, transparent 2px, transparent 10px), linear-gradient(180deg, #B9824D 0%, #9D6837 52%, #804F25 100%)',
+            }}
+          >
+            <div className="grid grid-cols-[76px_1fr_76px] sm:grid-cols-[96px_1fr_96px] gap-2 sm:gap-2.5">
               {render2DQuan(leftQuanIdx, 'left')}
-              <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-5 gap-1.5">
+              <div className="flex flex-col gap-2.5">
+                <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                   {topRowPits.map((idx) => render2DPit(idx, false))}
                 </div>
-                <div className="h-0.5 w-full rounded-full bg-[#4A2511]/60" />
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="h-1 w-full rounded-full bg-gradient-to-r from-[#D4A24C]/70 via-[#4A2511]/80 to-[#D4A24C]/70" />
+                <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                   {bottomRowPits.map((idx) => render2DPit(idx, true))}
                 </div>
               </div>
@@ -964,10 +1434,10 @@ export function OAnQuanView({
           <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1220]/85 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
-                st.turnSeat === 0 ? 'bg-amber-400' : 'bg-emerald-400'
-              }`}
+                (playback ? playback.seat : st.turnSeat) === 0 ? 'bg-amber-400' : 'bg-emerald-400'
+              } ${playback ? 'animate-ping' : ''}`}
             />
-            <span className="max-w-[125px] truncate sm:max-w-[190px]">{turnLabel}</span>
+            <span className="max-w-[135px] truncate sm:max-w-[205px]">{turnLabel}</span>
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1220]/85 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur-md">
@@ -1003,28 +1473,35 @@ export function OAnQuanView({
               <span className="hidden sm:inline">Đầu hàng</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400/35 bg-[#0B1220]/90 px-2.5 text-xs font-bold text-amber-300 backdrop-blur-md transition hover:border-amber-300 hover:text-white cursor-pointer"
-          >
-            {viewMode === '3d' ? (
-              <>
-                <Grid2X2 className="h-3.5 w-3.5" />
-                <span>2D</span>
-              </>
-            ) : (
-              <>
-                <Box className="h-3.5 w-3.5" />
-                <span>3D</span>
-              </>
-            )}
-          </button>
+          <div className="inline-flex items-center rounded-xl border border-white/15 bg-[#0B1220]/90 p-0.5 backdrop-blur-md">
+            <button
+              type="button"
+              aria-label="Xem Ô Ăn Quan 3D"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '3d' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Box className="h-3 w-3" />
+              3D
+            </button>
+            <button
+              type="button"
+              aria-label="Xem Ô Ăn Quan 2D"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                viewMode === '2d' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Grid2X2 className="h-3 w-3" />
+              2D
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Direction Selector Controls when a Dan pit is selected */}
-      {st.winnerSeat === null && selectedPit !== null && isMyTurn && (
+      {st.winnerSeat === null && selectedPit !== null && canInteractNow && (
         <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center">
           <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-[#0B1220]/92 px-3.5 py-2.5 shadow-2xl backdrop-blur-md">
             <span className="text-xs font-semibold text-amber-200">
@@ -1060,8 +1537,33 @@ export function OAnQuanView({
         </div>
       )}
 
+      {/* Live Step-by-Step Sowing Progress Bar + Skip button */}
+      {playback && (
+        <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-amber-400/40 bg-[#0B1220]/92 px-3.5 py-2 text-xs font-semibold text-amber-100 shadow-2xl backdrop-blur-md">
+            <span>
+              {playback.step.kind === 'CAPTURE'
+                ? `${activeActorName} ăn được +${playback.step.capturedPointsDelta} điểm!`
+                : playback.step.kind === 'RELAY_PICKUP'
+                ? `${activeActorName} bốc tiếp ${playback.step.handAfter} quân rải tiếp...`
+                : playback.step.kind === 'RESEED'
+                ? 'Tự động rải lại 5 quân dân...'
+                : `${activeActorName} đang rải quân (còn ${playback.step.handAfter} trên tay)`}
+            </span>
+            <button
+              type="button"
+              onClick={skipPlayback}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white hover:bg-white/20 cursor-pointer"
+            >
+              <FastForward className="h-3 w-3" />
+              Tua nhanh
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Subtle hint or last move notice when no pit is selected */}
-      {st.winnerSeat === null && selectedPit === null && (
+      {!playback && st.winnerSeat === null && selectedPit === null && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
           <div className="rounded-xl border border-white/10 bg-[#0B1220]/82 px-3 py-1.5 text-center text-xs font-medium text-slate-200 shadow-lg backdrop-blur-md">
             {st.lastNotice
@@ -1085,7 +1587,7 @@ export function OAnQuanView({
       )}
 
       {/* Endgame Banner */}
-      {st.winnerSeat !== null && (
+      {!playback && st.winnerSeat !== null && (
         <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-[#0B1220]/94 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
             <div className="flex items-center gap-2.5">
@@ -1113,7 +1615,7 @@ export function OAnQuanView({
         </div>
       )}
 
-      <VictoryCelebration active={st.winnerSeat !== null && st.winnerSeat !== -1} />
+      <VictoryCelebration active={!playback && st.winnerSeat === mySeatIndex} />
     </div>
   );
 }

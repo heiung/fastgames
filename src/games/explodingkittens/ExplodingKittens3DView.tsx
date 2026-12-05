@@ -21,7 +21,14 @@ import {
 } from 'lucide-react';
 import type { StandardGameViewProps } from '@shared/types';
 import type { EKCard, EKCardType, EKViewState } from '@shared/games/explodingkittens';
-import { playDiceSfx, playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  playCardSfx,
+  playCheckAlertSfx,
+  playExplosionSfx,
+  playLoseSfx,
+  playMoveSfx,
+  playWinSfx,
+} from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import {
@@ -230,6 +237,47 @@ function createEKCardTexture(type: EKCardType | 'BACK'): THREE.CanvasTexture {
   return tex;
 }
 
+function getEKSeatTableVec(
+  players: EKViewState['players'],
+  mySeat: number,
+  seatIndex: number
+): THREE.Vector3 {
+  if (seatIndex === mySeat) {
+    return new THREE.Vector3(0, 0.55, 4.3);
+  }
+  const n = players.length;
+  const myPos = Math.max(
+    0,
+    players.findIndex((p) => p.seatIndex === mySeat)
+  );
+  const opponents: EKViewState['players'] = [];
+  for (let o = 1; o < n; o++) {
+    opponents.push(players[(myPos + o) % n]);
+  }
+  const idx = opponents.findIndex((o) => o.seatIndex === seatIndex);
+  if (idx < 0) return new THREE.Vector3(0, 0.55, -3.85);
+  const frac = opponents.length === 1 ? 0.5 : idx / (opponents.length - 1);
+  const ang = Math.PI + (frac - 0.5) * Math.PI * 0.92;
+  const radius = 3.85;
+  return new THREE.Vector3(Math.sin(ang) * radius, 0.55, Math.cos(ang) * radius);
+}
+
+interface EKFlyingCard {
+  mesh: THREE.Mesh;
+  start: THREE.Vector3;
+  end: THREE.Vector3;
+  startTime: number;
+  duration: number;
+  spinY: number;
+  customTex: THREE.CanvasTexture | null;
+}
+
+interface BombBannerState {
+  id: number;
+  victimName: string;
+  defused: boolean;
+}
+
 export function ExplodingKittens3DView({
   room,
   mySeatIndex,
@@ -239,6 +287,8 @@ export function ExplodingKittens3DView({
   const state = room.gameState as EKViewState | null;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [bombBanner, setBombBanner] = useState<BombBannerState | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedPairIds, setSelectedPairIds] = useState<string[]>([]);
@@ -255,6 +305,8 @@ export function ExplodingKittens3DView({
   const stateRef = useRef<EKViewState | null>(state);
   const onActionRef = useRef(onAction);
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const flightGroupRef = useRef<THREE.Group | null>(null);
+  const flyingCardsRef = useRef<EKFlyingCard[]>([]);
   const sparkGroupRef = useRef<THREE.Group | null>(null);
   const bombGroupRef = useRef<THREE.Group | null>(null);
   const shockwaveMeshRef = useRef<THREE.Mesh | null>(null);
@@ -263,9 +315,61 @@ export function ExplodingKittens3DView({
   const backTexRef = useRef<THREE.CanvasTexture | null>(null);
   const prevAliveCountRef = useRef<number>(-1);
   const prevMoveCountRef = useRef<number>(-1);
+  const prevDeckCountRef = useRef<number>(-1);
+  const prevTopDiscardRef = useRef<EKCardType | null>(null);
+  const prevCurrentSeatRef = useRef<number>(-1);
+  const prevBombSeqRef = useRef<number | null>(null);
+  const prevWinnerRef = useRef<number | null>(null);
+  const bombTimerRef = useRef<number | null>(null);
 
   stateRef.current = state;
   onActionRef.current = onAction;
+
+  useEffect(() => {
+    return () => {
+      if (bombTimerRef.current !== null) {
+        window.clearTimeout(bombTimerRef.current);
+      }
+    };
+  }, []);
+
+  const spawnEKFlyingCard = useCallback(
+    (start: THREE.Vector3, end: THREE.Vector3, faceType: EKCardType | null) => {
+      const flightGroup = flightGroupRef.current;
+      const backTex = backTexRef.current;
+      if (!flightGroup || !backTex) return;
+
+      const edgeMat = new THREE.MeshStandardMaterial({ color: '#52525B', roughness: 0.6 });
+      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.35 });
+      let customTex: THREE.CanvasTexture | null = null;
+      let topMat: THREE.MeshStandardMaterial = backMat;
+      if (faceType) {
+        customTex = createEKCardTexture(faceType);
+        topMat = new THREE.MeshStandardMaterial({ map: customTex, roughness: 0.3 });
+      }
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.04, 1.48), [
+        edgeMat,
+        edgeMat,
+        topMat,
+        backMat,
+        edgeMat,
+        edgeMat,
+      ]);
+      mesh.position.copy(start);
+      mesh.castShadow = true;
+      flightGroup.add(mesh);
+      flyingCardsRef.current.push({
+        mesh,
+        start: start.clone(),
+        end: end.clone(),
+        startTime: performance.now(),
+        duration: 340,
+        spinY: Math.PI * 2 * (faceType ? 1 : -1),
+        customTex,
+      });
+    },
+    []
+  );
 
   const sendAction = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -289,21 +393,89 @@ export function ExplodingKittens3DView({
     return () => window.clearInterval(id);
   }, [state?.phase]);
 
-  // SFX + 3D Explosion Shockwave detection
+  // SFX + 3D Flying Card + Bomb Reveal Banner + Explosion Shockwave detection
   useEffect(() => {
     if (!state) return;
+
     const aliveCount = state.players.filter((p) => p.alive).length;
-    if (prevAliveCountRef.current > 0 && aliveCount < prevAliveCountRef.current) {
-      // Explosion occurred!
-      shockwaveProgressRef.current = 0;
-      playDiceSfx();
-    } else if (prevMoveCountRef.current >= 0 && state.moveCount > prevMoveCountRef.current) {
-      if (state.winnerSeat !== null) playWinSfx();
-      else playMoveSfx();
+    const bombEv = state.lastBombEvent;
+
+    // Victory / defeat audio
+    if (state.winnerSeat !== null && prevWinnerRef.current === null) {
+      if (state.winnerSeat === mySeatIndex) {
+        playWinSfx();
+      } else {
+        playLoseSfx();
+      }
     }
+    prevWinnerRef.current = state.winnerSeat;
+
+    // Dramatic Bomb Reveal Banner whenever lastBombEvent.seq increments
+    if (bombEv && prevBombSeqRef.current !== null && bombEv.seq > prevBombSeqRef.current) {
+      const victim = state.players.find((p) => p.seatIndex === bombEv.victimSeat);
+      const victimName = victim?.name ?? `Ghế ${bombEv.victimSeat + 1}`;
+      if (bombTimerRef.current !== null) {
+        window.clearTimeout(bombTimerRef.current);
+      }
+      setBombBanner({
+        id: bombEv.seq,
+        victimName,
+        defused: bombEv.defused,
+      });
+      bombTimerRef.current = window.setTimeout(() => {
+        setBombBanner(null);
+        bombTimerRef.current = null;
+      }, 2400);
+
+      if (!bombEv.defused) {
+        shockwaveProgressRef.current = 0;
+        playExplosionSfx();
+      } else {
+        playCheckAlertSfx();
+      }
+    } else if (prevAliveCountRef.current > 0 && aliveCount < prevAliveCountRef.current) {
+      shockwaveProgressRef.current = 0;
+      playExplosionSfx();
+    } else if (prevMoveCountRef.current >= 0 && state.moveCount > prevMoveCountRef.current) {
+      const drawPos = new THREE.Vector3(-1.55, 0.45, 0.55);
+      const discardPos = new THREE.Vector3(1.55, 0.25, 0.55);
+      const actorSeat =
+        state.pendingAction?.actorSeat ??
+        (prevCurrentSeatRef.current >= 0 ? prevCurrentSeatRef.current : state.currentSeat);
+
+      if (prevDeckCountRef.current >= 0 && state.deckCount < prevDeckCountRef.current) {
+        // Card drawn from deck
+        const dest = getEKSeatTableVec(state.players, state.mySeat, actorSeat);
+        spawnEKFlyingCard(drawPos, dest, null);
+        playCardSfx();
+      } else if (
+        state.topDiscard &&
+        (state.topDiscard !== prevTopDiscardRef.current || state.phase === 'PENDING_NOPE')
+      ) {
+        // Card played to discard pile
+        const src = getEKSeatTableVec(state.players, state.mySeat, actorSeat);
+        spawnEKFlyingCard(src, discardPos, state.topDiscard);
+        playCardSfx();
+      } else {
+        playMoveSfx();
+      }
+    }
+
+    prevBombSeqRef.current = bombEv ? bombEv.seq : 0;
     prevAliveCountRef.current = aliveCount;
     prevMoveCountRef.current = state.moveCount;
-  }, [state?.moveCount, state?.winnerSeat, state?.players]);
+    prevDeckCountRef.current = state.deckCount;
+    prevTopDiscardRef.current = state.topDiscard;
+    prevCurrentSeatRef.current = state.currentSeat;
+  }, [
+    state?.moveCount,
+    state?.deckCount,
+    state?.topDiscard,
+    state?.winnerSeat,
+    state?.lastBombEvent?.seq,
+    mySeatIndex,
+    spawnEKFlyingCard,
+  ]);
 
   // Reset UI selections on state change
   useEffect(() => {
@@ -515,6 +687,12 @@ export function ExplodingKittens3DView({
     const dynamicGroup = new THREE.Group();
     scene.add(dynamicGroup);
     dynamicGroupRef.current = dynamicGroup;
+
+    // Dedicated flight group for 3D flying cards
+    const flightGroup = new THREE.Group();
+    scene.add(flightGroup);
+    flightGroupRef.current = flightGroup;
+
     backTexRef.current = createEKCardTexture('BACK');
 
     // Raycasting (< 6px drag guard)
@@ -542,7 +720,6 @@ export function ExplodingKittens3DView({
       const hits = raycaster.intersectObjects(dynamicGroup.children, true);
       for (const h of hits) {
         if (h.object.userData?.ekAction === 'DRAW_CARD') {
-          playDiceSfx();
           onActionRef.current({ type: 'DRAW_CARD' });
           break;
         }
@@ -618,6 +795,28 @@ export function ExplodingKittens3DView({
           : baseY;
       }
 
+      // 3D Flying card arc animations
+      const flights = flyingCardsRef.current;
+      for (let i = flights.length - 1; i >= 0; i--) {
+        const anim = flights[i];
+        const t = Math.min(1, (now - anim.startTime) / anim.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        anim.mesh.position.lerpVectors(anim.start, anim.end, ease);
+        anim.mesh.position.y += Math.sin(t * Math.PI) * 1.65;
+        anim.mesh.rotation.y = ease * anim.spinY;
+        anim.mesh.rotation.x = Math.sin(t * Math.PI) * 0.32;
+        if (t >= 1) {
+          flightGroup.remove(anim.mesh);
+          anim.mesh.geometry.dispose();
+          const mats = Array.isArray(anim.mesh.material)
+            ? anim.mesh.material
+            : [anim.mesh.material];
+          mats.forEach((m) => m.dispose());
+          anim.customTex?.dispose();
+          flights.splice(i, 1);
+        }
+      }
+
       emberLight.intensity = 2.2 + Math.sin(now * 0.018 * dangerSpeed) * 0.7;
       controls.update();
       renderer.render(scene, camera);
@@ -629,6 +828,9 @@ export function ExplodingKittens3DView({
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      flyingCardsRef.current.forEach((a) => a.customTex?.dispose());
+      flyingCardsRef.current = [];
+      flightGroupRef.current = null;
       controls.dispose();
       backTexRef.current?.dispose();
       backTexRef.current = null;
@@ -968,6 +1170,21 @@ export function ExplodingKittens3DView({
     controlsRef.current.update();
   };
 
+  const is2DView = webglError || viewMode === '2d';
+  const opponents2D = useMemo(() => {
+    if (!state) return [];
+    const n = state.players.length;
+    const myPos = Math.max(
+      0,
+      state.players.findIndex((p) => p.seatIndex === state.mySeat)
+    );
+    const list: EKViewState['players'] = [];
+    for (let o = 1; o < n; o++) {
+      list.push(state.players[(myPos + o) % n]);
+    }
+    return list;
+  }, [state]);
+
   if (!state) {
     return (
       <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
@@ -979,17 +1196,159 @@ export function ExplodingKittens3DView({
   const nopeRemainingMs = state.pendingAction
     ? Math.max(0, state.pendingAction.nopeDeadline - nowTick)
     : 0;
+  const alreadyPassedNope = Boolean(
+    state.pendingAction?.nopePassedSeats?.includes(mySeatIndex)
+  );
 
   return (
-    <div className="relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl sm:h-[630px]">
-      {!webglError ? (
-        <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
-      ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-slate-200">
-          <Bomb className="h-12 w-12 text-orange-500" />
-          <div className="text-sm font-bold">Chế độ 2D dự phòng — Mèo Nổ</div>
-          <div className="text-xs text-slate-400">
-            Cọc bài còn {state.deckCount} lá · Xác suất bom ~{bombOdds}%
+    <div
+      className={`relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl sm:h-[630px] ${
+        bombBanner && !bombBanner.defused ? 'ring-4 ring-red-500/80' : ''
+      }`}
+    >
+      {/* 3D Canvas kept mounted to avoid WebGL churn */}
+      {!webglError && (
+        <div
+          ref={mountRef}
+          className={
+            is2DView
+              ? 'hidden'
+              : 'h-full w-full cursor-grab active:cursor-grabbing'
+          }
+        />
+      )}
+
+      {/* Playable 2D Bunker Table View */}
+      {is2DView && (
+        <div className="flex h-full w-full flex-col items-center justify-between bg-[radial-gradient(circle_at_center,_#31131B_0%,_#12090C_72%)] px-4 pb-44 pt-20 text-slate-100">
+          {/* Opponents */}
+          <div className="flex w-full max-w-2xl flex-wrap items-center justify-center gap-2.5">
+            {opponents2D.map((opp) => {
+              const isTurn = state.currentSeat === opp.seatIndex && state.phase !== 'GAME_OVER';
+              return (
+                <div
+                  key={opp.seatIndex}
+                  className={`flex min-w-[132px] flex-col items-center gap-1 rounded-xl border px-3 py-2 backdrop-blur-sm transition ${
+                    !opp.alive
+                      ? 'border-red-900/60 bg-red-950/45 opacity-70'
+                      : isTurn
+                      ? 'border-orange-400 bg-orange-500/20 shadow-lg shadow-orange-500/20'
+                      : 'border-white/15 bg-zinc-950/75'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    {opp.alive ? (
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-white/50"
+                        style={{ backgroundColor: opp.color || '#64748B' }}
+                      />
+                    ) : (
+                      <Skull className="h-3.5 w-3.5 text-red-400" />
+                    )}
+                    <span
+                      className={`max-w-[96px] truncate text-xs font-extrabold ${
+                        opp.alive ? 'text-white' : 'text-red-300 line-through'
+                      }`}
+                    >
+                      {opp.name}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-300">
+                    {opp.alive ? `${opp.handCount} lá bài` : 'Đã phát nổ'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Center Bunker Deck & Discard */}
+          <div className="flex items-center justify-center gap-6 sm:gap-10">
+            <button
+              type="button"
+              disabled={!isMyPlayTurn || busy}
+              onClick={() => sendAction({ type: 'DRAW_CARD' })}
+              className={`flex h-32 w-24 flex-col items-center justify-center rounded-2xl border-2 border-red-500 bg-zinc-950 shadow-2xl transition sm:h-36 sm:w-26 ${
+                isMyPlayTurn
+                  ? 'cursor-pointer ring-2 ring-orange-400 hover:-translate-y-1'
+                  : 'cursor-default opacity-80'
+              }`}
+            >
+              <Bomb className="h-8 w-8 text-orange-500" />
+              <span className="mt-1 text-xs font-black text-orange-400">MÈO NỔ</span>
+              <span className="mt-0.5 text-[10px] font-bold text-slate-300">
+                Rút ({state.deckCount})
+              </span>
+            </button>
+
+            <div className="flex flex-col items-center gap-1">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-orange-500/40 bg-orange-950/70 text-orange-400 shadow-lg">
+                <Flame className="h-6 w-6" />
+              </div>
+              <span className="rounded-full bg-red-950/80 px-2 py-0.5 text-[10px] font-extrabold text-red-300">
+                Bom ~{bombOdds}%
+              </span>
+            </div>
+
+            {state.topDiscard ? (
+              <div
+                key={`ek-disc-${state.moveCount}`}
+                className="animate-fg-pop flex h-32 w-24 flex-col items-center justify-between rounded-2xl border-2 px-2 py-2.5 text-white shadow-2xl sm:h-36 sm:w-26"
+                style={{
+                  backgroundColor: CARD_META[state.topDiscard].bgHex,
+                  borderColor: CARD_META[state.topDiscard].accentHex,
+                }}
+              >
+                <span
+                  className="rounded px-1.5 py-0.5 text-[9px] font-black text-slate-950"
+                  style={{ backgroundColor: CARD_META[state.topDiscard].accentHex }}
+                >
+                  {CARD_META[state.topDiscard].short}
+                </span>
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-black/30">
+                  {renderEKIcon(state.topDiscard, 'h-5 w-5')}
+                </div>
+                <span className="text-center text-[11px] font-extrabold leading-tight">
+                  {CARD_META[state.topDiscard].title}
+                </span>
+              </div>
+            ) : (
+              <div className="flex h-32 w-24 items-center justify-center rounded-2xl border-2 border-dashed border-white/15 bg-zinc-900/50 text-[11px] font-semibold text-slate-400 sm:h-36 sm:w-26">
+                Bỏ bài
+              </div>
+            )}
+          </div>
+
+          <div className="h-1" />
+        </div>
+      )}
+
+      {/* Dramatic Bomb Reveal Overlay + Crimson Vignette on Explosion */}
+      {bombBanner && (
+        <div
+          key={bombBanner.id}
+          className={`pointer-events-none absolute inset-0 z-40 flex items-center justify-center ${
+            bombBanner.defused
+              ? 'bg-emerald-950/35'
+              : 'bg-[radial-gradient(circle_at_center,_rgba(220,38,38,0.18)_0%,_rgba(153,27,27,0.72)_100%)]'
+          }`}
+        >
+          <div
+            className={`animate-fg-pop mx-4 max-w-md rounded-2xl border-2 px-6 py-4 text-center shadow-2xl backdrop-blur-md ${
+              bombBanner.defused
+                ? 'border-emerald-400 bg-zinc-950/92 text-emerald-100'
+                : 'border-red-400 bg-red-950/95 text-white'
+            }`}
+          >
+            <div className="text-sm font-black uppercase tracking-wider text-amber-300">
+              💣 {bombBanner.victimName} RÚT TRÚNG MÈO NỔ!
+            </div>
+            <div
+              className={`mt-1.5 text-xl font-black sm:text-2xl ${
+                bombBanner.defused ? 'text-emerald-300' : 'text-red-200'
+              }`}
+            >
+              {bombBanner.defused ? '🛡️ ĐÃ GỠ BOM!' : '💥 BÙM! ĐÃ BỊ LOẠI!'}
+            </div>
           </div>
         </div>
       )}
@@ -1016,7 +1375,7 @@ export function ExplodingKittens3DView({
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <div className="rounded-xl border border-white/15 bg-zinc-950/85 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
             {state.phase === 'GAME_OVER'
               ? 'Ván đấu kết thúc'
@@ -1027,6 +1386,32 @@ export function ExplodingKittens3DView({
               : `Lượt: ${currentPlayer?.name ?? '...'}`}
           </div>
           {!webglError && (
+            <div className="flex h-8 items-center rounded-xl border border-white/15 bg-zinc-950/85 p-0.5 text-[11px] font-bold backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setViewMode('3d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '3d'
+                    ? 'bg-orange-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${
+                  viewMode === '2d'
+                    ? 'bg-orange-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                2D
+              </button>
+            </div>
+          )}
+          {!is2DView && (
             <Button
               type="button"
               size="icon"
@@ -1050,29 +1435,42 @@ export function ExplodingKittens3DView({
         </div>
       )}
 
-      {/* Secret See The Future 3-Card Overlay */}
+      {/* Secret See The Future 3-Card Fan Peek Overlay */}
       {state.myFutureTop3 && state.myFutureTop3.length > 0 && state.phase !== 'GAME_OVER' && (
-        <div className="absolute right-3 top-24 z-20 rounded-xl border border-purple-400/50 bg-slate-950/92 p-2.5 shadow-xl backdrop-blur-md">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-purple-300">
+        <div
+          key={`future-${state.myFutureTop3.join('-')}`}
+          className="animate-fg-pop absolute right-3 top-24 z-20 rounded-2xl border border-purple-400/55 bg-slate-950/94 p-3 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-2 flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-purple-300">
             <Eye className="h-3.5 w-3.5" />
-            Soi 3 lá trên cùng (Bí mật)
+            <span>Soi 3 lá trên cùng (Bí mật)</span>
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex items-end justify-center gap-1.5 pt-1">
             {state.myFutureTop3.map((cardType, idx) => {
               const meta = CARD_META[cardType];
               const isBomb = cardType === 'EXPLODING_KITTEN';
+              const fanRot = idx === 0 ? '-rotate-6 -translate-y-1' : idx === 2 ? 'rotate-6 translate-y-0.5' : 'translate-y-0';
+              const orderLabel = idx === 0 ? '#1 Trên cùng' : `#${idx + 1}`;
               return (
                 <div
                   key={`${cardType}-${idx}`}
-                  className={`flex items-center gap-2 rounded-lg border px-2 py-1 text-[11px] font-bold ${
-                    isBomb
-                      ? 'border-red-500 bg-red-950/90 text-red-200'
-                      : 'border-white/15 bg-slate-900 text-slate-100'
+                  style={{
+                    backgroundColor: meta.bgHex,
+                    borderColor: isBomb ? '#EF4444' : meta.accentHex,
+                  }}
+                  className={`flex w-[76px] flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 text-center text-white shadow-lg transition-transform ${fanRot} ${
+                    isBomb ? 'ring-2 ring-red-400/80' : ''
                   }`}
                 >
-                  <span className="text-[10px] text-slate-400">#{idx + 1}</span>
-                  {renderEKIcon(cardType, 'h-3.5 w-3.5')}
-                  <span>{meta.title}</span>
+                  <span className="rounded bg-black/45 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                    {orderLabel}
+                  </span>
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-black/30">
+                    {renderEKIcon(cardType, 'h-4 w-4')}
+                  </div>
+                  <span className="line-clamp-2 text-[10px] font-extrabold leading-tight">
+                    {meta.title}
+                  </span>
                 </div>
               );
             })}
@@ -1118,11 +1516,21 @@ export function ExplodingKittens3DView({
                 {state.pendingAction.nopeCount % 2 === 1 ? 'CHẶN NGƯỢC (YUP!)' : 'TUNG NOPE!'}
               </Button>
             )}
+            {myPlayer?.alive && mySeatIndex !== state.pendingAction.actorSeat && (
+              <Button
+                type="button"
+                disabled={busy || alreadyPassedNope}
+                onClick={() => sendAction({ type: 'PASS_NOPE' })}
+                className="bg-zinc-700 text-xs font-bold text-white hover:bg-zinc-600 disabled:opacity-50"
+              >
+                {alreadyPassedNope ? 'Đã bỏ qua' : 'Không chặn'}
+              </Button>
+            )}
             <Button
               type="button"
               disabled={busy}
               onClick={() => sendAction({ type: 'RESOLVE_PENDING' })}
-              className="bg-zinc-700 text-xs font-bold text-white hover:bg-zinc-600"
+              className="bg-zinc-800 border border-white/15 text-xs font-bold text-slate-200 hover:bg-zinc-700"
             >
               Giải quyết ngay
             </Button>
@@ -1267,7 +1675,6 @@ export function ExplodingKittens3DView({
               size="sm"
               disabled={!isMyPlayTurn || busy}
               onClick={() => {
-                playDiceSfx();
                 sendAction({ type: 'DRAW_CARD' });
               }}
               className="h-7 border border-orange-400/50 bg-orange-600 px-3 text-[11px] font-extrabold text-white hover:bg-orange-500 disabled:opacity-40"
@@ -1355,7 +1762,13 @@ export function ExplodingKittens3DView({
         </div>
       )}
 
-      <VictoryCelebration active={state.phase === 'GAME_OVER' && state.winnerSeat !== null} />
+      <VictoryCelebration
+        active={
+          state.phase === 'GAME_OVER' &&
+          state.winnerSeat !== null &&
+          state.winnerSeat === mySeatIndex
+        }
+      />
     </div>
   );
 }
