@@ -149,4 +149,15 @@ describe('Room ID & RoomManager', () => {
       rm.leaveRoom(res.room!.roomId, `host-${g}`);
     }
   });
+
+  it('uses pure Vietnamese game titles without English parentheses or 3D suffix', () => {
+    for (const g of ALL_GAME_TYPES) {
+      const title = GAME_CATALOG[g].name;
+      expect(title).not.toMatch(/[()]/);
+      expect(title).not.toMatch(/\b3D\b/i);
+      expect(title).not.toMatch(
+        /Tic-Tac-Toe|Chess|Monopoly|Werewolf|Othello|Reversi|Connect Four|Battleship|Exploding Kittens|Dominoes|Splendor|Catan|Codenames|Spyfall|Avalon|\bUNO\b/i
+      );
+    }
+  });
 });

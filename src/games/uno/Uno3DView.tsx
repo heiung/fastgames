@@ -847,7 +847,7 @@ export function Uno3DView({
   if (!state) {
     return (
       <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
-        Đang khởi tạo bàn UNO 3D...
+        Đang khởi tạo bàn Bài Sắc Màu...
       </div>
     );
   }
@@ -1163,7 +1163,7 @@ export function Uno3DView({
               <Trophy className="h-6 w-6" />
             </div>
             <h3 className="text-lg font-extrabold text-white">
-              {winnerPlayer ? `${winnerPlayer.name} chiến thắng!` : 'Kết thúc ván UNO'}
+              {winnerPlayer ? `${winnerPlayer.name} chiến thắng!` : 'Kết thúc ván Bài Sắc Màu'}
             </h3>
             <p className="mt-1.5 text-xs text-slate-300">{state.winReason}</p>
             <div className="mt-4 flex justify-center">

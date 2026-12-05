@@ -50,7 +50,7 @@ const CATEGORY_TABS: Array<{ id: 'all' | GameCategory; label: string }> = [
   { id: 'all', label: 'Tất cả' },
   { id: 'strategy', label: 'Cờ & Đối kháng' },
   { id: 'family', label: 'Bài & Gia đình' },
-  { id: 'euro', label: 'Chiến thuật Euro' },
+  { id: 'euro', label: 'Chiến thuật Phát triển' },
   { id: 'party', label: 'Nhóm đông & Suy luận' },
 ];
 
@@ -195,7 +195,7 @@ export function HomeLobby({
         <div className="relative z-10 grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7 flex flex-col gap-2.5 sm:gap-3 animate-fg-fade-up fg-delay-1">
             <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-[#171717] leading-tight">
-              Chơi <span className="text-[#DC2626]">19 Board Game 3D</span> cùng bạn bè qua Room ID
+              Chơi <span className="text-[#DC2626]">19 Trò Chơi Bàn Cờ</span> cùng bạn bè qua Room ID
             </h1>
 
             <p className="text-sm sm:text-base text-[#737373] max-w-2xl leading-relaxed">

@@ -971,7 +971,7 @@ export function ExplodingKittens3DView({
   if (!state) {
     return (
       <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
-        Đang khởi tạo hầm Mèo Nổ 3D...
+        Đang khởi tạo bàn Mèo Nổ...
       </div>
     );
   }

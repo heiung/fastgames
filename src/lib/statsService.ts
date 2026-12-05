@@ -195,7 +195,7 @@ export function extractFinishedMatchPayload(
       mode: room.mode,
       winnerName: winnerSeat?.name ?? 'Tỷ phú',
       winnerKey: winnerSeat ? resolveKey(winnerSeat.playerId).playerKey : null,
-      summary: `${winnerSeat?.name ?? 'Người chơi'} chiến thắng Cờ Tỷ Phú 3D!`,
+      summary: `${winnerSeat?.name ?? 'Người chơi'} chiến thắng Cờ Tỷ Phú!`,
       participants,
       snapshot: {
         standings: st.players.map((p) => ({ name: p.name, cash: p.cash, bankrupt: p.bankrupt })),
@@ -226,7 +226,7 @@ export function extractFinishedMatchPayload(
       mode: room.mode,
       winnerName: winnerSeat?.name ?? 'Người thắng',
       winnerKey: winnerSeat ? resolveKey(winnerSeat.playerId).playerKey : null,
-      summary: `${winnerSeat?.name ?? 'Người chơi'} đưa 4 ngựa về đích thắng Cờ Cá Ngựa 3D!`,
+      summary: `${winnerSeat?.name ?? 'Người chơi'} đưa 4 ngựa về đích thắng Cờ Cá Ngựa!`,
       participants,
       snapshot: {
         horses: st.players.map((p) => ({

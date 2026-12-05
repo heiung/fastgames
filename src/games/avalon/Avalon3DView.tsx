@@ -806,7 +806,7 @@ export function Avalon3DView({
   if (!state) {
     return (
       <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
-        Đang triệu tập Hội Nghị Bàn Tròn Avalon 3D...
+        Đang khởi tạo bàn Kháng Chiến Bàn Tròn...
       </div>
     );
   }
@@ -1100,8 +1100,8 @@ export function Avalon3DView({
                 <div>
                   <div className="text-sm font-extrabold text-white">
                     {state.winnerTeam === 'GOOD'
-                      ? 'PHE THIỆN AVALON CHIẾN THẮNG'
-                      : 'PHE ÁC MORDRED CHIẾN THẮNG'}
+                      ? 'PHE THIỆN CHIẾN THẮNG'
+                      : 'PHE ÁC CHIẾN THẮNG'}
                   </div>
                   <div className="text-xs text-slate-300">{state.winReason}</div>
                 </div>

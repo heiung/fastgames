@@ -16,7 +16,7 @@ const FILTER_OPTIONS: { id: GameType | 'all'; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
   ...ALL_GAME_TYPES.map((id) => ({
     id,
-    label: GAME_CATALOG[id].englishName,
+    label: GAME_CATALOG[id].name,
   })),
 ];
 
@@ -254,7 +254,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-bold text-[#171717]">
-                            {GAME_CATALOG[m.game_type]?.englishName ?? m.game_type}
+                            {GAME_CATALOG[m.game_type]?.name ?? m.game_type}
                           </span>
                           <span
                             className={`text-xs font-bold ${

@@ -909,7 +909,7 @@ export function Splendor3DView({
   if (!view) {
     return (
       <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300">
-        Đang khởi tạo bàn Splendor 3D...
+        Đang khởi tạo bàn Đá Quý Hoàng Gia...
       </div>
     );
   }

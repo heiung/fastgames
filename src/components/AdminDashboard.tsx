@@ -852,7 +852,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                             {log.game_type && (
                               <span className="inline-flex items-center gap-1 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#525252]">
                                 {renderGameIcon(log.game_type, 'h-3 w-3')}
-                                {GAME_CATALOG[log.game_type].englishName}
+                                {GAME_CATALOG[log.game_type].name}
                               </span>
                             )}
                             {log.room_id && (

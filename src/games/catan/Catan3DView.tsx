@@ -1083,7 +1083,7 @@ export function Catan3DView({
   if (!view) {
     return (
       <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300">
-        Đang khởi tạo đảo Catan 3D...
+        Đang khởi tạo bàn Đảo Định Cư...
       </div>
     );
   }
