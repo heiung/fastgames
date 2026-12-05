@@ -559,6 +559,12 @@ export function App() {
             onRequestLogin={() => setAuthDialogOpen(true)}
             onJoinRoom={joinRoomById}
             onOpenCreate={handleOpenCreate}
+            onOpenBrand={() => {
+              setViewMode('brand');
+              setUrlError(null);
+              window.history.pushState({}, '', '/brand');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
           />
         )}
       </div>

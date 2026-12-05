@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Button } from './ui/button';
 import { cn } from './ui/utils';
+import { GAME_BRAND_REGISTRY, GameLogo } from './GameLogo';
 
 interface RulesDialogProps {
   gameType: GameType;
@@ -25,6 +26,7 @@ export function RulesDialog({
 }: RulesDialogProps) {
   const meta = GAME_CATALOG[gameType];
   const rulebook = GAME_OFFICIAL_RULES[gameType];
+  const brand = GAME_BRAND_REGISTRY[gameType];
 
   return (
     <Dialog>
@@ -38,17 +40,39 @@ export function RulesDialog({
       <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[88vh] p-0 flex flex-col overflow-hidden">
         {/* Sticky Modal Header */}
         <div className="shrink-0 border-b border-[#E5E5E5] bg-white px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
-          <div className="flex flex-wrap items-center gap-2 pr-8">
-            <DialogTitle className="pr-0 text-lg sm:text-xl font-extrabold text-[#171717]">
-              {meta.name}
-            </DialogTitle>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
-              <Scale className="h-3 w-3 shrink-0" />
-              <span>{rulebook.authorityBadge}</span>
-            </span>
+          <div className="flex items-start gap-3.5 pr-8">
+            <GameLogo
+              gameType={gameType}
+              size={48}
+              decorative
+              className="h-12 w-12 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="pr-0 text-lg sm:text-xl font-extrabold text-[#171717]">
+                  {meta.name}
+                </DialogTitle>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
+                  <Scale className="h-3 w-3 shrink-0" />
+                  <span>{rulebook.authorityBadge}</span>
+                </span>
+              </div>
+              <div className="mt-1">
+                <span
+                  className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: brand.palette.surface,
+                    borderColor: brand.palette.border,
+                    color: brand.palette.ink,
+                  }}
+                >
+                  {brand.editionTag}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <DialogDescription className="mt-1.5 text-xs sm:text-sm text-[#737373] leading-relaxed">
+          <DialogDescription className="mt-2.5 text-xs sm:text-sm text-[#737373] leading-relaxed">
             {meta.tagline}
           </DialogDescription>
 

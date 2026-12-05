@@ -26,6 +26,7 @@ import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { RulesDialog } from './RulesDialog';
 import { CommunicationDock } from './CommunicationDock';
+import { GAME_BRAND_REGISTRY, GameLogo } from './GameLogo';
 import { TicTacToe2DView } from '@/games/tictactoe/TicTacToe2DView';
 import { Chess2DView } from '@/games/chess/Chess2DView';
 import { Xiangqi2DView } from '@/games/xiangqi/Xiangqi2DView';
@@ -120,6 +121,7 @@ export function RoomView({
   onUpdateSettings,
 }: RoomViewProps) {
   const meta = GAME_CATALOG[room.gameType];
+  const brand = GAME_BRAND_REGISTRY[room.gameType];
   const isHost = room.hostId === myPlayerId;
   const mySeat = room.seats.find((s) => s.playerId === myPlayerId) ?? null;
 
@@ -244,7 +246,15 @@ export function RoomView({
       {/* Room Top Bar (Compact 2-row on mobile, inline on desktop) */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4 rounded-2xl border border-[#E5E5E5] bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5 shadow-sm animate-fg-fade-up">
         <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 min-w-0">
-          <h1 className="text-sm sm:text-lg font-bold text-[#171717] truncate">{meta.name}</h1>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GameLogo
+              gameType={room.gameType}
+              size={34}
+              decorative
+              className="h-8 w-8 sm:h-9 sm:w-9 shrink-0"
+            />
+            <h1 className="text-sm sm:text-lg font-bold text-[#171717] truncate">{meta.name}</h1>
+          </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -362,24 +372,49 @@ export function RoomView({
       >
         <div key={room.phase} className={`min-w-0 animate-fg-scale-in ${room.supportsChat ? 'lg:col-span-8 xl:col-span-9' : ''}`}>
           {room.phase === 'WAITING' ? (
-            <Card className="p-2 sm:p-4">
-              <CardHeader>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-xl">Phòng chờ ({room.seats.length}/{meta.maxPlayers})</CardTitle>
-                    <p className="text-sm text-[#737373] mt-1">
-                      Chia sẻ mã <span className="font-mono-code font-bold text-[#DC2626]">{room.roomId}</span> để bạn bè vào bàn.
-                    </p>
+            <Card className="overflow-hidden">
+              <CardHeader className="p-5 sm:p-6 pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <GameLogo
+                      gameType={room.gameType}
+                      size={52}
+                      decorative
+                      className="h-[52px] w-[52px] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle className="text-lg sm:text-xl">
+                          Phòng chờ ({room.seats.length}/{meta.maxPlayers})
+                        </CardTitle>
+                        <span
+                          className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: brand.palette.surface,
+                            borderColor: brand.palette.border,
+                            color: brand.palette.ink,
+                          }}
+                        >
+                          {brand.editionTag}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#737373] mt-1">
+                        Chia sẻ mã <span className="font-mono-code font-bold text-[#DC2626]">{room.roomId}</span> để bạn bè vào bàn.
+                      </p>
+                      <p className="text-xs text-[#737373] mt-1 leading-relaxed">
+                        {meta.tagline}
+                      </p>
+                    </div>
                   </div>
                   {!canStart && (
-                    <span className="text-xs font-semibold text-[#DC2626]">
+                    <span className="text-xs font-semibold text-[#DC2626] shrink-0">
                       Cần tối thiểu {meta.minPlayers} người
                     </span>
                   )}
                 </div>
               </CardHeader>
 
-              <CardContent className="flex flex-col gap-6">
+              <CardContent className="px-5 pb-5 sm:px-6 sm:pb-6 flex flex-col gap-6">
                 {/* Seat List */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {room.seats.map((seat, idx) => (
@@ -587,8 +622,14 @@ export function RoomView({
                 room.gameType !== 'xiangqi' && (
                 <Suspense
                   fallback={
-                    <div className="flex h-[540px] items-center justify-center rounded-2xl border border-[#E4E4E7] bg-white text-sm text-[#52525B]">
-                      Đang khởi tạo không gian 3D WebGL...
+                    <div className="flex h-[540px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#E4E4E7] bg-white text-sm font-medium text-[#52525B]">
+                      <GameLogo
+                        gameType={room.gameType}
+                        size={56}
+                        decorative
+                        className="animate-fg-pop"
+                      />
+                      <span>Đang khởi tạo bàn chơi {meta.name}...</span>
                     </div>
                   }
                 >

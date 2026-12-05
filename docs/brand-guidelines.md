@@ -1,32 +1,31 @@
-# Fast Games — Brand Guidelines v2.0
+# Fast Games — Brand Guidelines v3.0
 
 ## Tóm tắt nhanh (Quick Reference)
-- **Hệ thống:** Fast Games — Sảnh Board Game 2D & 3D trực tuyến kết nối Room ID
-- **Logo:** Biểu tượng **Isometric Fast-Cube** thuần hình học (**KHÔNG chữ**, không ký tự, không số)
-- **Màu chủ đạo:** Đỏ Thương Hiệu (`#DC2626`) & Trắng Tinh Khiết (`#FFFFFF`)
-- **Nguyên tắc màu:** Đơn sắc phẳng 100% — **TUYỆT ĐỐI KHÔNG dùng Gradient**, không đổ bóng màu cầu vồng
+- **Hệ thống:** Fast Games — Sảnh Board Game trực tuyến kết nối Room ID
+- **Kiến trúc thương hiệu 2 tầng:**
+  1. **Thương hiệu Nền tảng (Master Brand):** Biểu tượng **Isometric Fast-Cube** thuần hình học (**KHÔNG chữ**, không ký tự, không số), bảng màu phẳng **Đỏ `#DC2626` – Trắng `#FFFFFF`**.
+  2. **Nhận diện 19 Trò Chơi (Sub-Brand Game Identities):** 19 biểu tượng vector hình học độc bản trên lưới `64×64` (xuất tệp SVG `512×512` tại `public/brand/games/<gameId>.svg`), **tuyệt đối không sử dụng icon thư viện tạm**, không chứa chữ trong SVG và không dùng dải chuyển sắc.
 - **Typography:** `Be Vietnam Pro` (Heading & Body) + `JetBrains Mono` (Room ID, Elo, Notation)
 - **Trang xem trực quan:** `/brand`
 
 ---
 
-## 1. Ý tưởng thương hiệu & Biểu tượng Logo (Symbol-Only Mark)
+## 1. Biểu tượng Nền tảng (Master Symbol-Only Mark)
 
 ### Triết lý thiết kế
-Logo của **Fast Games** là biểu tượng khối lập phương đẳng trục (**Isometric Fast-Cube**) đại diện cho ba giá trị cốt lõi của sảnh Board Game 2D & 3D:
-1. **Mặt trên (Diamond Facet — 1 chấm tròn):** Bàn cờ 2D/3D nhìn từ góc cao và điểm khởi đầu ván đấu.
-2. **Mặt trái (Die Facet — 2 chấm chéo):** Xúc xắc truyền thống của các trò chơi bàn cờ (Cờ Tỷ Phú, Cờ Cá Ngựa).
-3. **Mặt phải (Fast-Play Facet — Tam giác tiến 30°):** Nút phát động nhanh tức thì (vào phòng bằng Room ID chỉ trong một chạm).
+Logo nền tảng của **Fast Games** là khối lập phương đẳng trục (**Isometric Fast-Cube**) đại diện cho ba giá trị cốt lõi:
+1. **Mặt trên (1 chấm tròn):** Bàn cờ nhìn từ góc cao và điểm khởi đầu ván đấu.
+2. **Mặt trái (2 chấm chéo):** Xúc xắc truyền thống của các trò chơi bàn cờ.
+3. **Mặt phải (Tam giác tiến 30°):** Nút phát động nhanh tức thì (vào phòng bằng Room ID chỉ trong một chạm).
 
-### Quy tắc bắt buộc cho Logo
-- **KHÔNG chứa chữ:** Không có thẻ `<text>`, không chữ cái (`F`, `G`, `S`), không số, không wordmark gắn liền trong file logo.
-- **Đơn sắc phẳng (Flat Solid):** Chỉ sử dụng `#DC2626` và `#FFFFFF`. Không dùng `linearGradient`, `radialGradient`, `filter`, bóng mờ hoặc độ trong suốt `opacity`.
-- **Khoảng trống an toàn (Clear Space):** Tối thiểu bằng `1x` (tương đương 1/4 chiều rộng khối biểu tượng) xung quanh 4 cạnh logo.
-- **Kích thước tối thiểu:**
-  - Digital UI / Favicon: `16px × 16px` (chỉ biểu tượng), `32px × 32px` (Header / Badge).
-  - In ấn: `10mm` (biểu tượng), `24mm` (badge).
+### Quy tắc bắt buộc cho mọi Logo (Nền tảng & 19 Trò chơi)
+- **KHÔNG dùng logo tạm:** Tuyệt đối không dùng bộ icon UI phổ thông (`lucide-react`, emoji, ký tự chữ viết tắt) làm biểu tượng đại diện trò chơi.
+- **KHÔNG chứa chữ:** Không có thẻ `<text>`, `<tspan>`, không chữ cái hay số lồng bên trong tệp SVG logo.
+- **Đơn sắc phẳng (Flat Solid):** Tuyệt đối không dùng `linearGradient`, `radialGradient`, bóng mờ đa lớp hay `opacity` pha loãng trong SVG logo.
+- **Khoảng trống an toàn (Clear Space):** Tối thiểu `1x` (1/4 chiều rộng khối biểu tượng) xung quanh 4 cạnh logo.
+- **Kích thước tối thiểu:** `16px × 16px` (Favicon / nhãn mini), `32px × 32px` (Header / Room Top Bar), `52px × 52px` (Thẻ trò chơi / Phòng chờ).
 
-### 4 Biến thể chính thức (`public/brand/`)
+### 4 Biến thể Logo Nền tảng (`public/brand/`)
 | Biến thể | Tệp tin | Mô tả | Nền sử dụng |
 |---|---|---|---|
 | **Primary Badge** | `public/brand/logo-primary.svg` | Nền bo góc `#DC2626` + Cube `#FFFFFF` | Nền Trắng `#FFFFFF`, `#F8FAFC` |
@@ -34,22 +33,47 @@ Logo của **Fast Games** là biểu tượng khối lập phương đẳng tr�
 | **Symbol Red** | `public/brand/logo-symbol-red.svg` | Biểu tượng Cube `#DC2626` không khung | Nền Trắng `#FFFFFF`, `#FEF2F2` |
 | **Symbol White** | `public/brand/logo-symbol-white.svg` | Biểu tượng Cube `#FFFFFF` không khung | Nền Đỏ `#DC2626`, `#B91C1C` |
 
-### Những điều TUYỆT ĐỐI CẤM (Don'ts)
-- ❌ Chèn chữ, tên thương hiệu hoặc chữ cái viết tắt vào bên trong biểu tượng logo.
-- ❌ Áp dụng dải chuyển màu (Gradient), ánh kim, neon hoặc hiệu ứng bóng đổ 3D mờ.
-- ❌ Đổi màu sang bảng màu ngoài hệ Đỏ – Trắng – Mực Trung Tính.
-- ❌ Kéo giãn, xoay nghiêng góc, cắt xén hoặc thêm viền phụ quanh các mặt khối.
+---
+
+## 2. Kiến trúc Bộ Nhận Diện 19 Trò Chơi (`shared/gameBrand.ts` & `public/brand/games/`)
+
+Mỗi trò chơi được định nghĩa tập trung tại `shared/gameBrand.ts` và hiển thị qua component `<GameLogo />` với 3 biến thể chính thức:
+- **`badge` (Mặc định):** Khối bo góc chuẩn `56×56` (`rx="14"` trong khung `64×64`) cùng các lớp hình học phẳng đặc trưng của trò chơi.
+- **`inverted-mono`:** Khối bo góc trắng `#FFFFFF` mang khuôn đơn sắc tô màu chủ đạo (`palette.primary`) của trò chơi.
+- **`monochrome`:** Biểu tượng khuôn đơn sắc không khung (`currentColor`, `fillRule="evenodd"`) dùng trên nút bộ lọc đang chọn nền Đỏ `#DC2626` hoặc bản in một màu.
+
+### Bảng quy chuẩn 19 Trò Chơi
+
+| Mã | Trò chơi | Tên biểu tượng | Nhãn định danh | Nền khối | Chủ đạo | Điểm nhấn | Tệp SVG chính thức |
+|---|---|---|---|---|---|---|---|
+| `TT` | **Cờ Ca-rô** | Ma Trận Chéo Tròn Cân Xứng | Đối Kháng Lưới Giao Điểm | `#065F46` | `#059669` | `#FACC15` | `public/brand/games/tictactoe.svg` |
+| `CH` | **Cờ Vua** | Chiến Mã Vương Miện Hoàng Gia | Chiến Thuật Quân Vương Quốc Tế | `#1E3A8A` | `#1D4ED8` | `#FACC15` | `public/brand/games/chess.svg` |
+| `XQ` | **Cờ Tướng** | Ấn Tướng Cửu Cung Sơn Mài | Cửu Cung Sông Sở Hán | `#991B1B` | `#DC2626` | `#FBBF24` | `public/brand/games/xiangqi.svg` |
+| `OT` | **Cờ Lật** | Tứ Quân Đảo Sắc Đen Trắng | Kẹp Chuỗi Quân Tám Hướng | `#064E3B` | `#047857` | `#18181B` | `public/brand/games/othello.svg` |
+| `OA` | **Ô Ăn Quan** | Sân Gạch Bán Nguyệt Rải Sỏi | Di Sản Dân Gian Việt Nam | `#78350F` | `#B45309` | `#FBBF24` | `public/brand/games/oanquan.svg` |
+| `CF` | **Thả Đĩa 4 Hàng** | Khung Đứng Bốn Đĩa Liên Hoàn | Khung Trọng Lực Bảy Cột | `#1E3A8A` | `#2563EB` | `#EAB308` | `public/brand/games/connectfour.svg` |
+| `GO` | **Cờ Vây** | Bàn Gỗ Vàng Đá Đen Trắng | Lãnh Thổ Giao Điểm Đen Trắng | `#1E293B` | `#0F172A` | `#D97706` | `public/brand/games/go.svg` |
+| `BS` | **Bắn Tàu Chiến** | Màn Quét Chiến Hạm Khóa Đích | Hạm Đội Tác Chiến Hải Quân | `#0C4A6E` | `#0284C7` | `#EF4444` | `public/brand/games/battleship.svg` |
+| `MP` | **Cờ Tỷ Phú** | Khách Sạn Đỏ & Khế Ước Đất | Đế Chế Bất Động Sản | `#B45309` | `#D97706` | `#DC2626` | `public/brand/games/monopoly.svg` |
+| `CN` | **Cờ Cá Ngựa** | Chiến Mã Cá Ngựa Bờm Vàng | Đua Ngựa Xuất Chuồng Tứ Sắc | `#5B21B6` | `#7C3AED` | `#FACC15` | `public/brand/games/cangua.svg` |
+| `UN` | **Bài Sắc Màu** | Xấp Bài Tứ Sắc Xoáy Đảo Chiều | Đấu Bài Đổi Sắc Trăm Lá | `#18181B` | `#E11D48` | `#FACC15` | `public/brand/games/uno.svg` |
+| `EK` | **Mèo Nổ** | Mèo Bom Ngòi Lửa Chớp Nổ | Rút Bài Gỡ Bom Sinh Tồn | `#C2410C` | `#EA580C` | `#FACC15` | `public/brand/games/explodingkittens.svg` |
+| `DM` | **Cờ Đô-mi-nô** | Song Quân Ngà Nút Đỏ Đen | Nối Chuỗi Hai Tám Quân Ngà | `#1E293B` | `#334155` | `#DC2626` | `public/brand/games/dominoes.svg` |
+| `SP` | **Đá Quý Hoàng Gia** | Viên Ngọc Giác Cắt Vương Miện | Thương Gia Đá Quý Phục Hưng | `#581C87` | `#7E22CE` | `#FACC15` | `public/brand/games/splendor.svg` |
+| `CT` | **Đảo Định Cư** | Tam Lục Giác & Ngôi Làng Đảo | Khai Phá Đảo Mười Chín Lục Giác | `#0369A1` | `#15803D` | `#EAB308` | `public/brand/games/catan.svg` |
+| `WW` | **Ma Sói** | Sói Hú Trăng Tròn Đêm Thẳm | Ẩn Vai Lửa Trại Đêm Trăng | `#1E1B4B` | `#4338CA` | `#FACC15` | `public/brand/games/werewolf.svg` |
+| `CD` | **Mật Danh** | Bản Đồ Mật Mã Đỏ Lam | Giải Mã Mạng Lưới Điệp Viên | `#18181B` | `#DC2626` | `#2563EB` | `public/brand/games/codenames.svg` |
+| `SF` | **Ai Là Gián Điệp** | Điệp Viên Ẩn Danh & Ghim Mật | Vấn Đáp Truy Tìm Địa Điểm Mật | `#0F172A` | `#0891B2` | `#38BDF8` | `public/brand/games/spyfall.svg` |
+| `AV` | **Kháng Chiến Bàn Tròn** | Khiên Bàn Tròn & Thanh Thánh Kiếm | Hiệp Sĩ Trung Thành & Năm Nhiệm Vụ | `#312E81` | `#4F46E5` | `#FACC15` | `public/brand/games/avalon.svg` |
 
 ---
 
-## 2. Hệ thống màu đơn sắc (Solid Red & White Palette)
+## 3. Hệ thống màu đơn sắc Nền tảng (Solid Red & White Palette)
 
 ### Tỷ lệ phân bổ 60 – 30 – 10
 - **60% Trắng & Nền sáng (`#FFFFFF`, `#F8FAFC`):** Nền trang, thẻ trò chơi, hộp thoại, bảng xếp hạng, không gian thở sạch sẽ.
 - **30% Hệ Đỏ Thương Hiệu (`#DC2626`, `#B91C1C`, `#FEF2F2`):** Banner Hero, nút hành động chính (CTA), badge trạng thái, tab đang chọn, đường viền nhấn.
 - **10% Hệ Mực Trung Tính (`#18181B`, `#52525B`, `#E4E4E7`):** Văn bản tiêu đề, nội dung đọc, đường kẻ phân tách.
-
-### Bảng thông số màu (Color Specifications)
 
 | Tên màu | Hex | RGB | CSS Variable | Tương phản & Công dụng |
 |---|---|---|---|---|
@@ -67,7 +91,7 @@ Logo của **Fast Games** là biểu tượng khối lập phương đẳng tr�
 
 ---
 
-## 3. Hệ thống chữ (Typography)
+## 4. Hệ thống chữ (Typography)
 
 ```css
 --font-heading: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
@@ -85,6 +109,6 @@ Logo của **Fast Games** là biểu tượng khối lập phương đẳng tr�
 
 ---
 
-## 4. Giọng điệu thương hiệu (Voice & Tone)
-- **Nhanh gọn – Rõ ràng – Thân thiện:** Luôn đưa ra hướng dẫn ngắn gọn bằng tiếng Việt chuẩn dấu, ưu tiên hành động tức thì ("Vào phòng", "Tung xúc xắc", "Chơi với Máy").
-- **Nhất quán giữa Tên và Biểu tượng:** Tên "Fast Games" khi hiển thị trong Header luôn đứng độc lập dưới dạng văn bản UI bên cạnh logo biểu tượng, không bao giờ hợp nhất chữ vào file SVG logo.
+## 5. Giọng điệu thương hiệu (Voice & Tone)
+- **Thuần Việt – Nhanh gọn – Rõ ràng:** Toàn bộ tên trò chơi, nhãn định danh và hướng dẫn dùng tiếng Việt chuẩn xác, không chèn ngoặc tiếng Anh hay hậu tố kỹ thuật vào tiêu đề.
+- **Nhất quán giữa Tên và Biểu tượng:** Biểu tượng luôn đứng độc lập bên cạnh tên văn bản giao diện (`decorative` khi đặt cạnh tên để tránh lặp ngữ nghĩa trên trình đọc màn hình).

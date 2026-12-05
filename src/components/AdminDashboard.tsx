@@ -19,7 +19,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { ALL_GAME_TYPES, GAME_CATALOG, type GameType } from '@shared/types';
-import { GAME_CARD_ACCENTS, renderGameIcon } from './HomeLobby';
+import { GameLogo } from './GameLogo';
 import {
   clearAdminLogs,
   fetchAdminDashboardData,
@@ -38,7 +38,6 @@ interface AdminDashboardProps {
 }
 
 const GAME_ORDER: GameType[] = ALL_GAME_TYPES;
-const GAME_ACCENTS = GAME_CARD_ACCENTS;
 
 type LogCategory = 'all' | 'match' | 'auth' | 'voice' | 'system';
 
@@ -216,14 +215,6 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
     }
     await loadData(true);
   };
-
-  const maxPlayersInAnyGame = useMemo(() => {
-    if (!data) return 1;
-    return Math.max(
-      1,
-      ...GAME_ORDER.map((g) => data.byGame?.[g]?.activePlayers ?? 0)
-    );
-  }, [data]);
 
   const filteredSessions = useMemo(() => {
     const list = data?.activeSessions ?? [];
@@ -442,10 +433,6 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
             {GAME_ORDER.map((gameId) => {
               const meta = GAME_CATALOG[gameId];
               const stats = data?.byGame?.[gameId] ?? { activePlayers: 0, activeRooms: 0 };
-              const accent = GAME_ACCENTS[gameId];
-              const pct = stats.activePlayers > 0
-                ? Math.max(12, Math.round((stats.activePlayers / maxPlayersInAnyGame) * 100))
-                : 0;
               const isSelected = sessionFilter === gameId;
 
               return (
@@ -463,11 +450,12 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${accent.iconBox}`}
-                      >
-                        {renderGameIcon(gameId)}
-                      </div>
+                      <GameLogo
+                        gameType={gameId}
+                        size={42}
+                        decorative
+                        className="h-[42px] w-[42px] shrink-0"
+                      />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-bold text-[#171717]">
                           {meta.name}
@@ -488,13 +476,6 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                       </div>
                       <div className="text-[11px] text-[#737373]">người</div>
                     </div>
-                  </div>
-
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${accent.bar}`}
-                      style={{ width: `${pct}%` }}
-                    />
                   </div>
                 </button>
               );
@@ -555,13 +536,20 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                       key={g}
                       type="button"
                       onClick={() => setSessionFilter(g)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         sessionFilter === g
                           ? 'bg-[#DC2626] text-white'
                           : 'border border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
                       }`}
                     >
-                      {GAME_CATALOG[g].roomPrefix}
+                      <GameLogo
+                        gameType={g}
+                        variant={sessionFilter === g ? 'monochrome' : 'badge'}
+                        size={16}
+                        decorative
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span>{GAME_CATALOG[g].roomPrefix}</span>
                     </button>
                   ))}
                 </div>
@@ -620,7 +608,12 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                             <td className="px-4 py-3">
                               {s.game_type ? (
                                 <div className="flex items-center gap-2">
-                                  {renderGameIcon(s.game_type, 'h-4 w-4')}
+                                  <GameLogo
+                                    gameType={s.game_type}
+                                    size={20}
+                                    decorative
+                                    className="h-5 w-5 shrink-0"
+                                  />
                                   <span className="font-medium text-[#171717]">
                                     {GAME_CATALOG[s.game_type].name}
                                   </span>
@@ -712,7 +705,12 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                         {s.game_type && (
                           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5E5] pt-2.5 text-xs">
                             <div className="flex items-center gap-1.5 font-medium text-[#171717]">
-                              {renderGameIcon(s.game_type, 'h-4 w-4')}
+                              <GameLogo
+                                gameType={s.game_type}
+                                size={18}
+                                decorative
+                                className="h-[18px] w-[18px] shrink-0"
+                              />
                               <span>{GAME_CATALOG[s.game_type].name}</span>
                             </div>
                             {s.room_id && (
@@ -850,8 +848,13 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                               {log.actor_name}
                             </span>
                             {log.game_type && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#525252]">
-                                {renderGameIcon(log.game_type, 'h-3 w-3')}
+                              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#525252]">
+                                <GameLogo
+                                  gameType={log.game_type}
+                                  size={16}
+                                  decorative
+                                  className="h-4 w-4 shrink-0"
+                                />
                                 {GAME_CATALOG[log.game_type].name}
                               </span>
                             )}

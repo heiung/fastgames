@@ -1,29 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
-  Anchor,
+  AlertCircle,
   ArrowRight,
   Bot,
-  Box,
-  CircleDot,
-  Columns4,
-  Crown,
-  Dices,
-  Eye,
-  Flame,
-  Gem,
-  Grid3X3,
-  Hexagon,
-  Layers,
-  Moon,
+  Palette,
   PlusCircle,
-  RectangleHorizontal,
   Search,
-  Shield,
-  Sparkles,
-  Swords,
-  AlertCircle,
-  Compass,
 } from 'lucide-react';
 import {
   ALL_GAME_TYPES,
@@ -38,12 +21,15 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { RulesDialog } from './RulesDialog';
 import { LeaderboardSection } from './LeaderboardSection';
+import { BrandLogo } from './BrandLogo';
+import { GAME_BRAND_REGISTRY, GameLogo } from './GameLogo';
 
 interface HomeLobbyProps {
   authUser: User | null;
   onRequestLogin: () => void;
   onJoinRoom: (roomId: string) => Promise<string | null>;
   onOpenCreate: (gameType: GameType, mode: PlayMode) => void;
+  onOpenBrand?: () => void;
 }
 
 const CATEGORY_TABS: Array<{ id: 'all' | GameCategory; label: string }> = [
@@ -54,80 +40,12 @@ const CATEGORY_TABS: Array<{ id: 'all' | GameCategory; label: string }> = [
   { id: 'party', label: 'Nhóm đông & Suy luận' },
 ];
 
-export const GAME_CARD_ACCENTS: Record<
-  GameType,
-  { iconBox: string; iconText: string; bar: string }
-> = {
-  tictactoe: { iconBox: 'bg-emerald-50 border-emerald-200', iconText: 'text-emerald-600', bar: 'bg-emerald-500' },
-  chess: { iconBox: 'bg-blue-50 border-blue-200', iconText: 'text-blue-600', bar: 'bg-blue-500' },
-  xiangqi: { iconBox: 'bg-red-50 border-red-200', iconText: 'text-[#DC2626]', bar: 'bg-[#DC2626]' },
-  othello: { iconBox: 'bg-teal-50 border-teal-200', iconText: 'text-teal-600', bar: 'bg-teal-500' },
-  oanquan: { iconBox: 'bg-amber-50 border-amber-200', iconText: 'text-amber-700', bar: 'bg-amber-600' },
-  connectfour: { iconBox: 'bg-yellow-50 border-yellow-200', iconText: 'text-yellow-600', bar: 'bg-yellow-500' },
-  go: { iconBox: 'bg-slate-100 border-slate-300', iconText: 'text-slate-800', bar: 'bg-slate-700' },
-  battleship: { iconBox: 'bg-sky-50 border-sky-200', iconText: 'text-sky-600', bar: 'bg-sky-500' },
-  monopoly: { iconBox: 'bg-amber-50 border-amber-200', iconText: 'text-amber-600', bar: 'bg-amber-500' },
-  cangua: { iconBox: 'bg-violet-50 border-violet-200', iconText: 'text-violet-600', bar: 'bg-violet-500' },
-  uno: { iconBox: 'bg-rose-50 border-rose-200', iconText: 'text-rose-600', bar: 'bg-rose-500' },
-  explodingkittens: { iconBox: 'bg-orange-50 border-orange-200', iconText: 'text-orange-600', bar: 'bg-orange-500' },
-  dominoes: { iconBox: 'bg-zinc-100 border-zinc-300', iconText: 'text-zinc-800', bar: 'bg-zinc-700' },
-  splendor: { iconBox: 'bg-purple-50 border-purple-200', iconText: 'text-purple-600', bar: 'bg-purple-500' },
-  catan: { iconBox: 'bg-lime-50 border-lime-200', iconText: 'text-lime-700', bar: 'bg-lime-600' },
-  werewolf: { iconBox: 'bg-indigo-50 border-indigo-200', iconText: 'text-indigo-600', bar: 'bg-indigo-500' },
-  codenames: { iconBox: 'bg-red-50 border-red-200', iconText: 'text-[#DC2626]', bar: 'bg-[#DC2626]' },
-  spyfall: { iconBox: 'bg-cyan-50 border-cyan-200', iconText: 'text-cyan-600', bar: 'bg-cyan-500' },
-  avalon: { iconBox: 'bg-indigo-50 border-indigo-200', iconText: 'text-indigo-700', bar: 'bg-indigo-600' },
-};
-
-export function renderGameIcon(gameType: GameType, sizeClass = 'h-6 w-6') {
-  const cls = `${sizeClass} ${GAME_CARD_ACCENTS[gameType].iconText}`;
-  switch (gameType) {
-    case 'tictactoe':
-      return <Grid3X3 className={cls} />;
-    case 'chess':
-      return <Crown className={cls} />;
-    case 'xiangqi':
-      return <Swords className={cls} />;
-    case 'othello':
-      return <CircleDot className={cls} />;
-    case 'oanquan':
-      return <Sparkles className={cls} />;
-    case 'connectfour':
-      return <Columns4 className={cls} />;
-    case 'go':
-      return <Compass className={cls} />;
-    case 'battleship':
-      return <Anchor className={cls} />;
-    case 'monopoly':
-      return <Box className={cls} />;
-    case 'cangua':
-      return <Dices className={cls} />;
-    case 'uno':
-      return <Layers className={cls} />;
-    case 'explodingkittens':
-      return <Flame className={cls} />;
-    case 'dominoes':
-      return <RectangleHorizontal className={cls} />;
-    case 'splendor':
-      return <Gem className={cls} />;
-    case 'catan':
-      return <Hexagon className={cls} />;
-    case 'werewolf':
-      return <Moon className={cls} />;
-    case 'codenames':
-      return <Search className={cls} />;
-    case 'spyfall':
-      return <Eye className={cls} />;
-    case 'avalon':
-      return <Shield className={cls} />;
-  }
-}
-
 export function HomeLobby({
   authUser,
   onRequestLogin,
   onJoinRoom,
   onOpenCreate,
+  onOpenBrand,
 }: HomeLobbyProps) {
   const [roomCode, setRoomCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -171,7 +89,7 @@ export function HomeLobby({
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-10">
       {/* Red–White Primary Hero + High-Contrast Room Ticket */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#E5E5E5] bg-gradient-to-br from-white via-white to-[#FEF2F2] p-4 sm:p-8 shadow-sm animate-fg-fade-up">
+      <section className="relative overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white p-4 sm:p-8 shadow-sm animate-fg-fade-up">
         <svg
           aria-hidden="true"
           viewBox="0 0 120 120"
@@ -215,9 +133,10 @@ export function HomeLobby({
                 {detectedGame && (
                   <span
                     key={detectedGame}
-                    className="inline-flex items-center rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-xs font-semibold text-emerald-300 truncate animate-fg-pop"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] pl-1 pr-2.5 py-0.5 text-xs font-bold text-[#171717] truncate animate-fg-pop"
                   >
-                    {GAME_CATALOG[detectedGame].name}
+                    <GameLogo gameType={detectedGame} size={20} decorative className="shrink-0" />
+                    <span className="truncate">{GAME_CATALOG[detectedGame].name}</span>
                   </span>
                 )}
               </div>
@@ -314,35 +233,61 @@ export function HomeLobby({
                 playerRange,
                 meta.dimension,
                 meta.supportsVoice ? 'Chat & Đàm thoại' : null,
-                `Mã ${meta.roomPrefix}`,
               ]
                 .filter(Boolean)
                 .join(' · ');
 
-              const accent = GAME_CARD_ACCENTS[gameId];
+              const brand = GAME_BRAND_REGISTRY[gameId];
               const delayCls = `fg-delay-${(idx % 6) + 1}`;
 
               return (
                 <Card
                   key={gameId}
-                  className={`group fg-card-interactive animate-fg-fade-up ${delayCls} flex flex-col justify-between hover:border-[#DC2626]`}
+                  className={`group fg-card-interactive animate-fg-fade-up ${delayCls} overflow-hidden flex flex-col justify-between hover:border-[#DC2626]`}
                 >
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${accent.iconBox} transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-6`}
-                      >
-                        {renderGameIcon(gameId)}
+                  <div>
+                    <CardHeader>
+                      <div className="flex items-start gap-3.5">
+                        <GameLogo
+                          gameType={gameId}
+                          size={52}
+                          decorative
+                          className="h-[52px] w-[52px] shrink-0 transition-transform duration-300 ease-out group-hover:scale-105"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="truncate transition-colors duration-200 group-hover:text-[#DC2626]">
+                              {meta.name}
+                            </CardTitle>
+                            <span
+                              className="font-mono-code shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wider"
+                              style={{
+                                backgroundColor: brand.palette.surface,
+                                borderColor: brand.palette.border,
+                                color: brand.palette.ink,
+                              }}
+                            >
+                              {meta.roomPrefix}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-tight"
+                              style={{
+                                backgroundColor: brand.palette.surface,
+                                borderColor: brand.palette.border,
+                                color: brand.palette.ink,
+                              }}
+                            >
+                              {brand.editionTag}
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium text-[#737373] mt-1.5">{summaryLine}</p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <CardTitle className="truncate transition-colors duration-200 group-hover:text-[#DC2626]">
-                          {meta.name}
-                        </CardTitle>
-                        <p className="text-xs font-medium text-[#737373] mt-0.5">{summaryLine}</p>
-                      </div>
-                    </div>
-                    <p className="text-sm text-[#737373] leading-relaxed mt-3">{meta.tagline}</p>
-                  </CardHeader>
+                      <p className="text-sm text-[#737373] leading-relaxed mt-3">{meta.tagline}</p>
+                    </CardHeader>
+                  </div>
 
                   <CardContent className="flex flex-col gap-3 pt-0">
                     <div className="flex items-center gap-1.5 sm:gap-2 pt-3 border-t border-[#E5E5E5]">
@@ -383,6 +328,34 @@ export function HomeLobby({
       </section>
 
       <LeaderboardSection authUser={authUser} onRequestLogin={onRequestLogin} />
+
+      {/* Brand Identity Showcase Footer Link */}
+      <footer className="flex flex-col gap-3 rounded-2xl border border-[#E5E5E5] bg-white p-5 sm:flex-row sm:items-center sm:justify-between shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <BrandLogo variant="primary" size={38} className="shrink-0" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[#171717]">
+              Hệ Thống Nhận Diện Fast Games &amp; 19 Trò Chơi
+            </p>
+            <p className="text-xs text-[#737373] mt-0.5">
+              19 biểu tượng vector hình học độc bản, bảng màu phẳng chuẩn hóa và tệp tải SVG chính thức.
+            </p>
+          </div>
+        </div>
+
+        {onOpenBrand && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpenBrand}
+            className="min-h-[42px] shrink-0"
+          >
+            <Palette className="h-4 w-4 text-[#DC2626]" />
+            <span>Xem Bộ Nhận Diện</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </footer>
     </main>
   );
 }

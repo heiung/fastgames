@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
@@ -6,13 +6,24 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Gamepad2,
   Layers,
   Palette,
   Ruler,
   ShieldCheck,
   Type,
 } from 'lucide-react';
+import {
+  ALL_GAME_TYPES,
+  GAME_CATALOG,
+  type GameCategory,
+} from '@shared/types';
 import { BrandLogo, type BrandLogoVariant } from './BrandLogo';
+import {
+  GAME_BRAND_REGISTRY,
+  GameLogo,
+  type GameLogoVariant,
+} from './GameLogo';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -163,17 +174,38 @@ const LOGO_VARIANTS: {
   },
 ];
 
+const GAME_CATEGORY_FILTERS: Array<{ id: 'all' | GameCategory; label: string }> = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'strategy', label: 'Cờ & Đối kháng' },
+  { id: 'family', label: 'Bài & Gia đình' },
+  { id: 'euro', label: 'Chiến thuật Phát triển' },
+  { id: 'party', label: 'Nhóm đông & Suy luận' },
+];
+
+const GAME_LOGO_MODES: Array<{ id: GameLogoVariant; label: string }> = [
+  { id: 'badge', label: 'Màu Độc Bản' },
+  { id: 'inverted-mono', label: 'Đảo Sáng' },
+  { id: 'monochrome', label: 'Đơn Sắc' },
+];
+
 export function BrandIdentityPage({ onBackToLobby }: BrandIdentityPageProps) {
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [sampleRoomCode, setSampleRoomCode] = useState('AI123456');
+  const [gameCategory, setGameCategory] = useState<'all' | GameCategory>('all');
+  const [gameLogoMode, setGameLogoMode] = useState<GameLogoVariant>('badge');
 
-  const handleCopyHex = async (hex: string) => {
+  const visibleGameIds = useMemo(() => {
+    if (gameCategory === 'all') return ALL_GAME_TYPES;
+    return ALL_GAME_TYPES.filter((id) => GAME_CATALOG[id].category === gameCategory);
+  }, [gameCategory]);
+
+  const handleCopyHex = async (hex: string, keyId = hex) => {
     try {
       await navigator.clipboard.writeText(hex);
-      setCopiedHex(hex);
+      setCopiedHex(keyId);
       setTimeout(() => setCopiedHex(null), 1600);
     } catch {
-      setCopiedHex(hex);
+      setCopiedHex(keyId);
       setTimeout(() => setCopiedHex(null), 1600);
     }
   };
@@ -187,21 +219,21 @@ export function BrandIdentityPage({ onBackToLobby }: BrandIdentityPageProps) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#DC2626]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Brand Identity System v2.0
+                Brand Identity System v3.0
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white bg-[#B91C1C] px-3 py-1 text-xs font-semibold text-white">
-                Logo Không Chữ · Đơn Sắc Phẳng
+                Logo Nền Tảng + 19 Biểu Tượng Trò Chơi Độc Bản
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
-              Bộ Nhận Diện Thương Hiệu Hệ Thống Fast Games
+              Bộ Nhận Diện Thương Hiệu Hệ Thống &amp; 19 Trò Chơi
             </h1>
 
             <p className="text-sm sm:text-base text-[#FEF2F2] max-w-2xl leading-relaxed">
-              Thiết kế theo ngôn ngữ hình học tối giản với biểu tượng{' '}
-              <strong className="text-white">Isometric Fast-Cube</strong> hoàn toàn không chứa chữ, kết hợp bảng màu đơn sắc phẳng{' '}
-              <strong className="text-white">Đỏ #DC2626 – Trắng #FFFFFF</strong> (tuyệt đối không sử dụng dải chuyển sắc).
+              Kiến trúc hai tầng đồng nhất gồm biểu tượng nền tảng{' '}
+              <strong className="text-white">Isometric Fast-Cube</strong> và{' '}
+              <strong className="text-white">19 bộ nhận diện trò chơi vector độc bản</strong> — tuyệt đối không sử dụng icon tạm, không chèn chữ trong logo và không dùng dải chuyển sắc.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -431,12 +463,206 @@ export function BrandIdentityPage({ onBackToLobby }: BrandIdentityPageProps) {
         </div>
       </section>
 
-      {/* Section 2: Solid Color System */}
+      {/* Section 2: 19 Bespoke Game Sub-Brand Identities */}
+      <section className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 text-[#DC2626] text-xs font-bold uppercase tracking-wider">
+            <Gamepad2 className="h-4 w-4" />
+            <span>02 · Bộ Nhận Diện Độc Bản 19 Trò Chơi</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-[#18181B]">
+            19 Biểu Tượng Vector Hình Học Riêng Biệt (Không Dùng Logo Tạm)
+          </h2>
+          <p className="text-sm text-[#52525B] max-w-3xl leading-relaxed">
+            Mỗi trò chơi sở hữu biểu tượng hình học độc bản trên lưới chuẩn 64×64 (xuất tệp SVG 512×512), bảng màu phẳng riêng đạt tương phản chữ WCAG AA, nhãn định danh thuần Việt và phiên bản khuôn đơn sắc hiển thị sắc nét từ 18px đến 128px.
+          </p>
+        </div>
+
+        {/* Category Filter + Logo Variant Mode Switcher */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E4E7] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            {GAME_CATEGORY_FILTERS.map((cat) => {
+              const count =
+                cat.id === 'all'
+                  ? ALL_GAME_TYPES.length
+                  : ALL_GAME_TYPES.filter((id) => GAME_CATALOG[id].category === cat.id).length;
+              const active = gameCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setGameCategory(cat.id)}
+                  className={`min-h-[38px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                      : 'border-[#E4E4E7] bg-[#F8FAFC] text-[#52525B] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626]'
+                  }`}
+                >
+                  {cat.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-xl border border-[#E4E4E7] bg-[#F8FAFC] p-1">
+            {GAME_LOGO_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setGameLogoMode(m.id)}
+                className={`min-h-[34px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                  gameLogoMode === m.id
+                    ? 'bg-[#18181B] text-white'
+                    : 'text-[#52525B] hover:text-[#18181B]'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 19 Game Brand Identity Spec Cards */}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {visibleGameIds.map((gameId) => {
+            const meta = GAME_CATALOG[gameId];
+            const brand = GAME_BRAND_REGISTRY[gameId];
+            const swatches = [
+              { label: 'Nền khối', hex: brand.palette.badgeBg },
+              { label: 'Chủ đạo', hex: brand.palette.primary },
+              { label: 'Điểm nhấn', hex: brand.palette.secondary },
+              { label: 'Nền nhãn', hex: brand.palette.surface },
+            ];
+
+            return (
+              <Card key={gameId} className="overflow-hidden flex flex-col justify-between">
+                <div>
+                  {/* Specimen Stage */}
+                  <div
+                    className="flex items-center justify-between gap-4 border-b border-[#E4E4E7] px-5 py-5"
+                    style={{
+                      backgroundColor:
+                        gameLogoMode === 'monochrome'
+                          ? '#18181B'
+                          : gameLogoMode === 'inverted-mono'
+                          ? brand.palette.primary
+                          : brand.palette.surface,
+                    }}
+                  >
+                    <GameLogo
+                      gameType={gameId}
+                      variant={gameLogoMode}
+                      size={76}
+                      className={gameLogoMode === 'monochrome' ? 'text-white shrink-0' : 'shrink-0'}
+                    />
+
+                    {/* Multi-Scale Legibility Strip */}
+                    <div className="flex flex-col items-end gap-2">
+                      <span
+                        className="font-mono-code rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wider"
+                        style={
+                          gameLogoMode === 'badge'
+                            ? {
+                                backgroundColor: '#FFFFFF',
+                                color: brand.palette.ink,
+                                border: `1px solid ${brand.palette.border}`,
+                              }
+                            : {
+                                backgroundColor: '#FFFFFF',
+                                color: '#18181B',
+                              }
+                        }
+                      >
+                        MÃ {meta.roomPrefix}
+                      </span>
+                      <div className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-2.5 py-1.5">
+                        <GameLogo gameType={gameId} variant="badge" size={28} decorative />
+                        <GameLogo gameType={gameId} variant="inverted-mono" size={24} decorative />
+                        <GameLogo
+                          gameType={gameId}
+                          variant="monochrome"
+                          size={20}
+                          decorative
+                          className="text-[#18181B]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Brand Metadata */}
+                  <div className="p-5 flex flex-col gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-extrabold text-[#18181B]">{meta.name}</h3>
+                        <span
+                          className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: brand.palette.surface,
+                            borderColor: brand.palette.border,
+                            color: brand.palette.ink,
+                          }}
+                        >
+                          {brand.editionTag}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs font-bold text-[#18181B]">
+                        Biểu tượng: {brand.emblemTitle}
+                      </p>
+                      <p className="mt-1 text-xs text-[#52525B] leading-relaxed">
+                        {brand.motifLabel}
+                      </p>
+                    </div>
+
+                    {/* 4-Color Solid Swatches */}
+                    <div className="grid grid-cols-4 gap-1.5 pt-1">
+                      {swatches.map((sw) => {
+                        const keyId = `${gameId}-${sw.hex}`;
+                        const isCopied = copiedHex === keyId;
+                        return (
+                          <button
+                            key={sw.label}
+                            type="button"
+                            onClick={() => handleCopyHex(sw.hex, keyId)}
+                            title={`Sao chép ${sw.hex} (${sw.label})`}
+                            className="flex flex-col items-start gap-1 rounded-lg border border-[#E4E4E7] bg-[#F8FAFC] p-1.5 text-left hover:border-[#DC2626] transition-colors cursor-pointer"
+                          >
+                            <span
+                              className="h-5 w-full rounded-md border border-black/10"
+                              style={{ backgroundColor: sw.hex }}
+                            />
+                            <span className="font-mono-code text-[10px] font-bold text-[#18181B] truncate w-full">
+                              {isCopied ? 'Đã chép' : sw.hex}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* SVG Download Footer */}
+                <div className="px-5 pb-5 pt-0">
+                  <a
+                    href={brand.svgFile}
+                    download={`fast-games-${gameId}.svg`}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#E4E4E7] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#18181B] hover:border-[#DC2626] hover:bg-[#FEF2F2] hover:text-[#DC2626] transition-colors"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải Logo {meta.name} (SVG)
+                  </a>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 3: Solid Color System */}
       <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 text-[#DC2626] text-xs font-bold uppercase tracking-wider">
             <Palette className="h-4 w-4" />
-            <span>02 · Hệ Màu Đơn Sắc Phẳng</span>
+            <span>03 · Hệ Màu Đơn Sắc Nền Tảng</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#18181B]">
             Bảng Màu Đỏ – Trắng Chủ Đạo (Zero Gradients)
@@ -514,12 +740,12 @@ export function BrandIdentityPage({ onBackToLobby }: BrandIdentityPageProps) {
         </div>
       </section>
 
-      {/* Section 3: Typography */}
+      {/* Section 4: Typography */}
       <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 text-[#DC2626] text-xs font-bold uppercase tracking-wider">
             <Type className="h-4 w-4" />
-            <span>03 · Hệ Thống Chữ (Typography)</span>
+            <span>04 · Hệ Thống Chữ (Typography)</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#18181B]">
             Be Vietnam Pro &amp; JetBrains Mono
@@ -569,11 +795,11 @@ export function BrandIdentityPage({ onBackToLobby }: BrandIdentityPageProps) {
         </div>
       </section>
 
-      {/* Section 4: UI Components & Real-World Mockups */}
+      {/* Section 5: UI Components & Real-World Mockups */}
       <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-xl sm:text-2xl font-bold text-[#18181B]">
-            04 · Ứng Dụng Thành Phần Giao Diện &amp; Thực Tế
+            05 · Ứng Dụng Thành Phần Giao Diện &amp; Thực Tế
           </h2>
           <p className="text-sm text-[#52525B]">
             Các nút bấm, thẻ mời phòng và biểu tượng ứng dụng áp dụng đồng bộ hệ màu Đỏ – Trắng phẳng.

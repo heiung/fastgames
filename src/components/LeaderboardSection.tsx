@@ -11,6 +11,7 @@ import {
 import { Card, CardContent, CardHeader } from './ui/card';
 import { Button } from './ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { GameLogo } from './GameLogo';
 
 const FILTER_OPTIONS: { id: GameType | 'all'; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
@@ -79,13 +80,22 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
             key={opt.id}
             type="button"
             onClick={() => setGameFilter(opt.id)}
-            className={`min-h-[44px] sm:min-h-[38px] rounded-xl border px-3.5 text-xs font-semibold transition-all duration-200 active:scale-95 cursor-pointer ${
+            className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all duration-200 active:scale-95 cursor-pointer ${
               gameFilter === opt.id
                 ? 'border-[#DC2626] bg-[#DC2626] text-white shadow-sm'
                 : 'border-[#E5E5E5] bg-white text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA]'
             }`}
           >
-            {opt.label}
+            {opt.id !== 'all' && (
+              <GameLogo
+                gameType={opt.id}
+                variant={gameFilter === opt.id ? 'monochrome' : 'badge'}
+                size={18}
+                decorative
+                className="h-[18px] w-[18px] shrink-0"
+              />
+            )}
+            <span>{opt.label}</span>
           </button>
         ))}
       </div>
@@ -148,12 +158,22 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                               <p className="font-semibold text-sm text-[#171717] truncate">
                                 {row.display_name}
                               </p>
-                              <p className="text-xs text-[#737373] truncate">
-                                {GAME_CATALOG[row.game_type]?.name ?? row.game_type} ·{' '}
-                                <span className="text-emerald-600 font-semibold">{row.wins}T</span>/
-                                <span className="text-[#DC2626] font-semibold">{row.losses}B</span>/
-                                <span>{row.draws}H</span>
-                              </p>
+                              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#737373] truncate">
+                                {GAME_CATALOG[row.game_type] && (
+                                  <GameLogo
+                                    gameType={row.game_type}
+                                    size={18}
+                                    decorative
+                                    className="h-[18px] w-[18px] shrink-0"
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {GAME_CATALOG[row.game_type]?.name ?? row.game_type} ·{' '}
+                                  <span className="text-emerald-600 font-semibold">{row.wins}T</span>/
+                                  <span className="text-[#DC2626] font-semibold">{row.losses}B</span>/
+                                  <span>{row.draws}H</span>
+                                </span>
+                              </div>
                             </div>
                           </div>
                           <span className="font-mono-code font-extrabold text-sm text-[#DC2626] shrink-0">
@@ -204,7 +224,19 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                                 {row.display_name}
                               </td>
                               <td className="py-3 pr-3 text-xs text-[#737373]">
-                                {GAME_CATALOG[row.game_type]?.name ?? row.game_type}
+                                <div className="inline-flex items-center gap-2">
+                                  {GAME_CATALOG[row.game_type] && (
+                                    <GameLogo
+                                      gameType={row.game_type}
+                                      size={20}
+                                      decorative
+                                      className="h-5 w-5 shrink-0"
+                                    />
+                                  )}
+                                  <span className="font-medium text-[#171717]">
+                                    {GAME_CATALOG[row.game_type]?.name ?? row.game_type}
+                                  </span>
+                                </div>
                               </td>
                               <td className="py-3 pr-3 text-right font-mono-code font-extrabold text-[#DC2626]">
                                 {row.elo}
@@ -253,8 +285,16 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                     >
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-[#171717]">
-                            {GAME_CATALOG[m.game_type]?.name ?? m.game_type}
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#171717]">
+                            {GAME_CATALOG[m.game_type] && (
+                              <GameLogo
+                                gameType={m.game_type}
+                                size={20}
+                                decorative
+                                className="h-5 w-5 shrink-0"
+                              />
+                            )}
+                            <span>{GAME_CATALOG[m.game_type]?.name ?? m.game_type}</span>
                           </span>
                           <span
                             className={`text-xs font-bold ${

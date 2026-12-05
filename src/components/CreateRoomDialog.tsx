@@ -11,6 +11,7 @@ import {
 import { generateRoomId, isValidRoomIdForGame } from '@shared/roomId';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
+import { GAME_BRAND_REGISTRY, GameLogo } from './GameLogo';
 
 interface CreateRoomDialogProps {
   open: boolean;
@@ -58,6 +59,7 @@ export function CreateRoomDialog({
 
   if (!meta || !gameType) return null;
 
+  const brand = GAME_BRAND_REGISTRY[gameType];
   const prefix = meta.roomPrefix;
   const fullRoomId = `${prefix}${roomDigits}`;
   const validRoom = roomDigits.length === 6 && isValidRoomIdForGame(fullRoomId, gameType);
@@ -89,13 +91,35 @@ export function CreateRoomDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg p-4 sm:p-6">
-        <DialogTitle>{meta.name}</DialogTitle>
-        <DialogDescription>
-          {meta.minPlayers === meta.maxPlayers
-            ? `${meta.minPlayers} người`
-            : `${meta.minPlayers}–${meta.maxPlayers} người`}{' '}
-          · {meta.dimension}
-        </DialogDescription>
+        <div className="flex items-start gap-3.5 pr-8 pb-4 border-b border-[#E5E5E5]">
+          <GameLogo
+            gameType={gameType}
+            size={52}
+            decorative
+            className="h-[52px] w-[52px] shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="pr-0 leading-tight">{meta.name}</DialogTitle>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span
+                className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: brand.palette.surface,
+                  borderColor: brand.palette.border,
+                  color: brand.palette.ink,
+                }}
+              >
+                {brand.editionTag}
+              </span>
+            </div>
+            <DialogDescription className="mt-1.5">
+              {meta.minPlayers === meta.maxPlayers
+                ? `${meta.minPlayers} người`
+                : `${meta.minPlayers}–${meta.maxPlayers} người`}{' '}
+              · {meta.dimension} · Mã {prefix}
+            </DialogDescription>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-5">
           {/* Play mode selector */}
