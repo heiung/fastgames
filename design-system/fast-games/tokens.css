@@ -1,0 +1,44 @@
+/* Design Tokens - Fast Games Brand Identity (Solid Red & White, Zero Gradients) */
+/* Synced with tokens.json & docs/brand-guidelines.md */
+
+/* === PRIMITIVES === */
+:root {
+  --fg-red-600: #DC2626;
+  --fg-red-700: #B91C1C;
+  --fg-red-800: #991B1B;
+  --fg-red-200: #FECACA;
+  --fg-red-50: #FEF2F2;
+  --fg-white: #FFFFFF;
+  --fg-canvas: #F8FAFC;
+  --fg-zinc-100: #F4F4F5;
+  --fg-zinc-200: #E4E4E7;
+  --fg-zinc-300: #D4D4D8;
+  --fg-zinc-600: #52525B;
+  --fg-zinc-900: #18181B;
+}
+
+/* === SEMANTIC === */
+:root {
+  --color-primary: var(--fg-red-600);
+  --color-primary-hover: var(--fg-red-700);
+  --color-on-primary: var(--fg-white);
+  --color-secondary: var(--fg-red-50);
+  --color-on-secondary: var(--fg-red-700);
+  --color-accent: var(--fg-zinc-900);
+  --color-on-accent: var(--fg-white);
+  --color-background: var(--fg-canvas);
+  --color-foreground: var(--fg-zinc-900);
+  --color-card: var(--fg-white);
+  --color-card-elevated: var(--fg-zinc-100);
+  --color-card-foreground: var(--fg-zinc-900);
+  --color-muted: var(--fg-zinc-100);
+  --color-muted-foreground: var(--fg-zinc-600);
+  --color-border: var(--fg-zinc-200);
+  --color-red-border: var(--fg-red-200);
+  --color-destructive: var(--fg-red-800);
+  --color-on-destructive: var(--fg-white);
+  --color-ring: var(--fg-red-600);
+  --font-heading: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
+  --font-body: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}

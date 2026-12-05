@@ -1,0 +1,1164 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  ArrowLeftRight,
+  CheckCircle2,
+  Compass,
+  Eye,
+  History,
+  RotateCcw,
+  Send,
+  Shield,
+  Skull,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import type { StandardGameViewProps } from '@shared/types';
+import type { CodenamesCardColor, CodenamesViewState } from '@shared/games/codenames';
+import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { Button } from '@/components/ui/button';
+import { VictoryCelebration } from '@/components/VictoryCelebration';
+import {
+  createFeltTexture,
+  createWoodTexture,
+  disposeSceneResources,
+} from '../threeHelpers';
+
+const COLOR_HEX: Record<CodenamesCardColor, { bg: string; border: string; label: string; badge: string }> = {
+  RED: { bg: '#B91C1C', border: '#EF4444', label: 'ĐIỆP VIÊN ĐỎ', badge: '#FCA5A5' },
+  BLUE: { bg: '#1D4ED8', border: '#3B82F6', label: 'ĐIỆP VIÊN XANH', badge: '#93C5FD' },
+  CIVILIAN: { bg: '#A88B63', border: '#D6BE96', label: 'DÂN THƯỜNG', badge: '#FEF3C7' },
+  ASSASSIN: { bg: '#111827', border: '#EF4444', label: 'SÁT THỦ', badge: '#F87171' },
+};
+
+function drawWrappedWord(
+  ctx: CanvasRenderingContext2D,
+  word: string,
+  cx: number,
+  cy: number,
+  maxWidth: number,
+  fontSize: number
+) {
+  ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const parts = word.split(' ');
+  const lines: string[] = [];
+  let line = '';
+  for (const part of parts) {
+    const test = line ? `${line} ${part}` : part;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = part;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+
+  const lineHeight = fontSize * 1.15;
+  const startY = cy - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((l, idx) => {
+    ctx.fillText(l, cx, startY + idx * lineHeight, maxWidth);
+  });
+}
+
+function createFrontCardTexture(
+  word: string,
+  index: number,
+  secretColor: CodenamesCardColor | null
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm ivory dossier cardstock
+  ctx.fillStyle = '#F7F1E3';
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Subtle paper vignette
+  const grad = ctx.createRadialGradient(256, 160, 40, 256, 160, 280);
+  grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(180,158,125,0.22)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Outer border — Spymaster gets subtle encrypted keycard rim
+  if (secretColor) {
+    const info = COLOR_HEX[secretColor];
+    ctx.strokeStyle = info.border;
+    ctx.lineWidth = 22;
+    ctx.strokeRect(11, 11, 490, 298);
+
+    // Subtle tinted inner wash for immediate keycard readability
+    ctx.fillStyle =
+      secretColor === 'RED'
+        ? 'rgba(220, 38, 38, 0.13)'
+        : secretColor === 'BLUE'
+        ? 'rgba(37, 99, 235, 0.14)'
+        : secretColor === 'ASSASSIN'
+        ? 'rgba(15, 23, 42, 0.28)'
+        : 'rgba(180, 145, 95, 0.12)';
+    ctx.fillRect(22, 22, 468, 276);
+
+    // Encrypted cipher badge top-right
+    ctx.fillStyle = info.bg;
+    ctx.beginPath();
+    ctx.roundRect(356, 28, 126, 36, 10);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      secretColor === 'RED'
+        ? 'ĐỘI ĐỎ'
+        : secretColor === 'BLUE'
+        ? 'ĐỘI XANH'
+        : secretColor === 'ASSASSIN'
+        ? 'SÁT THỦ'
+        : 'DÂN',
+      419,
+      47
+    );
+  } else {
+    ctx.strokeStyle = '#C7B89E';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 492, 300);
+  }
+
+  // Inner dossier hairline frame
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(26, 26, 460, 268);
+
+  // Top-left dossier code stamp
+  ctx.fillStyle = '#64748B';
+  ctx.font = '700 20px ui-monospace, SFMono-Regular, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`FILE-${String(index + 1).padStart(2, '0')}`, 38, 36);
+
+  // Divider bar
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.16)';
+  ctx.fillRect(40, 76, 432, 3);
+
+  // Crisp inner white nameplate strip
+  ctx.fillStyle = '#FFFDF8';
+  ctx.beginPath();
+  ctx.roundRect(38, 100, 436, 168, 14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Vietnamese word
+  ctx.fillStyle = '#0F172A';
+  const fontSize = word.length > 13 ? 42 : word.length > 9 ? 48 : 54;
+  drawWrappedWord(ctx, word, 256, 184, 404, fontSize);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createRevealedCardTexture(
+  word: string,
+  color: CodenamesCardColor
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+  const info = COLOR_HEX[color];
+
+  // Since card flips 180 deg around X, flip canvas vertically so text reads upright!
+  ctx.save();
+  ctx.translate(0, 320);
+  ctx.scale(1, -1);
+
+  ctx.fillStyle = info.bg;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Subtle diagonal tactical stripes
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 14;
+  for (let x = -320; x < 700; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 320, 320);
+    ctx.stroke();
+  }
+
+  // Border frame
+  ctx.strokeStyle = info.border;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(12, 12, 488, 296);
+
+  // Center emblem
+  ctx.save();
+  ctx.translate(256, 118);
+  if (color === 'ASSASSIN') {
+    // Stylized geometric skull silhouette
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(0, -10, 44, Math.PI, 0, false);
+    ctx.lineTo(36, 20);
+    ctx.lineTo(22, 26);
+    ctx.lineTo(22, 42);
+    ctx.lineTo(-22, 42);
+    ctx.lineTo(-22, 26);
+    ctx.lineTo(-36, 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.arc(-15, -4, 10, 0, Math.PI * 2);
+    ctx.arc(15, -4, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(-6, 20);
+    ctx.lineTo(6, 20);
+    ctx.closePath();
+    ctx.fill();
+  } else if (color === 'CIVILIAN') {
+    // Civilian badge circle + chevron
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 40, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.arc(0, -10, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 24, 22, Math.PI, 0, false);
+    ctx.fill();
+  } else {
+    // Shield emblem for Red/Blue operative
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, -46);
+    ctx.lineTo(42, -26);
+    ctx.lineTo(34, 18);
+    ctx.lineTo(0, 44);
+    ctx.lineTo(-34, 18);
+    ctx.lineTo(-42, -26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Inner star
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 18 : 8;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Role banner
+  ctx.fillStyle = info.badge;
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(info.label, 256, 198);
+
+  // Word ribbon at bottom so players still see the revealed word
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.roundRect(42, 224, 428, 62, 12);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  const fontSize = word.length > 13 ? 30 : 34;
+  drawWrappedWord(ctx, word, 256, 256, 396, fontSize);
+
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+interface CardMeshRecord {
+  index: number;
+  mesh: THREE.Mesh;
+  materials: THREE.MeshStandardMaterial[];
+  baseX: number;
+  baseZ: number;
+  flipProgress: number;
+  targetFlip: number;
+  frontKey: string;
+  backKey: string;
+}
+
+export function Codenames3DView({
+  room,
+  myPlayerId,
+  speakingIds = {},
+  onAction,
+  onRematch,
+}: StandardGameViewProps) {
+  const state = room.gameState as CodenamesViewState | null;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const cardRecordsRef = useRef<CardMeshRecord[]>([]);
+  const hoveredIndexRef = useRef<number | null>(null);
+  const stateRef = useRef<CodenamesViewState | null>(state);
+  const onActionRef = useRef(onAction);
+
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [clueWord, setClueWord] = useState('');
+  const [clueCount, setClueCount] = useState<number>(2);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showRoster, setShowRoster] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+
+  stateRef.current = state;
+  onActionRef.current = onAction;
+
+  const prevWinnerRef = useRef<string | null>(null);
+  useEffect(() => {
+    const win = state?.winnerTeam ?? null;
+    if (win && win !== prevWinnerRef.current) {
+      playWinSfx();
+    }
+    prevWinnerRef.current = win;
+  }, [state?.winnerTeam]);
+
+  const myPlayer = useMemo(
+    () => state?.players.find((p) => p.playerId === myPlayerId) ?? null,
+    [state?.players, myPlayerId]
+  );
+
+  const canSwapPreGame =
+    !!state &&
+    state.phase === 'SPYMASTER_CLUE' &&
+    state.clueHistory.length === 0 &&
+    !state.currentClue &&
+    !!myPlayer;
+
+  const isMySpymasterTurn =
+    !!state &&
+    state.phase === 'SPYMASTER_CLUE' &&
+    myPlayer?.team === state.currentTeam &&
+    myPlayer?.role === 'SPYMASTER';
+
+  const teamHasOperative = useMemo(() => {
+    if (!state) return true;
+    return state.players.some(
+      (p) => p.team === state.currentTeam && p.role === 'OPERATIVE'
+    );
+  }, [state]);
+
+  const isMyOperativeTurn =
+    !!state &&
+    state.phase === 'OPERATIVE_GUESS' &&
+    myPlayer?.team === state.currentTeam &&
+    (myPlayer?.role === 'OPERATIVE' || !teamHasOperative);
+
+  const handleAction = useCallback(
+    async (payload: Record<string, unknown>) => {
+      if (busy) return;
+      setBusy(true);
+      setErrorMsg(null);
+      try {
+        const err = await onActionRef.current(payload);
+        if (err) {
+          setErrorMsg(err);
+        } else {
+          playMoveSfx();
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy]
+  );
+
+  const handleSubmitClue = useCallback(async () => {
+    const cleaned = clueWord.trim();
+    if (!cleaned) {
+      setErrorMsg('Nhập 1 từ gợi ý cho đội của bạn.');
+      return;
+    }
+    await handleAction({ type: 'GIVE_CLUE', word: cleaned, count: clueCount });
+    setClueWord('');
+  }, [clueWord, clueCount, handleAction]);
+
+  const resetCamera = useCallback(() => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    cameraRef.current.position.set(0, 12.2, 7.6);
+    controlsRef.current.target.set(0, 0.1, 0.2);
+    controlsRef.current.update();
+  }, []);
+
+  // Sync card textures & flip targets when state updates
+  const syncCardsToScene = useCallback((view: CodenamesViewState) => {
+    const records = cardRecordsRef.current;
+    if (records.length !== 25) return;
+
+    for (const card of view.cards) {
+      const rec = records[card.index];
+      if (!rec) continue;
+
+      const secretColor = !card.revealed ? card.color : null;
+      const frontKey = `${card.word}|${secretColor ?? 'NONE'}`;
+      if (rec.frontKey !== frontKey) {
+        const oldMap = rec.materials[2].map;
+        rec.materials[2].map = createFrontCardTexture(card.word, card.index, secretColor);
+        rec.materials[2].needsUpdate = true;
+        oldMap?.dispose();
+        rec.frontKey = frontKey;
+      }
+
+      if (card.revealed && card.color) {
+        const backKey = `${card.word}|${card.color}`;
+        if (rec.backKey !== backKey) {
+          const oldBack = rec.materials[3].map;
+          rec.materials[3].map = createRevealedCardTexture(card.word, card.color);
+          rec.materials[3].needsUpdate = true;
+          oldBack?.dispose();
+          rec.backKey = backKey;
+        }
+        rec.targetFlip = 1;
+        // Tint card rim subtly to revealed team color
+        const rimColor = COLOR_HEX[card.color].border;
+        for (const idx of [0, 1, 4, 5]) {
+          rec.materials[idx].color.set(rimColor);
+        }
+      } else {
+        rec.targetFlip = 0;
+        const rimHex = secretColor ? COLOR_HEX[secretColor].border : '#CBD5E1';
+        for (const idx of [0, 1, 4, 5]) {
+          rec.materials[idx].color.set(rimHex);
+        }
+      }
+    }
+  }, []);
+
+  // Build Three.js Intelligence Briefing Table
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0B1220');
+    scene.fog = new THREE.Fog('#0B1220', 22, 42);
+
+    const width = Math.max(container.clientWidth, 320);
+    const height = Math.max(container.clientHeight, 320);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80);
+    camera.position.set(0, 12.2, 7.6);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.1, 0.2);
+    controls.minDistance = 6.5;
+    controls.maxDistance = 20;
+    controls.maxPolarAngle = Math.PI / 2.25;
+    controls.minPolarAngle = 0.22;
+    controls.update();
+    controlsRef.current = controls;
+
+    // Lighting — intelligence briefing desk aesthetic
+    const hemi = new THREE.HemisphereLight('#DBEAFE', '#1E293B', 0.78);
+    scene.add(hemi);
+
+    const overheadSpot = new THREE.SpotLight('#FFF7ED', 2.4, 35, Math.PI / 3.4, 0.48, 1.1);
+    overheadSpot.position.set(0, 14, 2.5);
+    overheadSpot.castShadow = true;
+    overheadSpot.shadow.mapSize.set(1024, 1024);
+    overheadSpot.shadow.bias = -0.0005;
+    scene.add(overheadSpot);
+
+    const coolRim = new THREE.DirectionalLight('#60A5FA', 0.55);
+    coolRim.position.set(-10, 8, -8);
+    scene.add(coolRim);
+
+    const warmRim = new THREE.DirectionalLight('#F97316', 0.35);
+    warmRim.position.set(10, 6, 8);
+    scene.add(warmRim);
+
+    // Table structure: walnut rim + navy tactical felt surface
+    const woodTex = createWoodTexture('#3E2213', '#1F0F07', 2, 17);
+    const woodMat = new THREE.MeshStandardMaterial({
+      map: woodTex,
+      roughness: 0.45,
+      metalness: 0.08,
+    });
+    const feltTex = createFeltTexture('#102338', '#091524', 3);
+    const feltMat = new THREE.MeshStandardMaterial({
+      map: feltTex,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: '#D4A54A',
+      roughness: 0.3,
+      metalness: 0.78,
+    });
+
+    const tableBase = new THREE.Mesh(
+      new RoundedBoxGeometry(14.8, 0.65, 10.6, 3, 0.16),
+      woodMat
+    );
+    tableBase.position.y = -0.35;
+    tableBase.receiveShadow = true;
+    scene.add(tableBase);
+
+    const feltSurface = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.08, 9.4), feltMat);
+    feltSurface.position.y = -0.01;
+    feltSurface.receiveShadow = true;
+    scene.add(feltSurface);
+
+    // Brass inlay strips & corner pins
+    for (const [cx, cz] of [
+      [-6.85, -4.75],
+      [6.85, -4.75],
+      [-6.85, 4.75],
+      [6.85, 4.75],
+    ]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16), brassMat);
+      pin.position.set(cx, 0.02, cz);
+      scene.add(pin);
+    }
+
+    // Subtle tactical grid lines etched on table
+    const gridMat = new THREE.LineBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.12,
+    });
+    const gridPoints: THREE.Vector3[] = [];
+    for (let x = -6.2; x <= 6.2; x += 2.48) {
+      gridPoints.push(new THREE.Vector3(x, 0.035, -4.2), new THREE.Vector3(x, 0.035, 4.2));
+    }
+    for (let z = -4.2; z <= 4.2; z += 1.68) {
+      gridPoints.push(new THREE.Vector3(-6.2, 0.035, z), new THREE.Vector3(6.2, 0.035, z));
+    }
+    const gridGeo = new THREE.BufferGeometry().setFromPoints(gridPoints);
+    scene.add(new THREE.LineSegments(gridGeo, gridMat));
+
+    // Create 5x5 clickable beveled 3D dossier cards
+    const cardGeo = new RoundedBoxGeometry(2.18, 0.12, 1.38, 2, 0.035);
+    const totalVerts = cardGeo.attributes.position.count;
+    const vertsPerFace = totalVerts / 6;
+    cardGeo.clearGroups();
+    for (let f = 0; f < 6; f++) {
+      cardGeo.addGroup(f * vertsPerFace, vertsPerFace, f);
+    }
+
+    const records: CardMeshRecord[] = [];
+    const clickableMeshes: THREE.Mesh[] = [];
+
+    for (let i = 0; i < 25; i++) {
+      const row = Math.floor(i / 5);
+      const col = i % 5;
+      const x = (col - 2) * 2.46;
+      const z = (row - 2) * 1.64;
+
+      const edgeMat = new THREE.MeshStandardMaterial({
+        color: '#CBD5E1',
+        roughness: 0.45,
+        metalness: 0.12,
+      });
+      const frontMat = new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        roughness: 0.35,
+        metalness: 0.04,
+      });
+      const backMat = new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        roughness: 0.35,
+        metalness: 0.08,
+      });
+      const materials = [edgeMat, edgeMat.clone(), frontMat, backMat, edgeMat.clone(), edgeMat.clone()];
+
+      const mesh = new THREE.Mesh(cardGeo, materials);
+      mesh.position.set(x, 0.1, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = { cardIndex: i };
+      scene.add(mesh);
+
+      clickableMeshes.push(mesh);
+      records.push({
+        index: i,
+        mesh,
+        materials,
+        baseX: x,
+        baseZ: z,
+        flipProgress: 0,
+        targetFlip: 0,
+        frontKey: '',
+        backKey: '',
+      });
+    }
+
+    cardRecordsRef.current = records;
+    if (stateRef.current) {
+      syncCardsToScene(stateRef.current);
+      // Immediately snap initial revealed cards without unnecessary spin
+      for (const rec of records) {
+        rec.flipProgress = rec.targetFlip;
+        rec.mesh.rotation.x = rec.flipProgress * Math.PI;
+      }
+    }
+
+    // Raycasting with < 6px drag-vs-click guard
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
+    const getCardAtEvent = (e: PointerEvent): number | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length === 0) return null;
+      const idx = hits[0].object.userData.cardIndex;
+      return typeof idx === 'number' ? idx : null;
+    };
+
+    const canClickCard = (idx: number): boolean => {
+      const cur = stateRef.current;
+      if (!cur || cur.phase !== 'OPERATIVE_GUESS') return false;
+      const me = cur.players.find((p) => p.playerId === myPlayerId);
+      if (!me || me.team !== cur.currentTeam) return false;
+      const hasOp = cur.players.some((p) => p.team === cur.currentTeam && p.role === 'OPERATIVE');
+      if (hasOp && me.role !== 'OPERATIVE') return false;
+      const c = cur.cards[idx];
+      return !!c && !c.revealed;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const idx = getCardAtEvent(e);
+      if (idx !== null && canClickCard(idx)) {
+        hoveredIndexRef.current = idx;
+        renderer.domElement.style.cursor = 'pointer';
+      } else {
+        hoveredIndexRef.current = null;
+        renderer.domElement.style.cursor = 'grab';
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (dist >= 6) return;
+      const idx = getCardAtEvent(e);
+      if (idx !== null && canClickCard(idx)) {
+        onActionRef.current({ type: 'GUESS_CARD', index: idx }).then((err) => {
+          if (err) setErrorMsg(err);
+          else {
+            setErrorMsg(null);
+            playMoveSfx();
+          }
+        });
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // ResizeObserver immediate render
+    const resize = () => {
+      const w = Math.max(container.clientWidth, 280);
+      const h = Math.max(container.clientHeight, 280);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.render(scene, camera);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const hov = hoveredIndexRef.current;
+      for (const rec of records) {
+        const diff = rec.targetFlip - rec.flipProgress;
+        if (Math.abs(diff) > 0.002) {
+          rec.flipProgress += diff * Math.min(1, dt * 7.5);
+        } else {
+          rec.flipProgress = rec.targetFlip;
+        }
+        rec.mesh.rotation.x = rec.flipProgress * Math.PI;
+
+        const flipArc = Math.sin(rec.flipProgress * Math.PI) * 0.72;
+        const hoverLift = hov === rec.index && rec.targetFlip === 0 ? 0.18 : 0;
+        const targetY = 0.1 + flipArc + hoverLift;
+        rec.mesh.position.y += (targetY - rec.mesh.position.y) * Math.min(1, dt * 14);
+
+        // Subtle emissive highlight on hover
+        const frontMat = rec.materials[2];
+        if (hov === rec.index && rec.targetFlip === 0) {
+          frontMat.emissive.set('#38BDF8');
+          frontMat.emissiveIntensity = 0.18;
+        } else {
+          frontMat.emissive.set('#000000');
+          frontMat.emissiveIntensity = 0;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      disposeSceneResources(scene);
+      renderer.dispose();
+      cardRecordsRef.current = [];
+    };
+  }, [myPlayerId, syncCardsToScene]);
+
+  useEffect(() => {
+    if (state) {
+      syncCardsToScene(state);
+    }
+  }, [state, syncCardsToScene]);
+
+  if (!state) {
+    return (
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
+        Đang tải bàn Mật Danh 3D...
+      </div>
+    );
+  }
+
+  const activeTeamName = state.currentTeam === 'RED' ? 'Đội Đỏ' : 'Đội Xanh';
+  const redPlayers = state.players.filter((p) => p.team === 'RED');
+  const bluePlayers = state.players.filter((p) => p.team === 'BLUE');
+
+  return (
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+      {/* 3D Canvas or graceful 2D fallback */}
+      {!webglFailed ? (
+        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 pt-20 pb-24 overflow-y-auto bg-[#0F1C2E]">
+          <div className="grid grid-cols-5 gap-2 w-full max-w-2xl">
+            {state.cards.map((card) => {
+              const showBg = card.revealed && card.color;
+              const borderHex = card.color ? COLOR_HEX[card.color].border : '#475569';
+              const bgHex = showBg && card.color ? COLOR_HEX[card.color].bg : '#F7F1E3';
+              const clickable = isMyOperativeTurn && !card.revealed;
+              return (
+                <button
+                  key={card.index}
+                  type="button"
+                  disabled={!clickable || busy}
+                  onClick={() => handleAction({ type: 'GUESS_CARD', index: card.index })}
+                  style={{ borderColor: borderHex, backgroundColor: bgHex }}
+                  className={`rounded-lg border-2 px-1.5 py-3 text-center text-[11px] sm:text-xs font-extrabold transition ${
+                    showBg ? 'text-white' : 'text-slate-900'
+                  } ${clickable ? 'cursor-pointer hover:scale-[1.03]' : 'cursor-default'}`}
+                >
+                  {card.word}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Top HUD Bar */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+        {/* Team Score Counters */}
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/80 px-3 py-2 backdrop-blur-md shadow-lg">
+          <div
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${
+              state.currentTeam === 'RED' && state.phase !== 'GAME_OVER'
+                ? 'bg-red-600 text-white ring-2 ring-red-300/60'
+                : 'bg-red-950/80 text-red-200 border border-red-500/30'
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>Đỏ: {state.remaining.RED}</span>
+          </div>
+          <div
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${
+              state.currentTeam === 'BLUE' && state.phase !== 'GAME_OVER'
+                ? 'bg-blue-600 text-white ring-2 ring-blue-300/60'
+                : 'bg-blue-950/80 text-blue-200 border border-blue-500/30'
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>Xanh: {state.remaining.BLUE}</span>
+          </div>
+          {myPlayer && (
+            <div className="hidden sm:flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-200">
+              <Eye className="h-3.5 w-3.5 text-amber-400" />
+              <span>
+                {myPlayer.team === 'RED' ? 'Đỏ' : 'Xanh'} ·{' '}
+                {myPlayer.role === 'SPYMASTER' ? 'Đội trưởng' : 'Điệp viên'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Center Active Clue Banner */}
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/85 px-3.5 py-2 text-xs text-slate-100 backdrop-blur-md shadow-lg">
+          {state.phase === 'GAME_OVER' ? (
+            <span className="flex items-center gap-1.5 font-bold text-amber-300">
+              <Trophy className="h-4 w-4" />
+              {state.winnerTeam === 'RED' ? 'Đội Đỏ chiến thắng' : 'Đội Xanh chiến thắng'}
+            </span>
+          ) : state.currentClue ? (
+            <div className="flex items-center gap-2">
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase ${
+                  state.currentClue.team === 'RED'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-blue-600 text-white'
+                }`}
+              >
+                Gợi ý
+              </span>
+              <span className="text-sm font-black tracking-wide text-amber-300">
+                {state.currentClue.word}
+              </span>
+              <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono text-xs font-extrabold text-white">
+                {state.currentClue.count}
+              </span>
+              <span className="text-[11px] text-slate-300">
+                ({state.guessesMadeThisTurn}/{state.maxGuessesThisTurn === 25 ? '∞' : state.maxGuessesThisTurn})
+              </span>
+            </div>
+          ) : (
+            <span className="font-semibold text-slate-200">
+              Chờ Đội trưởng <strong className={state.currentTeam === 'RED' ? 'text-red-400' : 'text-blue-400'}>{activeTeamName}</strong> ra mật mã...
+            </span>
+          )}
+        </div>
+
+        {/* Right Utility Buttons */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShowRoster((v) => !v);
+              setShowHistory(false);
+            }}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/80 px-2.5 text-xs font-semibold text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+            title="Danh sách đội"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Đội hình</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowHistory((v) => !v);
+              setShowRoster(false);
+            }}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/80 px-2.5 text-xs font-semibold text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+            title="Lịch sử gợi ý"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Lịch sử</span>
+          </button>
+          {!webglFailed && (
+            <button
+              type="button"
+              onClick={resetCamera}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-slate-950/80 text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+              title="Đặt lại góc nhìn 3D"
+            >
+              <Compass className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Team Roster Drawer */}
+      {showRoster && (
+        <div className="absolute right-3 top-16 z-30 w-72 rounded-xl border border-white/15 bg-slate-950/92 p-3 text-xs text-slate-200 backdrop-blur-md shadow-2xl">
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+            <span className="font-bold text-white">Đội hình Điệp viên</span>
+            <button
+              type="button"
+              onClick={() => setShowRoster(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-1">
+              <div className="font-bold text-red-400">ĐỘI ĐỎ ({redPlayers.length})</div>
+              {redPlayers.map((p) => (
+                <div
+                  key={p.playerId}
+                  className={`flex items-center justify-between rounded-lg px-2 py-1 ${
+                    speakingIds[p.playerId]
+                      ? 'bg-emerald-500/20 ring-1 ring-emerald-400'
+                      : 'bg-white/5'
+                  }`}
+                >
+                  <span className="truncate font-medium">{p.name}</span>
+                  <span className="ml-1 shrink-0 text-[10px] font-bold text-amber-300">
+                    {p.role === 'SPYMASTER' ? 'ĐT' : 'ĐV'}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-1">
+              <div className="font-bold text-blue-400">ĐỘI XANH ({bluePlayers.length})</div>
+              {bluePlayers.map((p) => (
+                <div
+                  key={p.playerId}
+                  className={`flex items-center justify-between rounded-lg px-2 py-1 ${
+                    speakingIds[p.playerId]
+                      ? 'bg-emerald-500/20 ring-1 ring-emerald-400'
+                      : 'bg-white/5'
+                  }`}
+                >
+                  <span className="truncate font-medium">{p.name}</span>
+                  <span className="ml-1 shrink-0 text-[10px] font-bold text-amber-300">
+                    {p.role === 'SPYMASTER' ? 'ĐT' : 'ĐV'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {canSwapPreGame && (
+            <div className="mt-3 flex gap-2 border-t border-white/10 pt-2.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleAction({ type: 'SWITCH_ROLE' })}
+                className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-amber-500/20 border border-amber-400/40 px-2 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30 cursor-pointer"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Đổi vai ĐT/ĐV
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleAction({ type: 'SWITCH_TEAM' })}
+                className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/10 border border-white/15 px-2 py-1.5 text-[11px] font-bold text-white hover:bg-white/20 cursor-pointer"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Đổi đội
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Clue History Drawer */}
+      {showHistory && (
+        <div className="absolute right-3 top-16 z-30 w-64 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-slate-950/92 p-3 text-xs text-slate-200 backdrop-blur-md shadow-2xl">
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+            <span className="font-bold text-white">Nhật ký gợi ý</span>
+            <button
+              type="button"
+              onClick={() => setShowHistory(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {state.clueHistory.length === 0 ? (
+            <p className="text-slate-400">Chưa có gợi ý nào trong ván này.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {state.clueHistory.map((item, idx) => (
+                <div
+                  key={`${item.word}-${idx}`}
+                  className="flex items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5"
+                >
+                  <span
+                    className={`font-bold ${
+                      item.team === 'RED' ? 'text-red-400' : 'text-blue-400'
+                    }`}
+                  >
+                    {item.word}
+                  </span>
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                    {item.count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Error Toast */}
+      {errorMsg && (
+        <div className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-red-400/50 bg-red-950/95 px-4 py-2 text-xs font-semibold text-red-100 shadow-xl backdrop-blur-md">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Bottom Diegetic Action Bar */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
+        {state.phase === 'GAME_OVER' ? (
+          <div className="pointer-events-auto flex w-full max-w-xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-slate-950/92 px-4 py-3 text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                {state.winReason?.includes('Sát Thủ') ? (
+                  <Skull className="h-5 w-5 text-red-400" />
+                ) : (
+                  <Trophy className="h-5 w-5" />
+                )}
+              </div>
+              <div>
+                <div className="text-sm font-extrabold text-white">
+                  {state.winnerTeam === 'RED' ? 'ĐỘI ĐỎ CHIẾN THẮNG' : 'ĐỘI XANH CHIẾN THẮNG'}
+                </div>
+                <div className="text-xs text-slate-300">{state.winReason}</div>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => onRematch()}>
+              <RotateCcw className="h-4 w-4" />
+              Chơi ván mới
+            </Button>
+          </div>
+        ) : isMySpymasterTurn ? (
+          <div className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-amber-400/35 bg-slate-950/90 p-2.5 backdrop-blur-md shadow-2xl">
+            <input
+              type="text"
+              value={clueWord}
+              onChange={(e) => setClueWord(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSubmitClue();
+              }}
+              placeholder="Nhập 1 từ gợi ý bí mật..."
+              maxLength={32}
+              className="min-w-[150px] flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs sm:text-sm font-semibold text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+            />
+            <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-slate-900 px-2 py-1">
+              <span className="text-[11px] font-semibold text-slate-400">Số thẻ:</span>
+              <select
+                aria-label="Số lượng thẻ gợi ý"
+                value={clueCount}
+                onChange={(e) => setClueCount(Number(e.target.value))}
+                className="bg-transparent text-xs sm:text-sm font-bold text-amber-300 focus:outline-none cursor-pointer"
+              >
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                  <option key={n} value={n} className="bg-slate-900 text-white">
+                    {n === 0 ? '0 (Không giới hạn)' : String(n)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button size="sm" disabled={busy || !clueWord.trim()} onClick={handleSubmitClue}>
+              <Send className="h-3.5 w-3.5" />
+              Gửi gợi ý
+            </Button>
+            {canSwapPreGame && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleAction({ type: 'SWITCH_ROLE' })}
+                className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-semibold text-slate-300 hover:bg-white/15 cursor-pointer"
+              >
+                Nhường ĐT
+              </button>
+            )}
+          </div>
+        ) : isMyOperativeTurn ? (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-sky-400/35 bg-slate-950/90 px-4 py-2.5 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <span className="font-semibold text-sky-200">
+              Nhấp trực tiếp vào thẻ 3D trên bàn để giải mã mật danh!
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || state.guessesMadeThisTurn < 1}
+              onClick={() => handleAction({ type: 'END_GUESSING' })}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Kết thúc lượt ({state.guessesMadeThisTurn} đã đoán)
+            </Button>
+          </div>
+        ) : (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-white/10 bg-slate-950/80 px-4 py-2 text-xs text-slate-300 backdrop-blur-md">
+            <span>
+              {myPlayer?.role === 'SPYMASTER'
+                ? 'Bạn là Đội trưởng (viền màu trên bàn là bản đồ mật mã bí mật).'
+                : `Đang chờ ${activeTeamName} thực hiện lượt...`}
+            </span>
+            {canSwapPreGame && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleAction({ type: 'SWITCH_ROLE' })}
+                className="rounded-lg border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30 cursor-pointer"
+              >
+                Đổi vai ĐT/ĐV
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+    </div>
+  );
+}

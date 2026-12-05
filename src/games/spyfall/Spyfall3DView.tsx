@@ -1,0 +1,1099 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Compass,
+  Crosshair,
+  Eye,
+  EyeOff,
+  FileText,
+  MapPin,
+  Mic,
+  RotateCcw,
+  ShieldAlert,
+  Trophy,
+  UserCheck,
+  Vote,
+  X,
+} from 'lucide-react';
+import type { StandardGameViewProps } from '@shared/types';
+import type { SpyfallViewState } from '@shared/games/spyfall';
+import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { Button } from '@/components/ui/button';
+import { VictoryCelebration } from '@/components/VictoryCelebration';
+import {
+  createBadgeTexture,
+  createFeltTexture,
+  createWoodTexture,
+  disposeSceneResources,
+} from '../threeHelpers';
+
+function formatCountdown(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function buildTrenchcoatAgent(colorHex: string, name: string): {
+  group: THREE.Group;
+  ringMesh: THREE.Mesh;
+  ringMat: THREE.MeshStandardMaterial;
+  voiceRingMesh: THREE.Mesh;
+  voiceRingMat: THREE.MeshStandardMaterial;
+  hitMesh: THREE.Mesh;
+} {
+  const group = new THREE.Group();
+
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: '#2B2F3A',
+    roughness: 0.78,
+    metalness: 0.06,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: colorHex || '#38BDF8',
+    roughness: 0.45,
+    metalness: 0.18,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: '#E6C7A8',
+    roughness: 0.7,
+  });
+  const hatMat = new THREE.MeshStandardMaterial({
+    color: '#181B22',
+    roughness: 0.65,
+  });
+
+  // Base pedestal ring (highlights active questioner / accused / selected)
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: colorHex || '#38BDF8',
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    roughness: 0.35,
+    metalness: 0.4,
+  });
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 12, 32), ringMat);
+  ringMesh.rotation.x = Math.PI / 2;
+  ringMesh.position.y = 0.06;
+  group.add(ringMesh);
+
+  // Voice speaking ring
+  const voiceRingMat = new THREE.MeshStandardMaterial({
+    color: '#22C55E',
+    emissive: '#22C55E',
+    emissiveIntensity: 1.5,
+    transparent: true,
+    opacity: 0,
+  });
+  const voiceRingMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(0.76, 0.04, 10, 32),
+    voiceRingMat
+  );
+  voiceRingMesh.rotation.x = Math.PI / 2;
+  voiceRingMesh.position.y = 0.08;
+  group.add(voiceRingMesh);
+
+  // Trenchcoat torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 1.05, 16), coatMat);
+  torso.position.y = 0.56;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // Raised noir collar
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.31, 0.22, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+    coatMat
+  );
+  collar.position.y = 1.08;
+  group.add(collar);
+
+  // Colored agent tie / scarf lapel
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.08), accentMat);
+  tie.position.set(0, 0.72, 0.34);
+  group.add(tie);
+
+  // Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), skinMat);
+  head.position.y = 1.28;
+  head.castShadow = true;
+  group.add(head);
+
+  // Noir sunglasses visor
+  const shades = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.075, 0.14),
+    new THREE.MeshStandardMaterial({ color: '#09090B', roughness: 0.15, metalness: 0.85 })
+  );
+  shades.position.set(0, 1.3, 0.18);
+  group.add(shades);
+
+  // Fedora hat
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.41, 0.04, 20), hatMat);
+  brim.position.y = 1.46;
+  brim.rotation.x = 0.08;
+  brim.castShadow = true;
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.24, 16), hatMat);
+  crown.position.y = 1.58;
+  crown.rotation.x = 0.08;
+  crown.castShadow = true;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.255, 0.055, 16), accentMat);
+  band.position.y = 1.5;
+  band.rotation.x = 0.08;
+  group.add(brim, crown, band);
+
+  // Floating nameplate sprite
+  const badgeTex = createBadgeTexture(name, '#0F172A', '#F8FAFC');
+  const spriteMat = new THREE.SpriteMaterial({ map: badgeTex, transparent: true });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.position.set(0, 2.02, 0);
+  sprite.scale.set(1.48, 0.48, 1);
+  group.add(sprite);
+
+  // Generous invisible raycast cylinder
+  const hitMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.56, 1.9, 12),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hitMesh.position.y = 0.95;
+  group.add(hitMesh);
+
+  return { group, ringMesh, ringMat, voiceRingMesh, voiceRingMat, hitMesh };
+}
+
+interface AgentVisualRecord {
+  playerId: string;
+  seatIndex: number;
+  x: number;
+  z: number;
+  group: THREE.Group;
+  ringMat: THREE.MeshStandardMaterial;
+  voiceRingMat: THREE.MeshStandardMaterial;
+  hitMesh: THREE.Mesh;
+}
+
+export function Spyfall3DView({
+  room,
+  myPlayerId,
+  speakingIds = {},
+  onAction,
+  onRematch,
+}: StandardGameViewProps) {
+  const state = room.gameState as SpyfallViewState | null;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const agentRecordsRef = useRef<AgentVisualRecord[]>([]);
+  const stateRef = useRef<SpyfallViewState | null>(state);
+  const speakingRef = useRef<Record<string, boolean>>(speakingIds);
+  const selectedIdRef = useRef<string | null>(null);
+  const onActionRef = useRef(onAction);
+
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
+  const [showDossier, setShowDossier] = useState(true);
+  const [showLocations, setShowLocations] = useState(false);
+  const [crossedLocations, setCrossedLocations] = useState<Record<string, boolean>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  stateRef.current = state;
+  speakingRef.current = speakingIds;
+  selectedIdRef.current = selectedTargetId;
+  onActionRef.current = onAction;
+
+  // Countdown tick every second
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Reset local notes on new game
+  const gameSig = state ? `${state.roundDeadline}-${state.players.length}` : '';
+  useEffect(() => {
+    setCrossedLocations({});
+    setSelectedTargetId(null);
+    setErrorMsg(null);
+  }, [gameSig]);
+
+  const prevWinnerRef = useRef<string | null>(null);
+  useEffect(() => {
+    const win = state?.winnerTeam ?? null;
+    if (win && win !== prevWinnerRef.current) {
+      playWinSfx();
+    }
+    prevWinnerRef.current = win;
+  }, [state?.winnerTeam]);
+
+  const myPlayer = useMemo(
+    () => state?.players.find((p) => p.playerId === myPlayerId) ?? null,
+    [state?.players, myPlayerId]
+  );
+
+  const selectedPlayer = useMemo(
+    () => state?.players.find((p) => p.playerId === selectedTargetId) ?? null,
+    [state?.players, selectedTargetId]
+  );
+
+  const questionerPlayer = useMemo(
+    () => state?.players.find((p) => p.seatIndex === state.questionerSeat) ?? null,
+    [state?.players, state?.questionerSeat]
+  );
+
+  const isMyQuestionTurn =
+    !!state &&
+    state.phase === 'QUESTIONING' &&
+    myPlayer?.seatIndex === state.questionerSeat;
+
+  const isSpy = Boolean(state?.mySecret?.isSpy);
+
+  const handleAction = useCallback(
+    async (payload: Record<string, unknown>) => {
+      if (busy) return;
+      setBusy(true);
+      setErrorMsg(null);
+      try {
+        const err = await onActionRef.current(payload);
+        if (err) {
+          setErrorMsg(err);
+        } else {
+          playMoveSfx();
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy]
+  );
+
+  const resetCamera = useCallback(() => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    cameraRef.current.position.set(0, 9.6, 11.4);
+    controlsRef.current.target.set(0, 0.9, 0);
+    controlsRef.current.update();
+  }, []);
+
+  const playersKey = useMemo(
+    () =>
+      state?.players
+        .map((p) => `${p.seatIndex}:${p.playerId}:${p.name}:${p.color}`)
+        .join('|') ?? '',
+    [state?.players]
+  );
+
+  // Build Three.js Noir Secret Agency Round Table
+  useEffect(() => {
+    const container = containerRef.current;
+    const current = stateRef.current;
+    if (!container || !current) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#090E1A');
+    scene.fog = new THREE.Fog('#090E1A', 16, 36);
+
+    const width = Math.max(container.clientWidth, 320);
+    const height = Math.max(container.clientHeight, 320);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+    camera.position.set(0, 9.6, 11.4);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.9, 0);
+    controls.minDistance = 6.5;
+    controls.maxDistance = 19;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.minPolarAngle = 0.25;
+    controls.update();
+    controlsRef.current = controls;
+
+    // Noir room lighting
+    const hemi = new THREE.HemisphereLight('#94A3B8', '#0F172A', 0.55);
+    scene.add(hemi);
+
+    const rimBlue = new THREE.DirectionalLight('#38BDF8', 0.55);
+    rimBlue.position.set(-8, 9, -8);
+    scene.add(rimBlue);
+
+    const rimAmber = new THREE.DirectionalLight('#F59E0B', 0.3);
+    rimAmber.position.set(8, 6, 8);
+    scene.add(rimAmber);
+
+    // Overhead swinging noir lamp & interrogation spotlight
+    const lampPivot = new THREE.Group();
+    lampPivot.position.set(0, 7.6, 0);
+    scene.add(lampPivot);
+
+    const cable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 2.2, 8),
+      new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.7, roughness: 0.4 })
+    );
+    cable.position.y = -1.1;
+    lampPivot.add(cable);
+
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.75, 0.48, 20, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: '#1E293B',
+        metalness: 0.75,
+        roughness: 0.3,
+        side: THREE.DoubleSide,
+      })
+    );
+    shade.position.y = -2.25;
+    lampPivot.add(shade);
+
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 12, 12),
+      new THREE.MeshStandardMaterial({
+        color: '#FEF3C7',
+        emissive: '#FBBF24',
+        emissiveIntensity: 2.2,
+      })
+    );
+    bulb.position.y = -2.36;
+    lampPivot.add(bulb);
+
+    const spotTarget = new THREE.Object3D();
+    spotTarget.position.set(0, 1.1, 0);
+    scene.add(spotTarget);
+
+    const interrogationSpot = new THREE.SpotLight('#FDE68A', 4.5, 24, Math.PI / 5.2, 0.55, 1.1);
+    interrogationSpot.position.set(0, 5.25, 0);
+    interrogationSpot.target = spotTarget;
+    interrogationSpot.castShadow = true;
+    interrogationSpot.shadow.mapSize.set(1024, 1024);
+    scene.add(interrogationSpot);
+
+    // Translucent volumetric beam cone connecting lamp to active questioner
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#FDE68A',
+      transparent: true,
+      opacity: 0.09,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beamCone = new THREE.Mesh(new THREE.ConeGeometry(1.45, 5.4, 24, 1, true), beamMat);
+    beamCone.geometry.translate(0, -2.7, 0);
+    beamCone.position.set(0, 5.2, 0);
+    scene.add(beamCone);
+
+    // Room floor
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 48),
+      new THREE.MeshStandardMaterial({ color: '#0B1120', roughness: 0.92 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Round Noir Agency Table
+    const woodTex = createWoodTexture('#3D2212', '#1B0D06', 2, 31);
+    const feltTex = createFeltTexture('#0F2D28', '#081C19', 2);
+
+    const tablePedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.85, 0.92, 24),
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.55 })
+    );
+    tablePedestal.position.y = 0.46;
+    tablePedestal.receiveShadow = true;
+    scene.add(tablePedestal);
+
+    const tableRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.45, 3.55, 0.24, 48),
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.42, metalness: 0.1 })
+    );
+    tableRim.position.y = 0.96;
+    tableRim.castShadow = true;
+    tableRim.receiveShadow = true;
+    scene.add(tableRim);
+
+    const tableFelt = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.08, 3.08, 0.05, 48),
+      new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.92 })
+    );
+    tableFelt.position.y = 1.07;
+    tableFelt.receiveShadow = true;
+    scene.add(tableFelt);
+
+    // Brass center ring & classified manila dossiers
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: '#D4A54A',
+      roughness: 0.28,
+      metalness: 0.82,
+    });
+    const centerRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.035, 10, 40), brassMat);
+    centerRing.rotation.x = Math.PI / 2;
+    centerRing.position.y = 1.11;
+    scene.add(centerRing);
+
+    const folderMat = new THREE.MeshStandardMaterial({ color: '#D6B882', roughness: 0.82 });
+    const stampMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.6 });
+    for (let f = 0; f < 3; f++) {
+      const folder = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.04, 0.68), folderMat);
+      folder.position.set((f - 1) * 0.14, 1.12 + f * 0.042, (f % 2 === 0 ? 1 : -1) * 0.08);
+      folder.rotation.y = (f - 1) * 0.38;
+      folder.castShadow = true;
+      scene.add(folder);
+    }
+    const topStamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.015, 0.14), stampMat);
+    topStamp.position.set(0.14, 1.24, 0.08);
+    topStamp.rotation.y = 0.38;
+    scene.add(topStamp);
+
+    // Seated 3D trenchcoat agents around the table
+    const radius = 4.6;
+    const count = Math.max(1, current.players.length);
+    const records: AgentVisualRecord[] = [];
+    const hitTargets: THREE.Mesh[] = [];
+
+    current.players.forEach((p, idx) => {
+      const angle = (idx / count) * Math.PI * 2 + Math.PI / 2;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const built = buildTrenchcoatAgent(p.color, p.name);
+      built.group.position.set(x, 0, z);
+      built.group.lookAt(0, 0, 0);
+      built.hitMesh.userData = { playerId: p.playerId };
+      scene.add(built.group);
+
+      hitTargets.push(built.hitMesh);
+      records.push({
+        playerId: p.playerId,
+        seatIndex: p.seatIndex,
+        x,
+        z,
+        group: built.group,
+        ringMat: built.ringMat,
+        voiceRingMat: built.voiceRingMat,
+        hitMesh: built.hitMesh,
+      });
+    });
+
+    agentRecordsRef.current = records;
+
+    // Raycasting with < 6px drag-vs-click guard
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
+    const getAgentAtEvent = (e: PointerEvent): string | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(hitTargets, false);
+      if (hits.length === 0) return null;
+      const pid = hits[0].object.userData.playerId;
+      return typeof pid === 'string' ? pid : null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const pid = getAgentAtEvent(e);
+      renderer.domElement.style.cursor = pid && pid !== myPlayerId ? 'pointer' : 'grab';
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (dist >= 6) return;
+      const pid = getAgentAtEvent(e);
+      if (!pid || pid === myPlayerId) return;
+      const st = stateRef.current;
+      if (!st || st.phase === 'GAME_OVER') return;
+
+      if (st.phase === 'FINAL_VOTE') {
+        onActionRef.current({ type: 'FINAL_VOTE_CAST', targetId: pid }).then((err) => {
+          if (err) setErrorMsg(err);
+          else {
+            setErrorMsg(null);
+            playMoveSfx();
+          }
+        });
+      } else {
+        setSelectedTargetId((prev) => (prev === pid ? null : pid));
+        playMoveSfx();
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // ResizeObserver immediate render
+    const resize = () => {
+      const w = Math.max(container.clientWidth, 280);
+      const h = Math.max(container.clientHeight, 280);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.render(scene, camera);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    const targetVec = new THREE.Vector3(0, 1.1, 0);
+    const beamDir = new THREE.Vector3();
+    const downAxis = new THREE.Vector3(0, -1, 0);
+    const quat = new THREE.Quaternion();
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = now * 0.001;
+
+      const cur = stateRef.current;
+      const speaking = speakingRef.current;
+      const selId = selectedIdRef.current;
+
+      // Subtle overhead noir lamp swing
+      lampPivot.rotation.z = Math.sin(t * 0.85) * 0.045;
+      lampPivot.rotation.x = Math.cos(t * 0.65) * 0.03;
+
+      // Aim spotlight at active questioner (or accused suspect during vote)
+      let focusRec: AgentVisualRecord | undefined;
+      if (cur?.phase === 'ACCUSATION_VOTE' && cur.accusation) {
+        focusRec = records.find((r) => r.playerId === cur.accusation?.targetId);
+      } else if (cur) {
+        focusRec = records.find((r) => r.seatIndex === cur.questionerSeat);
+      }
+
+      if (focusRec) {
+        targetVec.set(focusRec.x, 1.15, focusRec.z);
+      } else {
+        targetVec.set(0, 1.1, 0);
+      }
+      spotTarget.position.lerp(targetVec, Math.min(1, dt * 5));
+
+      // Orient volumetric cone toward spotTarget
+      beamDir.subVectors(spotTarget.position, beamCone.position).normalize();
+      quat.setFromUnitVectors(downAxis, beamDir);
+      beamCone.quaternion.slerp(quat, Math.min(1, dt * 6));
+
+      // Update agent highlights & speaking rings
+      for (const rec of records) {
+        const isQ = cur?.questionerSeat === rec.seatIndex && cur.phase === 'QUESTIONING';
+        const isAccused = cur?.accusation?.targetId === rec.playerId;
+        const isSpyRevealed = cur?.revealedSpyId === rec.playerId;
+        const isSelected = selId === rec.playerId;
+        const isSpeaking = Boolean(speaking[rec.playerId]);
+
+        if (isSpyRevealed || isAccused) {
+          rec.ringMat.color.set('#EF4444');
+          rec.ringMat.emissive.set('#DC2626');
+          rec.ringMat.emissiveIntensity = 1.4 + Math.sin(t * 6) * 0.4;
+        } else if (isQ) {
+          rec.ringMat.color.set('#FACC15');
+          rec.ringMat.emissive.set('#F59E0B');
+          rec.ringMat.emissiveIntensity = 1.2 + Math.sin(t * 4) * 0.3;
+        } else if (isSelected) {
+          rec.ringMat.color.set('#38BDF8');
+          rec.ringMat.emissive.set('#0284C7');
+          rec.ringMat.emissiveIntensity = 1.1;
+        } else {
+          rec.ringMat.emissive.set('#000000');
+          rec.ringMat.emissiveIntensity = 0;
+        }
+
+        const targetOp = isSpeaking ? 0.72 + Math.sin(t * 8) * 0.2 : 0;
+        rec.voiceRingMat.opacity += (targetOp - rec.voiceRingMat.opacity) * Math.min(1, dt * 10);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      disposeSceneResources(scene);
+      renderer.dispose();
+      agentRecordsRef.current = [];
+    };
+  }, [playersKey, myPlayerId]);
+
+  if (!state) {
+    return (
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
+        Đang thiết lập phòng thẩm vấn Spyfall 3D...
+      </div>
+    );
+  }
+
+  const remainingMs = state.roundDeadline - nowMs;
+  const myFinalVote = state.finalVotes[myPlayerId] ?? null;
+  const accusationTarget = state.accusation
+    ? state.players.find((p) => p.playerId === state.accusation?.targetId) ?? null
+    : null;
+  const accuserPlayer = state.accusation
+    ? state.players.find((p) => p.playerId === state.accusation?.accuserId) ?? null
+    : null;
+  const myAccusationVote = state.accusation?.votes[myPlayerId] ?? null;
+
+  const canAskSelected =
+    isMyQuestionTurn &&
+    selectedPlayer !== null &&
+    selectedPlayer.playerId !== myPlayerId &&
+    (state.players.length <= 2 || selectedPlayer.seatIndex !== state.lastAskedSeat);
+
+  const canAccuseSelected =
+    state.phase === 'QUESTIONING' &&
+    myPlayer !== null &&
+    !myPlayer.hasUsedAccusation &&
+    selectedPlayer !== null &&
+    selectedPlayer.playerId !== myPlayerId;
+
+  return (
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+      {/* 3D Scene or Graceful 2D Fallback */}
+      {!webglFailed ? (
+        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0B1220] p-4 pt-20 pb-28 overflow-y-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full max-w-xl">
+            {state.players.map((p) => {
+              const isQ = state.questionerSeat === p.seatIndex;
+              const isSel = selectedTargetId === p.playerId;
+              const isSpeaking = Boolean(speakingIds[p.playerId]);
+              return (
+                <button
+                  key={p.playerId}
+                  type="button"
+                  disabled={p.playerId === myPlayerId || state.phase === 'GAME_OVER'}
+                  onClick={() => {
+                    if (state.phase === 'FINAL_VOTE') {
+                      handleAction({ type: 'FINAL_VOTE_CAST', targetId: p.playerId });
+                    } else {
+                      setSelectedTargetId(p.playerId);
+                    }
+                  }}
+                  className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition cursor-pointer ${
+                    isSel
+                      ? 'border-sky-400 bg-sky-950/60'
+                      : isQ
+                      ? 'border-amber-400 bg-amber-950/40'
+                      : 'border-white/15 bg-slate-900/80 hover:border-white/30'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                    {isSpeaking && <Mic className="h-3.5 w-3.5 text-emerald-400" />}
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    {p.revealedRole
+                      ? p.revealedRole
+                      : isQ
+                      ? 'Đang giữ đèn thẩm vấn'
+                      : p.playerId === myPlayerId
+                      ? 'Bạn'
+                      : 'Nhấn để chọn'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Top HUD */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+        {/* Countdown & Phase */}
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 backdrop-blur-md shadow-lg">
+          <div
+            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 font-mono text-xs font-extrabold ${
+              remainingMs <= 60_000 && state.phase === 'QUESTIONING'
+                ? 'bg-red-600/90 text-white'
+                : 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>{formatCountdown(remainingMs)}</span>
+          </div>
+          <div className="text-xs font-bold text-slate-100">
+            {state.phase === 'QUESTIONING' && (
+              <span>
+                Thẩm vấn ·{' '}
+                <strong className="text-amber-300">{questionerPlayer?.name ?? '...'}</strong>
+              </span>
+            )}
+            {state.phase === 'ACCUSATION_VOTE' && (
+              <span className="text-red-300">Biểu quyết Tố cáo</span>
+            )}
+            {state.phase === 'FINAL_VOTE' && (
+              <span className="text-amber-300">Bỏ phiếu cuối cùng</span>
+            )}
+            {state.phase === 'GAME_OVER' && (
+              <span className="text-emerald-300">Kết thúc ván</span>
+            )}
+          </div>
+        </div>
+
+        {/* Right Controls */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowDossier((v) => !v)}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-400/35 bg-slate-950/85 px-2.5 text-xs font-bold text-amber-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+          >
+            {showDossier ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <span>Hồ sơ mật</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowLocations((v) => !v)}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-sky-400/35 bg-slate-950/85 px-2.5 text-xs font-bold text-sky-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+          >
+            <MapPin className="h-3.5 w-3.5" />
+            <span>24 Địa điểm</span>
+          </button>
+          {!webglFailed && (
+            <button
+              type="button"
+              onClick={resetCamera}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+              title="Đặt lại góc nhìn 3D"
+            >
+              <Compass className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Secret Dossier Card (Left Floating) */}
+      {showDossier && state.mySecret && (
+        <div className="absolute left-3 top-16 z-20 w-60 rounded-2xl border border-amber-400/35 bg-slate-950/90 p-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+            <span className="flex items-center gap-1.5 font-extrabold uppercase tracking-wider text-amber-300">
+              <FileText className="h-3.5 w-3.5" />
+              Hồ Sơ Tuyệt Mật
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowDossier(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {state.mySecret.isSpy ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 rounded-lg bg-red-600/25 border border-red-500/40 px-2.5 py-1.5 font-extrabold text-red-200">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
+                BẠN LÀ GIÁN ĐIỆP
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                Bạn không biết địa điểm. Hãy nghe câu hỏi của mọi người, hòa nhập và mở bảng{' '}
+                <strong className="text-sky-300">24 Địa điểm</strong> để đoán chính xác!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="rounded-lg bg-sky-500/15 border border-sky-400/30 px-2.5 py-1.5">
+                <div className="text-[10px] font-semibold uppercase text-sky-300">Địa điểm mật</div>
+                <div className="text-sm font-black text-white">{state.mySecret.location}</div>
+              </div>
+              <div className="rounded-lg bg-white/5 px-2.5 py-1.5">
+                <div className="text-[10px] font-semibold uppercase text-slate-400">Vai trò của bạn</div>
+                <div className="text-xs font-bold text-amber-200">{state.mySecret.role}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 24-Location Matrix Drawer */}
+      {showLocations && (
+        <div className="absolute inset-x-3 top-16 z-30 mx-auto max-h-[340px] sm:max-h-[430px] max-w-2xl overflow-y-auto rounded-2xl border border-sky-400/35 bg-slate-950/95 p-3.5 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+          <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
+            <div>
+              <div className="font-extrabold text-white">Bản đồ 24 Địa điểm Chuẩn Spyfall</div>
+              <div className="text-[11px] text-slate-400">
+                {isSpy
+                  ? 'Gián Điệp: Nhấn trực tiếp nút Đoán trên địa điểm để lộ diện và giành chiến thắng ngay!'
+                  : 'Đặc Vụ: Nhấn vào tên địa điểm để gạch chéo ghi chú loại trừ cá nhân.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLocations(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {state.locations.map((loc) => {
+              const isMine = state.mySecret?.location === loc || state.revealedLocation === loc;
+              const crossed = Boolean(crossedLocations[loc]);
+              return (
+                <div
+                  key={loc}
+                  className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 transition ${
+                    isMine
+                      ? 'border-emerald-400 bg-emerald-950/60 text-emerald-100'
+                      : crossed
+                      ? 'border-white/10 bg-slate-900/40 text-slate-500 line-through'
+                      : 'border-white/15 bg-slate-900/80 text-slate-100'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCrossedLocations((prev) => ({ ...prev, [loc]: !prev[loc] }))
+                    }
+                    className="flex-1 text-left font-semibold truncate cursor-pointer"
+                    title={loc}
+                  >
+                    {loc}
+                  </button>
+                  {isSpy && state.phase !== 'GAME_OVER' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        handleAction({ type: 'SPY_GUESS_LOCATION', location: loc });
+                        setShowLocations(false);
+                      }}
+                      className="shrink-0 rounded-lg bg-red-600 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-red-500 cursor-pointer"
+                    >
+                      Đoán
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Error Toast */}
+      {errorMsg && (
+        <div className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-red-400/50 bg-red-950/95 px-4 py-2 text-xs font-semibold text-red-100 shadow-xl backdrop-blur-md">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Bottom Diegetic Action Bar */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
+        {state.phase === 'GAME_OVER' ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-slate-950/94 px-4 py-3 text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                <Trophy className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold text-white">
+                  {state.winnerTeam === 'AGENTS'
+                    ? 'PHE ĐẶC VỤ CHIẾN THẮNG'
+                    : 'GIÁN ĐIỆP CHIẾN THẮNG'}
+                </div>
+                <div className="text-xs text-slate-300">{state.winReason}</div>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => onRematch()}>
+              <RotateCcw className="h-4 w-4" />
+              Chơi ván mới
+            </Button>
+          </div>
+        ) : state.phase === 'ACCUSATION_VOTE' && state.accusation ? (
+          <div className="pointer-events-auto flex w-full max-w-xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-red-400/45 bg-slate-950/92 px-4 py-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-red-400" />
+              <div>
+                <div className="font-extrabold text-red-200">
+                  {accuserPlayer?.name} tố cáo {accusationTarget?.name} là Gián Điệp!
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  Cần 100% đồng thuận ({Object.keys(state.accusation.votes).length}/
+                  {state.players.length - 1} đã bỏ phiếu).
+                </div>
+              </div>
+            </div>
+            {myPlayerId === state.accusation.targetId ? (
+              <span className="rounded-lg bg-red-500/20 px-3 py-1.5 font-bold text-red-200">
+                Bạn đang là nghi phạm bị xét xử
+              </span>
+            ) : myAccusationVote ? (
+              <span className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-emerald-300">
+                Đã bỏ phiếu: {myAccusationVote === 'AGREE' ? 'Đồng ý' : 'Phản đối'}
+              </span>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => handleAction({ type: 'VOTE_ACCUSATION', agree: true })}
+                >
+                  <Check className="h-4 w-4" />
+                  Đồng ý
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => handleAction({ type: 'VOTE_ACCUSATION', agree: false })}
+                >
+                  <X className="h-4 w-4" />
+                  Phản đối
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : state.phase === 'FINAL_VOTE' ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-amber-400/45 bg-slate-950/92 px-4 py-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-extrabold text-amber-300">
+                <Vote className="h-4 w-4" />
+                Bỏ phiếu cuối cùng — Nhấp vào Đặc vụ 3D hoặc chọn bên dưới để chỉ mặt Gián Điệp
+              </span>
+              <span className="font-mono text-[11px] text-slate-300">
+                {Object.keys(state.finalVotes).length}/{state.players.length} phiếu
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {state.players
+                .filter((p) => p.playerId !== myPlayerId)
+                .map((p) => (
+                  <button
+                    key={p.playerId}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      handleAction({ type: 'FINAL_VOTE_CAST', targetId: p.playerId })
+                    }
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                      myFinalVote === p.playerId
+                        ? 'border-amber-400 bg-amber-500 text-slate-950'
+                        : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+            </div>
+          </div>
+        ) : (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            {selectedPlayer ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <UserCheck className="h-4 w-4 text-sky-400" />
+                  <span>
+                    Đã chọn: <strong className="text-white">{selectedPlayer.name}</strong>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isMyQuestionTurn && (
+                    <Button
+                      size="sm"
+                      disabled={busy || !canAskSelected}
+                      onClick={() => {
+                        handleAction({
+                          type: 'ASK_PLAYER',
+                          targetSeat: selectedPlayer.seatIndex,
+                        });
+                        setSelectedTargetId(null);
+                      }}
+                    >
+                      <Crosshair className="h-3.5 w-3.5" />
+                      Chuyển lượt hỏi
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy || !canAccuseSelected}
+                    onClick={() => {
+                      handleAction({
+                        type: 'ACCUSE_PLAYER',
+                        targetId: selectedPlayer.playerId,
+                      });
+                      setSelectedTargetId(null);
+                    }}
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Tố cáo (1 lần)
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTargetId(null)}
+                    className="rounded-lg border border-white/15 px-2 py-1.5 text-slate-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-slate-200">
+                  {isMyQuestionTurn
+                    ? 'Đèn thẩm vấn đang chiếu vào bạn! Hỏi qua Voice/Chat rồi nhấp 1 Đặc vụ 3D để chuyển lượt.'
+                    : 'Nhấp trực tiếp vào Đặc vụ 3D quanh bàn để tố cáo, hoặc trao đổi qua Voice/Chat.'}
+                </span>
+                <div className="flex items-center gap-2">
+                  {isSpy && (
+                    <Button
+                      size="sm"
+                      onClick={() => setShowLocations(true)}
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      Đoán địa điểm
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleAction({ type: 'START_FINAL_VOTE' })}
+                    className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                  >
+                    Bỏ phiếu cuối
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+    </div>
+  );
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Fast Games",
+  "short_name": "Fast Games",
+  "description": "Sảnh Board Game 2D & 3D trực tuyến kết nối qua Room ID",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#DC2626",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/brand/logo-primary.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

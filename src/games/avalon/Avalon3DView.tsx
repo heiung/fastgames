@@ -1,0 +1,1302 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  Check,
+  Compass,
+  Crosshair,
+  Crown,
+  Eye,
+  EyeOff,
+  Flame,
+  RotateCcw,
+  ScrollText,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Swords,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type { StandardGameViewProps } from '@shared/types';
+import { AVALON_ROLE_META, type AvalonViewState } from '@shared/games/avalon';
+import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import { Button } from '@/components/ui/button';
+import { VictoryCelebration } from '@/components/VictoryCelebration';
+import {
+  createBadgeTexture,
+  createFeltTexture,
+  createWoodTexture,
+  disposeSceneResources,
+} from '../threeHelpers';
+
+function buildGoldenCrown(): THREE.Group {
+  const crown = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#FACC15',
+    emissive: '#B45309',
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.88,
+  });
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: '#DC2626',
+    emissive: '#EF4444',
+    emissiveIntensity: 0.9,
+    roughness: 0.15,
+  });
+
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.14, 18), goldMat);
+  crown.add(band);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 6), goldMat);
+    spike.position.set(Math.cos(a) * 0.24, 0.16, Math.sin(a) * 0.24);
+    crown.add(spike);
+
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), gemMat);
+    gem.position.set(Math.cos(a) * 0.27, 0, Math.sin(a) * 0.27);
+    crown.add(gem);
+  }
+  return crown;
+}
+
+function buildQuestGrail(questNumber: number, size: number, requiredFails: number): {
+  group: THREE.Group;
+  cupMat: THREE.MeshStandardMaterial;
+  orbMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshStandardMaterial;
+} {
+  const group = new THREE.Group();
+
+  const cupMat = new THREE.MeshStandardMaterial({
+    color: '#94A3B8',
+    roughness: 0.3,
+    metalness: 0.78,
+  });
+  const orbMat = new THREE.MeshStandardMaterial({
+    color: '#475569',
+    emissive: '#1E293B',
+    emissiveIntensity: 0.4,
+    roughness: 0.15,
+    metalness: 0.2,
+  });
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: '#64748B',
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    roughness: 0.35,
+    metalness: 0.65,
+  });
+
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 10, 28), ringMat);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = 0.03;
+  group.add(baseRing);
+
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.09, 16), cupMat);
+  foot.position.y = 0.05;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.26, 12), cupMat);
+  stem.position.y = 0.22;
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.1, 0.28, 18), cupMat);
+  bowl.position.y = 0.48;
+  bowl.castShadow = true;
+  group.add(foot, stem, bowl);
+
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), orbMat);
+  orb.position.y = 0.64;
+  group.add(orb);
+
+  const label = requiredFails > 1 ? `Q${questNumber} · ${size} (2F)` : `Q${questNumber} · ${size}`;
+  const badgeTex = createBadgeTexture(label, '#1E1B4B', '#FDE68A');
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTex, transparent: true }));
+  sprite.position.set(0, 1.02, 0);
+  sprite.scale.set(0.86, 0.28, 1);
+  group.add(sprite);
+
+  return { group, cupMat, orbMat, ringMat };
+}
+
+function buildSilverShield(): THREE.Group {
+  const shield = new THREE.Group();
+  const silverMat = new THREE.MeshStandardMaterial({
+    color: '#E2E8F0',
+    emissive: '#38BDF8',
+    emissiveIntensity: 0.32,
+    roughness: 0.22,
+    metalness: 0.85,
+  });
+  const crestMat = new THREE.MeshStandardMaterial({
+    color: '#2563EB',
+    roughness: 0.35,
+    metalness: 0.3,
+  });
+
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.32);
+  shape.lineTo(0.24, -0.1);
+  shape.lineTo(0.26, 0.26);
+  shape.lineTo(-0.26, 0.26);
+  shape.lineTo(-0.24, -0.1);
+  shape.closePath();
+
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015 }),
+    silverMat
+  );
+  body.castShadow = true;
+  shield.add(body);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.095), crestMat);
+  stripe.position.set(0, 0, 0.025);
+  shield.add(stripe);
+
+  shield.position.y = 0.36;
+  return shield;
+}
+
+function buildKnightAvatar(colorHex: string, name: string): {
+  group: THREE.Group;
+  ringMat: THREE.MeshStandardMaterial;
+  voiceRingMat: THREE.MeshStandardMaterial;
+  shieldGroup: THREE.Group;
+  hitMesh: THREE.Mesh;
+} {
+  const group = new THREE.Group();
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: '#94A3B8',
+    roughness: 0.28,
+    metalness: 0.8,
+  });
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.42,
+    metalness: 0.72,
+  });
+  const cloakMat = new THREE.MeshStandardMaterial({
+    color: colorHex || '#4F46E5',
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+
+  // Base pedestal highlight ring
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: colorHex || '#6366F1',
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    roughness: 0.3,
+    metalness: 0.5,
+  });
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 12, 32), ringMat);
+  ringMesh.rotation.x = Math.PI / 2;
+  ringMesh.position.y = 0.06;
+  group.add(ringMesh);
+
+  // Speaking voice ring
+  const voiceRingMat = new THREE.MeshStandardMaterial({
+    color: '#22C55E',
+    emissive: '#22C55E',
+    emissiveIntensity: 1.5,
+    transparent: true,
+    opacity: 0,
+  });
+  const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.04, 10, 32), voiceRingMat);
+  voiceRing.rotation.x = Math.PI / 2;
+  voiceRing.position.y = 0.08;
+  group.add(voiceRing);
+
+  // Armored torso + royal tabard cloak
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.02, 14), steelMat);
+  torso.position.y = 0.56;
+  torso.castShadow = true;
+  group.add(torso);
+
+  const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.88, 0.14), cloakMat);
+  tabard.position.set(0, 0.52, 0.34);
+  group.add(tabard);
+
+  const cape = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.96, 0.12), cloakMat);
+  cape.position.set(0, 0.54, -0.34);
+  cape.rotation.x = 0.12;
+  group.add(cape);
+
+  // Shoulder pauldrons
+  for (const sx of [-0.38, 0.38]) {
+    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), steelMat);
+    pauldron.position.set(sx, 0.98, 0);
+    pauldron.castShadow = true;
+    group.add(pauldron);
+  }
+
+  // Knight great-helm
+  const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.4, 16), steelMat);
+  helm.position.y = 1.3;
+  helm.castShadow = true;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), steelMat);
+  dome.position.y = 1.5;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.06), darkSteelMat);
+  visor.position.set(0, 1.34, 0.22);
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 8), cloakMat);
+  plume.position.set(0, 1.72, -0.05);
+  plume.rotation.x = -0.35;
+  group.add(helm, dome, visor, plume);
+
+  // Proposed Knight Silver Shield positioned forward toward the table
+  const shieldGroup = buildSilverShield();
+  shieldGroup.position.set(0, 1.32, 1.15);
+  shieldGroup.visible = false;
+  group.add(shieldGroup);
+
+  // Floating nameplate sprite
+  const badgeTex = createBadgeTexture(name, '#1E1B4B', '#F8FAFC');
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTex, transparent: true }));
+  sprite.position.set(0, 2.25, 0);
+  sprite.scale.set(1.48, 0.48, 1);
+  group.add(sprite);
+
+  // Raycast hit cylinder
+  const hitMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.58, 0.58, 2.0, 12),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hitMesh.position.y = 1.0;
+  group.add(hitMesh);
+
+  return { group, ringMat, voiceRingMat, shieldGroup, hitMesh };
+}
+
+interface KnightVisualRecord {
+  playerId: string;
+  seatIndex: number;
+  x: number;
+  z: number;
+  group: THREE.Group;
+  ringMat: THREE.MeshStandardMaterial;
+  voiceRingMat: THREE.MeshStandardMaterial;
+  shieldGroup: THREE.Group;
+  hitMesh: THREE.Mesh;
+}
+
+interface GrailVisualRecord {
+  questIdx: number;
+  cupMat: THREE.MeshStandardMaterial;
+  orbMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshStandardMaterial;
+}
+
+export function Avalon3DView({
+  room,
+  myPlayerId,
+  speakingIds = {},
+  onAction,
+  onRematch,
+}: StandardGameViewProps) {
+  const state = room.gameState as AvalonViewState | null;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const stateRef = useRef<AvalonViewState | null>(state);
+  const speakingRef = useRef<Record<string, boolean>>(speakingIds);
+  const assassinTargetRef = useRef<string | null>(null);
+  const onActionRef = useRef(onAction);
+
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [showRoleCard, setShowRoleCard] = useState(true);
+  const [showChronicle, setShowChronicle] = useState(false);
+  const [assassinTargetId, setAssassinTargetId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  stateRef.current = state;
+  speakingRef.current = speakingIds;
+  assassinTargetRef.current = assassinTargetId;
+  onActionRef.current = onAction;
+
+  const prevWinnerRef = useRef<string | null>(null);
+  useEffect(() => {
+    const win = state?.winnerTeam ?? null;
+    if (win && win !== prevWinnerRef.current) {
+      playWinSfx();
+    }
+    prevWinnerRef.current = win;
+  }, [state?.winnerTeam]);
+
+  useEffect(() => {
+    if (state?.phase !== 'ASSASSINATE_MERLIN') {
+      setAssassinTargetId(null);
+    }
+  }, [state?.phase]);
+
+  const myPlayer = useMemo(
+    () => state?.players.find((p) => p.playerId === myPlayerId) ?? null,
+    [state?.players, myPlayerId]
+  );
+
+  const leaderPlayer = useMemo(
+    () => state?.players.find((p) => p.seatIndex === state.leaderSeat) ?? null,
+    [state?.players, state?.leaderSeat]
+  );
+
+  const isLeader =
+    !!state && myPlayer !== null && myPlayer.seatIndex === state.leaderSeat;
+  const isAssassin = state?.myInfo?.role === 'ASSASSIN';
+  const isOnQuest = Boolean(state?.proposedTeamIds.includes(myPlayerId));
+  const currentQuest = state?.quests[state.currentQuestIdx] ?? null;
+
+  const handleAction = useCallback(
+    async (payload: Record<string, unknown>) => {
+      if (busy) return;
+      setBusy(true);
+      setErrorMsg(null);
+      try {
+        const err = await onActionRef.current(payload);
+        if (err) {
+          setErrorMsg(err);
+        } else {
+          playMoveSfx();
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy]
+  );
+
+  const resetCamera = useCallback(() => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    cameraRef.current.position.set(0, 10.2, 11.8);
+    controlsRef.current.target.set(0, 0.9, 0);
+    controlsRef.current.update();
+  }, []);
+
+  const sceneKey = useMemo(() => {
+    if (!state) return '';
+    const pKey = state.players
+      .map((p) => `${p.seatIndex}:${p.playerId}:${p.name}:${p.color}`)
+      .join('|');
+    const qKey = state.quests.map((q) => `${q.size}-${q.requiredFails}`).join(',');
+    return `${pKey}__${qKey}`;
+  }, [state]);
+
+  // Build Three.js Arthurian Castle Round Table
+  useEffect(() => {
+    const container = containerRef.current;
+    const current = stateRef.current;
+    if (!container || !current) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0C1021');
+    scene.fog = new THREE.Fog('#0C1021', 18, 40);
+
+    const width = Math.max(container.clientWidth, 320);
+    const height = Math.max(container.clientHeight, 320);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+    camera.position.set(0, 10.2, 11.8);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.9, 0);
+    controls.minDistance = 6.5;
+    controls.maxDistance = 20;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.minPolarAngle = 0.24;
+    controls.update();
+    controlsRef.current = controls;
+
+    // Castle Hall lighting
+    const hemi = new THREE.HemisphereLight('#C7D2FE', '#1E1B4B', 0.65);
+    scene.add(hemi);
+
+    const sunSpot = new THREE.SpotLight('#FEF3C7', 2.9, 32, Math.PI / 3.2, 0.5, 1);
+    sunSpot.position.set(0, 13, 3);
+    sunSpot.castShadow = true;
+    sunSpot.shadow.mapSize.set(1024, 1024);
+    scene.add(sunSpot);
+
+    const torchLeft = new THREE.PointLight('#F97316', 2.4, 18);
+    torchLeft.position.set(-7.5, 4.5, -5.5);
+    scene.add(torchLeft);
+
+    const torchRight = new THREE.PointLight('#F97316', 2.4, 18);
+    torchRight.position.set(7.5, 4.5, -5.5);
+    scene.add(torchRight);
+
+    const mysticRim = new THREE.DirectionalLight('#6366F1', 0.55);
+    mysticRim.position.set(0, 8, -10);
+    scene.add(mysticRim);
+
+    // Stone Castle Floor & Pillars
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(15, 48),
+      new THREE.MeshStandardMaterial({ color: '#171C2E', roughness: 0.92 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#272E44', roughness: 0.88 });
+    const flameMat = new THREE.MeshStandardMaterial({
+      color: '#FDBA74',
+      emissive: '#F97316',
+      emissiveIntensity: 2.2,
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const px = Math.cos(a) * 10.2;
+      const pz = Math.sin(a) * 10.2;
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 7.5, 10), pillarMat);
+      pillar.position.set(px, 3.75, pz);
+      scene.add(pillar);
+
+      const sconce = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), flameMat);
+      sconce.position.set(Math.cos(a) * 9.5, 4.1, Math.sin(a) * 9.5);
+      scene.add(sconce);
+    }
+
+    // Arthurian Round Table
+    const woodTex = createWoodTexture('#4A2914', '#231106', 2, 73);
+    const feltTex = createFeltTexture('#1E2656', '#101638', 3);
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#EAB308',
+      roughness: 0.28,
+      metalness: 0.84,
+    });
+
+    const tableBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 2.0, 0.96, 24),
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.6 })
+    );
+    tableBase.position.y = 0.48;
+    scene.add(tableBase);
+
+    const tableOuter = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.75, 3.85, 0.26, 56),
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.44, metalness: 0.1 })
+    );
+    tableOuter.position.y = 0.98;
+    tableOuter.castShadow = true;
+    tableOuter.receiveShadow = true;
+    scene.add(tableOuter);
+
+    const tableCloth = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.32, 3.32, 0.05, 56),
+      new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.88 })
+    );
+    tableCloth.position.y = 1.1;
+    tableCloth.receiveShadow = true;
+    scene.add(tableCloth);
+
+    const goldRing = new THREE.Mesh(new THREE.TorusGeometry(3.32, 0.045, 10, 56), goldMat);
+    goldRing.rotation.x = Math.PI / 2;
+    goldRing.position.y = 1.13;
+    scene.add(goldRing);
+
+    // Ceremonial Excalibur Sword across the front edge of the centerpiece
+    const swordGroup = new THREE.Group();
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.03, 0.14),
+      new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.18, metalness: 0.92 })
+    );
+    blade.position.x = 0.3;
+    const crossguard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.56), goldMat);
+    crossguard.position.x = -0.75;
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.48, 10),
+      new THREE.MeshStandardMaterial({ color: '#7F1D1D', roughness: 0.7 })
+    );
+    grip.rotation.z = Math.PI / 2;
+    grip.position.x = -1.04;
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), goldMat);
+    pommel.position.x = -1.32;
+    swordGroup.add(blade, crossguard, grip, pommel);
+    swordGroup.position.set(0.1, 1.16, 1.18);
+    swordGroup.rotation.y = 0.06;
+    scene.add(swordGroup);
+
+    // 5 Glowing 3D Quest Grails arranged along an arc on the Round Table
+    const grails: GrailVisualRecord[] = [];
+    current.quests.forEach((q, idx) => {
+      const built = buildQuestGrail(q.questNumber, q.size, q.requiredFails);
+      const tNorm = (idx - 2) / 2; // -1 .. +1
+      const gx = tNorm * 2.15;
+      const gz = -0.55 + Math.abs(tNorm) * 0.42;
+      built.group.position.set(gx, 1.12, gz);
+      scene.add(built.group);
+      grails.push({
+        questIdx: idx,
+        cupMat: built.cupMat,
+        orbMat: built.orbMat,
+        ringMat: built.ringMat,
+      });
+    });
+
+    // Floating Golden Leader Crown
+    const leaderCrown = buildGoldenCrown();
+    leaderCrown.position.set(0, 2.5, 0);
+    scene.add(leaderCrown);
+
+    // Seated 3D Knights around the Round Table
+    const radius = 4.95;
+    const count = Math.max(1, current.players.length);
+    const knights: KnightVisualRecord[] = [];
+    const hitTargets: THREE.Mesh[] = [];
+
+    current.players.forEach((p, idx) => {
+      const angle = (idx / count) * Math.PI * 2 + Math.PI / 2;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const built = buildKnightAvatar(p.color, p.name);
+      built.group.position.set(x, 0, z);
+      built.group.lookAt(0, 0, 0);
+      built.hitMesh.userData = { playerId: p.playerId };
+      scene.add(built.group);
+
+      hitTargets.push(built.hitMesh);
+      knights.push({
+        playerId: p.playerId,
+        seatIndex: p.seatIndex,
+        x,
+        z,
+        group: built.group,
+        ringMat: built.ringMat,
+        voiceRingMat: built.voiceRingMat,
+        shieldGroup: built.shieldGroup,
+        hitMesh: built.hitMesh,
+      });
+    });
+
+    // Raycasting with < 6px drag-vs-click guard
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
+    const getKnightAtEvent = (e: PointerEvent): string | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(hitTargets, false);
+      if (hits.length === 0) return null;
+      const pid = hits[0].object.userData.playerId;
+      return typeof pid === 'string' ? pid : null;
+    };
+
+    const isKnightClickable = (pid: string): boolean => {
+      const st = stateRef.current;
+      if (!st) return false;
+      const me = st.players.find((p) => p.playerId === myPlayerId);
+      if (st.phase === 'TEAM_PROPOSAL' && me?.seatIndex === st.leaderSeat) {
+        return true;
+      }
+      if (
+        st.phase === 'ASSASSINATE_MERLIN' &&
+        st.myInfo?.role === 'ASSASSIN' &&
+        pid !== myPlayerId
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const pid = getKnightAtEvent(e);
+      renderer.domElement.style.cursor =
+        pid && isKnightClickable(pid) ? 'pointer' : 'grab';
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (dist >= 6) return;
+      const pid = getKnightAtEvent(e);
+      if (!pid || !isKnightClickable(pid)) return;
+      const st = stateRef.current;
+      if (!st) return;
+
+      if (st.phase === 'TEAM_PROPOSAL') {
+        onActionRef.current({ type: 'TOGGLE_MEMBER', targetId: pid }).then((err) => {
+          if (err) setErrorMsg(err);
+          else {
+            setErrorMsg(null);
+            playMoveSfx();
+          }
+        });
+      } else if (st.phase === 'ASSASSINATE_MERLIN') {
+        setAssassinTargetId(pid);
+        playMoveSfx();
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // ResizeObserver immediate render
+    const resize = () => {
+      const w = Math.max(container.clientWidth, 280);
+      const h = Math.max(container.clientHeight, 280);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.render(scene, camera);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    const crownTarget = new THREE.Vector3(0, 2.6, 0);
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = now * 0.001;
+
+      const cur = stateRef.current;
+      const speaking = speakingRef.current;
+      const assTarget = assassinTargetRef.current;
+
+      // Subtle torch flicker
+      torchLeft.intensity = 2.2 + Math.sin(t * 7.2) * 0.28;
+      torchRight.intensity = 2.2 + Math.cos(t * 6.4) * 0.28;
+
+      if (cur) {
+        // Update 5 Quest Grails
+        for (const g of grails) {
+          const q = cur.quests[g.questIdx];
+          if (!q) continue;
+          const isCurrent = g.questIdx === cur.currentQuestIdx && cur.phase !== 'GAME_OVER' && cur.phase !== 'ASSASSINATE_MERLIN';
+          if (q.status === 'SUCCESS') {
+            g.orbMat.color.set('#3B82F6');
+            g.orbMat.emissive.set('#2563EB');
+            g.orbMat.emissiveIntensity = 1.65;
+            g.ringMat.color.set('#60A5FA');
+            g.ringMat.emissive.set('#2563EB');
+            g.ringMat.emissiveIntensity = 0.9;
+            g.cupMat.color.set('#DBEAFE');
+          } else if (q.status === 'FAIL') {
+            g.orbMat.color.set('#EF4444');
+            g.orbMat.emissive.set('#DC2626');
+            g.orbMat.emissiveIntensity = 1.65;
+            g.ringMat.color.set('#F87171');
+            g.ringMat.emissive.set('#DC2626');
+            g.ringMat.emissiveIntensity = 0.9;
+            g.cupMat.color.set('#FCA5A5');
+          } else if (isCurrent) {
+            g.orbMat.color.set('#FBBF24');
+            g.orbMat.emissive.set('#D97706');
+            g.orbMat.emissiveIntensity = 1.2 + Math.sin(t * 4.5) * 0.45;
+            g.ringMat.color.set('#FACC15');
+            g.ringMat.emissive.set('#D97706');
+            g.ringMat.emissiveIntensity = 0.95;
+            g.cupMat.color.set('#FDE68A');
+          } else {
+            g.orbMat.color.set('#475569');
+            g.orbMat.emissive.set('#0F172A');
+            g.orbMat.emissiveIntensity = 0.2;
+            g.ringMat.color.set('#475569');
+            g.ringMat.emissive.set('#000000');
+            g.ringMat.emissiveIntensity = 0;
+            g.cupMat.color.set('#94A3B8');
+          }
+        }
+
+        // Move floating Golden Crown over Leader
+        const leaderRec = knights.find((k) => k.seatIndex === cur.leaderSeat);
+        if (leaderRec) {
+          crownTarget.set(leaderRec.x, 2.75 + Math.sin(t * 3) * 0.1, leaderRec.z);
+          leaderCrown.position.lerp(crownTarget, Math.min(1, dt * 6));
+          leaderCrown.rotation.y = t * 1.1;
+          leaderCrown.visible = true;
+        } else {
+          leaderCrown.visible = false;
+        }
+
+        const knownEvil = cur.myInfo?.knownEvilIds ?? [];
+        const mysticIds = cur.myInfo?.mysticCandidateIds ?? [];
+
+        // Update Knights: Silver Shields, Night-Vision rings, Speaking rings
+        for (const k of knights) {
+          const isProposed = cur.proposedTeamIds.includes(k.playerId);
+          k.shieldGroup.visible = isProposed;
+          if (isProposed) {
+            k.shieldGroup.position.y = 1.32 + Math.sin(t * 3.5 + k.seatIndex) * 0.06;
+          }
+
+          const isAssTarget = assTarget === k.playerId;
+          const isRevealedEvil = cur.players.find((p) => p.playerId === k.playerId)?.revealedTeam === 'EVIL';
+          const isKnownEvil = knownEvil.includes(k.playerId);
+          const isMystic = mysticIds.includes(k.playerId);
+
+          if (isAssTarget) {
+            k.ringMat.color.set('#EF4444');
+            k.ringMat.emissive.set('#DC2626');
+            k.ringMat.emissiveIntensity = 1.9 + Math.sin(t * 8) * 0.5;
+          } else if (isProposed) {
+            k.ringMat.color.set('#38BDF8');
+            k.ringMat.emissive.set('#0284C7');
+            k.ringMat.emissiveIntensity = 1.35;
+          } else if (isRevealedEvil || isKnownEvil) {
+            k.ringMat.color.set('#DC2626');
+            k.ringMat.emissive.set('#991B1B');
+            k.ringMat.emissiveIntensity = 0.95;
+          } else if (isMystic) {
+            k.ringMat.color.set('#A855F7');
+            k.ringMat.emissive.set('#7C3AED');
+            k.ringMat.emissiveIntensity = 0.95;
+          } else {
+            k.ringMat.emissive.set('#000000');
+            k.ringMat.emissiveIntensity = 0;
+          }
+
+          const isSpeaking = Boolean(speaking[k.playerId]);
+          const targetOp = isSpeaking ? 0.75 + Math.sin(t * 8) * 0.2 : 0;
+          k.voiceRingMat.opacity += (targetOp - k.voiceRingMat.opacity) * Math.min(1, dt * 10);
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      disposeSceneResources(scene);
+      renderer.dispose();
+    };
+  }, [sceneKey, myPlayerId]);
+
+  if (!state) {
+    return (
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
+        Đang triệu tập Hội Nghị Bàn Tròn Avalon 3D...
+      </div>
+    );
+  }
+
+  const myRoleMeta = state.myInfo ? AVALON_ROLE_META[state.myInfo.role] : null;
+  const knownEvilNames = (state.myInfo?.knownEvilIds ?? [])
+    .map((id) => state.players.find((p) => p.playerId === id)?.name)
+    .filter(Boolean) as string[];
+  const mysticNames = (state.myInfo?.mysticCandidateIds ?? [])
+    .map((id) => state.players.find((p) => p.playerId === id)?.name)
+    .filter(Boolean) as string[];
+
+  const assassinTargetPlayer = assassinTargetId
+    ? state.players.find((p) => p.playerId === assassinTargetId) ?? null
+    : null;
+
+  return (
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+      {/* 3D Canvas or Graceful 2D Fallback */}
+      {!webglFailed ? (
+        <div ref={containerRef} className="absolute inset-0 h-full w-full" />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0C1021] p-4 pt-20 pb-28 overflow-y-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full max-w-2xl">
+            {state.players.map((p) => {
+              const isL = p.seatIndex === state.leaderSeat;
+              const isProp = state.proposedTeamIds.includes(p.playerId);
+              const isKnownEvil = state.myInfo?.knownEvilIds.includes(p.playerId);
+              const isMystic = state.myInfo?.mysticCandidateIds.includes(p.playerId);
+              const canClick =
+                (state.phase === 'TEAM_PROPOSAL' && isLeader) ||
+                (state.phase === 'ASSASSINATE_MERLIN' && isAssassin && p.playerId !== myPlayerId);
+              return (
+                <button
+                  key={p.playerId}
+                  type="button"
+                  disabled={!canClick || busy}
+                  onClick={() => {
+                    if (state.phase === 'TEAM_PROPOSAL') {
+                      handleAction({ type: 'TOGGLE_MEMBER', targetId: p.playerId });
+                    } else if (state.phase === 'ASSASSINATE_MERLIN') {
+                      setAssassinTargetId(p.playerId);
+                    }
+                  }}
+                  className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition ${
+                    assassinTargetId === p.playerId
+                      ? 'border-red-500 bg-red-950/60'
+                      : isProp
+                      ? 'border-sky-400 bg-sky-950/55'
+                      : 'border-white/15 bg-slate-900/80'
+                  } ${canClick ? 'cursor-pointer hover:border-amber-300' : 'cursor-default'}`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                    {isL && <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                  </div>
+                  <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                    {isProp && (
+                      <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-sky-200">
+                        Đề cử
+                      </span>
+                    )}
+                    {isKnownEvil && (
+                      <span className="rounded bg-red-500/25 px-1.5 py-0.5 text-red-200">
+                        Phe Ác
+                      </span>
+                    )}
+                    {isMystic && (
+                      <span className="rounded bg-purple-500/25 px-1.5 py-0.5 text-purple-200">
+                        Merlin / Morgana
+                      </span>
+                    )}
+                    {p.revealedRole && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 ${
+                          p.revealedTeam === 'GOOD'
+                            ? 'bg-blue-600/30 text-blue-200'
+                            : 'bg-red-600/30 text-red-200'
+                        }`}
+                      >
+                        {AVALON_ROLE_META[p.revealedRole].name}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Top HUD Bar: 5 Quest Grails + Rejection Counter + Tools */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+        {/* Quest Progress Pills + Rejection Track */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 backdrop-blur-md shadow-lg">
+          <div className="flex items-center gap-1.5">
+            {state.quests.map((q, idx) => {
+              const isCur = idx === state.currentQuestIdx && state.phase !== 'GAME_OVER';
+              return (
+                <div
+                  key={q.questNumber}
+                  title={`Nhiệm vụ ${q.questNumber}: cần ${q.size} hiệp sĩ${
+                    q.requiredFails > 1 ? ' (Cần 2 thẻ Phá để thất bại)' : ''
+                  }`}
+                  className={`flex h-8 min-w-[34px] flex-col items-center justify-center rounded-lg border px-1.5 text-[10px] font-black leading-none ${
+                    q.status === 'SUCCESS'
+                      ? 'border-blue-400 bg-blue-600 text-white'
+                      : q.status === 'FAIL'
+                      ? 'border-red-400 bg-red-600 text-white'
+                      : isCur
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-1 ring-amber-300/60'
+                      : 'border-white/15 bg-white/5 text-slate-300'
+                  }`}
+                >
+                  <span>{q.size}</span>
+                  {q.requiredFails > 1 && <span className="text-[8px] text-amber-300">2F</span>}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="h-5 w-px bg-white/15" />
+
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+            <Flame
+              className={`h-3.5 w-3.5 ${
+                state.rejectedCount >= 3 ? 'text-red-400' : 'text-amber-400'
+              }`}
+            />
+            <span>Bác bỏ: {state.rejectedCount}/5</span>
+          </div>
+        </div>
+
+        {/* Right Controls */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowRoleCard((v) => !v)}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-indigo-400/35 bg-slate-950/85 px-2.5 text-xs font-bold text-indigo-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+          >
+            {showRoleCard ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <span>Vai trò</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowChronicle((v) => !v)}
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-2.5 text-xs font-bold text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+          >
+            <ScrollText className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Biên niên sử</span>
+          </button>
+          {!webglFailed && (
+            <button
+              type="button"
+              onClick={resetCamera}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 backdrop-blur-md hover:bg-slate-800/90 cursor-pointer"
+              title="Đặt lại góc nhìn 3D"
+            >
+              <Compass className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Left Secret Role & Night Vision Card */}
+      {showRoleCard && state.myInfo && myRoleMeta && (
+        <div className="absolute left-3 top-16 z-20 w-64 rounded-2xl border border-indigo-400/35 bg-slate-950/92 p-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+            <span className="flex items-center gap-1.5 font-extrabold uppercase tracking-wider text-indigo-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              Thẻ Danh Tính
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowRoleCard(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div
+            className={`mb-2 flex items-center justify-between rounded-xl border px-2.5 py-2 ${
+              state.myInfo.team === 'GOOD'
+                ? 'border-blue-400/40 bg-blue-950/55 text-blue-100'
+                : 'border-red-400/40 bg-red-950/55 text-red-100'
+            }`}
+          >
+            <div>
+              <div className="text-[10px] font-bold uppercase opacity-80">
+                {state.myInfo.team === 'GOOD' ? 'Phe Thiện · Arthur' : 'Phe Ác · Mordred'}
+              </div>
+              <div className="text-sm font-black">{myRoleMeta.name}</div>
+            </div>
+            {state.myInfo.team === 'GOOD' ? (
+              <ShieldCheck className="h-5 w-5 text-blue-300" />
+            ) : (
+              <ShieldAlert className="h-5 w-5 text-red-400" />
+            )}
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-300">{myRoleMeta.desc}</p>
+
+          {knownEvilNames.length > 0 && (
+            <div className="mt-2 rounded-lg border border-red-500/30 bg-red-950/40 px-2.5 py-1.5">
+              <div className="text-[10px] font-bold uppercase text-red-300">
+                {state.myInfo.role === 'MERLIN'
+                  ? 'Tầm nhìn Merlin (Phe Ác trừ Mordred):'
+                  : 'Đồng đội Phe Ác (trừ Oberon):'}
+              </div>
+              <div className="mt-0.5 font-bold text-red-100">{knownEvilNames.join(', ')}</div>
+            </div>
+          )}
+
+          {mysticNames.length > 0 && (
+            <div className="mt-2 rounded-lg border border-purple-500/35 bg-purple-950/40 px-2.5 py-1.5">
+              <div className="text-[10px] font-bold uppercase text-purple-300">
+                Tầm nhìn Percival (Merlin & Morgana):
+              </div>
+              <div className="mt-0.5 font-bold text-purple-100">{mysticNames.join(' · ')}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Right Chronicle & Last Vote Drawer */}
+      {showChronicle && (
+        <div className="absolute right-3 top-16 z-30 w-72 max-h-72 overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/94 p-3 text-xs text-slate-200 backdrop-blur-md shadow-2xl">
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+            <span className="font-extrabold text-white">Biên niên sử & Kết quả phiếu</span>
+            <button
+              type="button"
+              onClick={() => setShowChronicle(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {state.lastVoteResult && (
+            <div className="mb-2.5 rounded-xl border border-white/10 bg-white/5 p-2">
+              <div className="mb-1 text-[11px] font-extrabold text-amber-300">
+                Phiếu gần nhất: {state.lastVoteResult.approved ? 'THÔNG QUA' : 'BÁC BỎ'}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {state.players.map((p) => {
+                  const v = state.lastVoteResult?.votes[p.playerId];
+                  if (!v) return null;
+                  return (
+                    <span
+                      key={p.playerId}
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        v === 'APPROVE'
+                          ? 'bg-emerald-600/30 text-emerald-200'
+                          : 'bg-red-600/30 text-red-200'
+                      }`}
+                    >
+                      {p.name}: {v === 'APPROVE' ? 'Thuận' : 'Bác'}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            {[...state.logs].reverse().map((line, i) => (
+              <div
+                key={i}
+                className="rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px] leading-snug text-slate-300"
+              >
+                {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Error Toast */}
+      {errorMsg && (
+        <div className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-red-400/50 bg-red-950/95 px-4 py-2 text-xs font-semibold text-red-100 shadow-xl backdrop-blur-md">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Bottom Diegetic Command Bar */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
+        {state.phase === 'GAME_OVER' ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col gap-2.5 rounded-2xl border border-amber-400/45 bg-slate-950/94 px-4 py-3 text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white">
+                    {state.winnerTeam === 'GOOD'
+                      ? 'PHE THIỆN AVALON CHIẾN THẮNG'
+                      : 'PHE ÁC MORDRED CHIẾN THẮNG'}
+                  </div>
+                  <div className="text-xs text-slate-300">{state.winReason}</div>
+                </div>
+              </div>
+              <Button size="sm" onClick={() => onRematch()}>
+                <RotateCcw className="h-4 w-4" />
+                Chơi ván mới
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
+              {state.players.map((p) => (
+                <span
+                  key={p.playerId}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                    p.revealedTeam === 'GOOD'
+                      ? 'bg-blue-600/25 text-blue-200 border border-blue-400/30'
+                      : 'bg-red-600/25 text-red-200 border border-red-400/30'
+                  }`}
+                >
+                  {p.name}: {p.revealedRole ? AVALON_ROLE_META[p.revealedRole].name : '?'}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : state.phase === 'TEAM_PROPOSAL' && currentQuest ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-slate-950/92 px-4 py-2.5 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2">
+              <Crown className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                {isLeader ? (
+                  <>
+                    Bạn là Thủ Lĩnh! Nhấp vào Hiệp sĩ 3D để chọn đội Nhiệm Vụ{' '}
+                    <strong>{currentQuest.questNumber}</strong> ({state.proposedTeamIds.length}/
+                    {currentQuest.size}).
+                  </>
+                ) : (
+                  <>
+                    Thủ Lĩnh <strong className="text-amber-300">{leaderPlayer?.name}</strong> đang
+                    chọn {currentQuest.size} hiệp sĩ ({state.proposedTeamIds.length}/
+                    {currentQuest.size})...
+                  </>
+                )}
+              </span>
+            </div>
+            {isLeader && (
+              <Button
+                size="sm"
+                disabled={busy || state.proposedTeamIds.length !== currentQuest.size}
+                onClick={() => handleAction({ type: 'SUBMIT_TEAM' })}
+              >
+                <Shield className="h-4 w-4" />
+                Chốt đội ({state.proposedTeamIds.length}/{currentQuest.size})
+              </Button>
+            )}
+          </div>
+        ) : state.phase === 'TEAM_VOTE' ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-sky-400/40 bg-slate-950/92 px-4 py-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div>
+              <div className="font-extrabold text-sky-200">
+                Biểu quyết đội hình ({state.teamVoteCount}/{state.players.length} đã bỏ phiếu)
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Hiệp sĩ đề cử:{' '}
+                <strong className="text-white">
+                  {state.proposedTeamIds
+                    .map((id) => state.players.find((p) => p.playerId === id)?.name)
+                    .filter(Boolean)
+                    .join(', ')}
+                </strong>
+              </div>
+            </div>
+            {state.myTeamVote ? (
+              <span className="rounded-xl bg-white/10 px-3 py-1.5 font-bold text-amber-300">
+                Đã bỏ phiếu: {state.myTeamVote === 'APPROVE' ? 'Tán thành' : 'Bác bỏ'}
+              </span>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => handleAction({ type: 'VOTE_TEAM', approve: true })}
+                  className="bg-emerald-600 border-emerald-600 hover:bg-emerald-700 hover:border-emerald-700"
+                >
+                  <Check className="h-4 w-4" />
+                  Tán thành
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => handleAction({ type: 'VOTE_TEAM', approve: false })}
+                >
+                  <X className="h-4 w-4" />
+                  Bác bỏ
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : state.phase === 'QUEST_EXECUTION' && currentQuest ? (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-indigo-400/45 bg-slate-950/92 px-4 py-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2">
+              <Swords className="h-4 w-4 shrink-0 text-indigo-300" />
+              <div>
+                <div className="font-extrabold text-white">
+                  Thực thi Nhiệm Vụ {currentQuest.questNumber} ({state.questCardCount}/
+                  {state.proposedTeamIds.length} thẻ đã bỏ)
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  {isOnQuest
+                    ? state.myInfo?.team === 'GOOD'
+                      ? 'Phe Thiện bắt buộc đóng góp thẻ Thành Công.'
+                      : 'Phe Ác có thể chọn Thành Công để ẩn mình hoặc Phá Hoại nhiệm vụ!'
+                    : 'Đang chờ các hiệp sĩ trong đội hình bỏ phiếu nhiệm vụ bí mật...'}
+                </div>
+              </div>
+            </div>
+            {isOnQuest && !state.myQuestCardSubmitted ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => handleAction({ type: 'PLAY_QUEST_CARD', success: true })}
+                  className="bg-blue-600 border-blue-600 hover:bg-blue-700 hover:border-blue-700"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Thành Công
+                </Button>
+                {state.myInfo?.team === 'EVIL' && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => handleAction({ type: 'PLAY_QUEST_CARD', success: false })}
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    Phá Hoại
+                  </Button>
+                )}
+              </div>
+            ) : isOnQuest ? (
+              <span className="rounded-xl bg-white/10 px-3 py-1.5 font-bold text-emerald-300">
+                Đã gửi thẻ nhiệm vụ bí mật
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className="pointer-events-auto flex w-full max-w-2xl flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-red-500/50 bg-slate-950/94 px-4 py-3 text-xs text-slate-100 backdrop-blur-md shadow-2xl">
+            <div className="flex items-center gap-2">
+              <Crosshair className="h-5 w-5 shrink-0 text-red-400" />
+              <div>
+                <div className="font-extrabold text-red-300">
+                  CƠ HỘI CUỐI: ÁM SÁT MERLIN
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  {isAssassin
+                    ? 'Nhấp vào 1 Hiệp sĩ 3D quanh bàn rồi bấm Xác nhận Ám sát!'
+                    : 'Phe Thiện đã thắng 3 Nhiệm Vụ! Đang chờ Sát Thủ chỉ điểm Merlin...'}
+                </div>
+              </div>
+            </div>
+            {isAssassin && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {assassinTargetPlayer ? (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() =>
+                      handleAction({ type: 'ASSASSINATE', targetId: assassinTargetPlayer.playerId })
+                    }
+                  >
+                    <Crosshair className="h-4 w-4" />
+                    Ám sát {assassinTargetPlayer.name}
+                  </Button>
+                ) : (
+                  state.players
+                    .filter((p) => p.playerId !== myPlayerId)
+                    .map((p) => (
+                      <button
+                        key={p.playerId}
+                        type="button"
+                        onClick={() => setAssassinTargetId(p.playerId)}
+                        className="rounded-lg border border-red-400/35 bg-red-950/50 px-2.5 py-1 text-[11px] font-bold text-red-100 hover:bg-red-800/60 cursor-pointer"
+                      >
+                        {p.name}
+                      </button>
+                    ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <VictoryCelebration active={state.phase === 'GAME_OVER'} />
+    </div>
+  );
+}

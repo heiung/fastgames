@@ -1,0 +1,1380 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Crown,
+  Gem,
+  Layers,
+  RotateCcw,
+  ShoppingBag,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type { StandardGameViewProps } from '@shared/types';
+import {
+  canPlayerAffordCard,
+  computeCardPayment,
+  GEM_COLORS,
+  GEM_LABELS,
+  getPlayerBonuses,
+  getPlayerTokenTotal,
+  TOKEN_COLORS,
+  type GemColor,
+  type SplendorCard,
+  type SplendorNoble,
+  type SplendorViewState,
+  type TokenColor,
+} from '@shared/games/splendor';
+import { playMoveSfx, playWinSfx } from '@/lib/sound';
+import {
+  createBadgeTexture,
+  createFeltTexture,
+  createWoodTexture,
+  disposeSceneResources,
+} from '../threeHelpers';
+import { Button } from '@/components/ui/button';
+import { VictoryCelebration } from '@/components/VictoryCelebration';
+
+const GEM_HEX: Record<TokenColor, string> = {
+  diamond: '#F8FAFC',
+  sapphire: '#2563EB',
+  emerald: '#10B981',
+  ruby: '#E11D48',
+  onyx: '#1E293B',
+  gold: '#F59E0B',
+};
+
+const GEM_ACCENT: Record<TokenColor, string> = {
+  diamond: '#94A3B8',
+  sapphire: '#60A5FA',
+  emerald: '#34D399',
+  ruby: '#FB7185',
+  onyx: '#64748B',
+  gold: '#FDE047',
+};
+
+const GEM_PILL_CLASS: Record<TokenColor, string> = {
+  diamond: 'bg-slate-100 text-slate-900 border-slate-300',
+  sapphire: 'bg-blue-600 text-white border-blue-400',
+  emerald: 'bg-emerald-600 text-white border-emerald-400',
+  ruby: 'bg-rose-600 text-white border-rose-400',
+  onyx: 'bg-zinc-800 text-zinc-100 border-zinc-500',
+  gold: 'bg-amber-500 text-slate-950 border-amber-300',
+};
+
+const TIER_STYLES: Record<1 | 2 | 3, { label: string; badge: string; border: string }> = {
+  1: { label: 'Cấp I', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', border: 'border-emerald-500/30' },
+  2: { label: 'Cấp II', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40', border: 'border-amber-500/30' },
+  3: { label: 'Cấp III', badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40', border: 'border-indigo-500/30' },
+};
+
+function GemIconSvg({ color, className = 'h-3.5 w-3.5' }: { color: TokenColor; className?: string }) {
+  const fill = GEM_HEX[color];
+  const stroke = color === 'diamond' ? '#475569' : '#FFFFFF';
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      {color === 'gold' ? (
+        <>
+          <circle cx="12" cy="12" r="9.5" fill={fill} stroke="#78350F" strokeWidth="1.8" />
+          <polygon points="12,5.5 14,9.8 18.6,10.4 15.2,13.6 16.1,18.2 12,16 7.9,18.2 8.8,13.6 5.4,10.4 10,9.8" fill="#FEF3C7" />
+        </>
+      ) : (
+        <>
+          <polygon
+            points="12,2.2 20.5,8.5 17.3,20.8 6.7,20.8 3.5,8.5"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="12,2.2 15.8,9 12,19.2 8.2,9"
+            fill={GEM_ACCENT[color]}
+            fillOpacity="0.45"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function createGemChipTexture(color: TokenColor): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const base = GEM_HEX[color];
+  const accent = GEM_ACCENT[color];
+
+  // Outer ivory/metallic casino rim
+  ctx.fillStyle = color === 'gold' ? '#78350F' : '#F8FAFC';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Radial alternating notches around rim
+  for (let i = 0; i < 12; i++) {
+    const start = (i * Math.PI * 2) / 12;
+    const end = start + Math.PI / 12;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.arc(128, 128, 126, start, end);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? base : color === 'diamond' ? '#CBD5E1' : '#E2E8F0';
+    ctx.fill();
+  }
+
+  // Inner medallion body
+  ctx.beginPath();
+  ctx.arc(128, 128, 96, 0, Math.PI * 2);
+  ctx.fillStyle = base;
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = color === 'diamond' ? '#64748B' : '#FEF3C7';
+  ctx.stroke();
+
+  // Subtle metallic highlight gradient
+  const grad = ctx.createRadialGradient(104, 96, 12, 128, 128, 94);
+  grad.addColorStop(0, 'rgba(255,255,255,0.42)');
+  grad.addColorStop(0.6, 'rgba(255,255,255,0.04)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.beginPath();
+  ctx.arc(128, 128, 92, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Center faceted gem emblem
+  ctx.save();
+  ctx.translate(128, 128);
+  if (color === 'gold') {
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 52 : 24;
+      const ang = (i * Math.PI) / 5 - Math.PI / 2;
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = color === 'diamond' ? '#334155' : '#FFFFFF';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, -56);
+    ctx.lineTo(50, -14);
+    ctx.lineTo(32, 52);
+    ctx.lineTo(-32, 52);
+    ctx.lineTo(-50, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(0, -56);
+    ctx.lineTo(22, -12);
+    ctx.lineTo(0, 44);
+    ctx.lineTo(-22, -12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createNobleCrestTexture(noble: SplendorNoble): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d')!;
+
+  // Royal parchment + gilded frame
+  const grad = ctx.createLinearGradient(0, 0, 384, 384);
+  grad.addColorStop(0, '#1E1B4B');
+  grad.addColorStop(0.5, '#312E81');
+  grad.addColorStop(1, '#1E1B4B');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 384, 384);
+
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, 364, 364);
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, 336, 336);
+
+  // Top-left 3 VP crest
+  ctx.fillStyle = '#F59E0B';
+  ctx.beginPath();
+  ctx.arc(74, 74, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('3', 74, 76);
+
+  // Crown silhouette top-right
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.moveTo(260, 92);
+  ctx.lineTo(270, 52);
+  ctx.lineTo(294, 74);
+  ctx.lineTo(312, 46);
+  ctx.lineTo(330, 74);
+  ctx.lineTo(350, 52);
+  ctx.lineTo(344, 92);
+  ctx.closePath();
+  ctx.fill();
+
+  // Noble title
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '800 30px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const words = noble.name.split(' ');
+  const mid = Math.ceil(words.length / 2);
+  const line1 = words.slice(0, mid).join(' ');
+  const line2 = words.slice(mid).join(' ');
+  ctx.fillText(line1, 192, 162);
+  if (line2) ctx.fillText(line2, 192, 202);
+
+  // Requirement gem badges at bottom
+  const reqEntries = GEM_COLORS.filter((c) => noble.req[c] > 0);
+  const spacing = 84;
+  const startX = 192 - ((reqEntries.length - 1) * spacing) / 2;
+  reqEntries.forEach((c, idx) => {
+    const cx = startX + idx * spacing;
+    const cy = 296;
+    ctx.fillStyle = GEM_HEX[c];
+    ctx.strokeStyle = c === 'diamond' ? '#334155' : '#FEF3C7';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 30, cy - 34, 60, 68, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = c === 'diamond' ? '#0F172A' : '#FFFFFF';
+    ctx.font = '900 38px system-ui, sans-serif';
+    ctx.fillText(String(noble.req[c]), cx, cy + 2);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createDeckTopTexture(tier: 1 | 2 | 3, count: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 360;
+  const ctx = canvas.getContext('2d')!;
+
+  const palette: Record<1 | 2 | 3, [string, string, string]> = {
+    1: ['#064E3B', '#10B981', 'I'],
+    2: ['#78350F', '#F59E0B', 'II'],
+    3: ['#1E1B4B', '#6366F1', 'III'],
+  };
+  const [bg, accent, roman] = palette[tier];
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 360);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 12;
+  ctx.strokeRect(10, 10, 236, 340);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath();
+  ctx.arc(128, 155, 70, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '900 84px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(roman, 128, 158);
+
+  ctx.fillStyle = accent;
+  ctx.font = '800 30px system-ui, sans-serif';
+  ctx.fillText(`CÒN ${count}`, 128, 290);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function Splendor3DView({
+  room,
+  myPlayerId,
+  mySeatIndex,
+  onAction,
+  onRematch,
+}: StandardGameViewProps) {
+  const view = room.gameState as SplendorViewState | null;
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(true);
+  const [selectedGems, setSelectedGems] = useState<GemColor[]>([]);
+  const [takeDoubleColor, setTakeDoubleColor] = useState<GemColor | null>(null);
+  const [discardSelection, setDiscardSelection] = useState<Record<TokenColor, number>>({
+    diamond: 0,
+    sapphire: 0,
+    emerald: 0,
+    ruby: 0,
+    onyx: 0,
+    gold: 0,
+  });
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const chipInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
+  const deckInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
+  const hoveredKeyRef = useRef<string | null>(null);
+
+  const myPlayer = useMemo(() => {
+    if (!view) return null;
+    if (mySeatIndex >= 0 && view.players[mySeatIndex]) return view.players[mySeatIndex];
+    return view.players.find((p) => p.playerId === myPlayerId) ?? null;
+  }, [view, myPlayerId, mySeatIndex]);
+
+  const effectiveMySeat = myPlayer?.seatIndex ?? mySeatIndex;
+  const isMyTurn = Boolean(view && view.winnerSeat === null && view.currentSeat === effectiveMySeat);
+  const myBonuses = useMemo(
+    () => (myPlayer ? getPlayerBonuses(myPlayer) : { diamond: 0, sapphire: 0, emerald: 0, ruby: 0, onyx: 0 }),
+    [myPlayer]
+  );
+  const myTokenTotal = myPlayer ? getPlayerTokenTotal(myPlayer) : 0;
+  const discardNeeded = view?.pendingDiscard && isMyTurn ? Math.max(0, myTokenTotal - 10) : 0;
+  const discardSelectedSum = TOKEN_COLORS.reduce((s, c) => s + discardSelection[c], 0);
+
+  // Sound effects on move & win
+  const prevMoveRef = useRef<number>(-1);
+  const prevWinnerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    if (prevMoveRef.current >= 0 && view.moveCount !== prevMoveRef.current) {
+      playMoveSfx();
+    }
+    prevMoveRef.current = view.moveCount;
+    if (prevWinnerRef.current === null && view.winnerSeat !== null) {
+      playWinSfx();
+    }
+    prevWinnerRef.current = view.winnerSeat;
+  }, [view?.moveCount, view?.winnerSeat]);
+
+  // Clear local selection when turn changes
+  useEffect(() => {
+    setSelectedGems([]);
+    setTakeDoubleColor(null);
+    setDiscardSelection({ diamond: 0, sapphire: 0, emerald: 0, ruby: 0, onyx: 0, gold: 0 });
+  }, [view?.currentSeat, view?.moveCount, view?.pendingDiscard]);
+
+  const dispatchAction = useCallback(
+    async (action: Record<string, unknown>) => {
+      if (busy) return;
+      setBusy(true);
+      setErrorMsg(null);
+      try {
+        const err = await onAction(action);
+        if (err) setErrorMsg(err);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, onAction]
+  );
+
+  // Toggle gem chip selection (called by both 3D raycast clicks and HUD pills)
+  const handleGemChipClick = useCallback(
+    (color: TokenColor) => {
+      if (!view || !isMyTurn || view.pendingDiscard || busy) return;
+      if (color === 'gold') {
+        setErrorMsg('Chip Vàng chỉ nhận được khi Giữ chỗ (Reserve) 1 thẻ bài.');
+        return;
+      }
+      if (view.bank[color] <= 0) {
+        setErrorMsg(`Ngân hàng đã hết ${GEM_LABELS[color]}.`);
+        return;
+      }
+      setErrorMsg(null);
+
+      // If currently in double-color mode
+      if (takeDoubleColor === color) {
+        setTakeDoubleColor(null);
+        return;
+      }
+      if (takeDoubleColor !== null) {
+        setTakeDoubleColor(null);
+        setSelectedGems([color]);
+        return;
+      }
+
+      // Clicking the single selected color again switches to Take 2 Same (if bank >= 4)
+      if (selectedGems.length === 1 && selectedGems[0] === color) {
+        if (view.bank[color] >= 4) {
+          setSelectedGems([]);
+          setTakeDoubleColor(color);
+        } else {
+          setSelectedGems([]);
+        }
+        return;
+      }
+
+      if (selectedGems.includes(color)) {
+        setSelectedGems((prev) => prev.filter((c) => c !== color));
+        return;
+      }
+
+      if (selectedGems.length >= 3) {
+        setSelectedGems((prev) => [...prev.slice(1), color]);
+        return;
+      }
+
+      setSelectedGems((prev) => [...prev, color]);
+    },
+    [view, isMyTurn, busy, selectedGems, takeDoubleColor]
+  );
+
+  const handleBlindReserveTier = useCallback(
+    (tier: 1 | 2 | 3) => {
+      if (!view || !isMyTurn || view.pendingDiscard || busy) return;
+      if (!myPlayer || myPlayer.reserved.length >= 3) {
+        setErrorMsg('Bạn đã giữ tối đa 3 thẻ.');
+        return;
+      }
+      if (view.deckCounts[tier] <= 0) {
+        setErrorMsg(`Chồng bài Cấp ${tier} đã hết.`);
+        return;
+      }
+      void dispatchAction({ type: 'RESERVE_CARD', tier });
+    },
+    [view, isMyTurn, busy, myPlayer, dispatchAction]
+  );
+
+  // Latest callbacks ref for Three.js click handler
+  const handlersRef = useRef({
+    onGemClick: handleGemChipClick,
+    onDeckClick: handleBlindReserveTier,
+  });
+  handlersRef.current = {
+    onGemClick: handleGemChipClick,
+    onDeckClick: handleBlindReserveTier,
+  };
+
+  // Initialize Three.js 3D Royal Velvet Tabletop
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0B1220');
+    scene.fog = new THREE.Fog('#0B1220', 22, 42);
+
+    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 80);
+    camera.position.set(0, 9.8, 10.6);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.3, 0.3);
+    controls.minDistance = 6.5;
+    controls.maxDistance = 19;
+    controls.maxPolarAngle = Math.PI / 2.22;
+    controls.minPolarAngle = 0.32;
+    controlsRef.current = controls;
+
+    // Warm Renaissance jewel-gallery lighting
+    const hemi = new THREE.HemisphereLight('#E0E7FF', '#1E1B4B', 0.85);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.45);
+    keyLight.position.set(6, 14, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 32;
+    keyLight.shadow.camera.left = -9;
+    keyLight.shadow.camera.right = 9;
+    keyLight.shadow.camera.top = 9;
+    keyLight.shadow.camera.bottom = -9;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight('#A855F7', 1.2, 24);
+    rimLight.position.set(-7, 6, -6);
+    scene.add(rimLight);
+
+    const goldLight = new THREE.PointLight('#F59E0B', 1.0, 22);
+    goldLight.position.set(7, 5, -5);
+    scene.add(goldLight);
+
+    // Static Royal Mahogany Table + Velvet Felt Surface
+    const woodTex = createWoodTexture('#451A03', '#271002', 2, 77);
+    const feltTex = createFeltTexture('#14253D', '#0B1628', 2);
+
+    const tableBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.9, 8.2, 0.72, 48),
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.45, metalness: 0.12 })
+    );
+    tableBase.position.y = -0.36;
+    tableBase.receiveShadow = true;
+    scene.add(tableBase);
+
+    // Gilded brass inlay trim ring
+    const trimRing = new THREE.Mesh(
+      new THREE.TorusGeometry(7.35, 0.08, 12, 64),
+      new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.28, metalness: 0.82 })
+    );
+    trimRing.rotation.x = Math.PI / 2;
+    trimRing.position.y = 0.03;
+    scene.add(trimRing);
+
+    const velvetTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.28, 7.28, 0.06, 48),
+      new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.88, metalness: 0.02 })
+    );
+    velvetTop.position.y = 0.01;
+    velvetTop.receiveShadow = true;
+    scene.add(velvetTop);
+
+    // Subtle engraved centerpiece emblem on velvet
+    const centerRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.15, 2.25, 48),
+      new THREE.MeshBasicMaterial({ color: '#F59E0B', transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+    );
+    centerRing.rotation.x = -Math.PI / 2;
+    centerRing.position.y = 0.045;
+    scene.add(centerRing);
+
+    const dynamicGroup = new THREE.Group();
+    scene.add(dynamicGroup);
+    dynamicGroupRef.current = dynamicGroup;
+
+    // Raycaster + < 6px drag-vs-click guard
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
+    const getHitTarget = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const allInteractables = [
+        ...chipInteractiveMeshesRef.current,
+        ...deckInteractiveMeshesRef.current,
+      ];
+      const hits = raycaster.intersectObjects(allInteractables, true);
+      if (hits.length === 0) return null;
+      let curr: THREE.Object3D | null = hits[0].object;
+      while (curr) {
+        if (curr.userData?.kind === 'gemStack' || curr.userData?.kind === 'tierDeck') {
+          return curr.userData as
+            | { kind: 'gemStack'; color: TokenColor }
+            | { kind: 'tierDeck'; tier: 1 | 2 | 3 };
+        }
+        curr = curr.parent;
+      }
+      return null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const hit = getHitTarget(e.clientX, e.clientY);
+      hoveredKeyRef.current = hit
+        ? hit.kind === 'gemStack'
+          ? `gem_${hit.color}`
+          : `deck_${hit.tier}`
+        : null;
+      renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 6) return;
+      const hit = getHitTarget(e.clientX, e.clientY);
+      if (!hit) return;
+      if (hit.kind === 'gemStack') {
+        handlersRef.current.onGemClick(hit.color);
+      } else if (hit.kind === 'tierDeck') {
+        handlersRef.current.onDeckClick(hit.tier);
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // ResizeObserver immediate sync render
+    const resize = () => {
+      const w = Math.max(container.clientWidth, 1);
+      const h = Math.max(container.clientHeight, 1);
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? Math.min(66, 42 / Math.pow(aspect, 0.55)) : 42;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.domElement.style.display = 'block';
+      renderer.render(scene, camera);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    let rafId = 0;
+    const clock = new THREE.Clock();
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      controls.update();
+
+      // Subtle hover float and selection pulse on 3D chip stacks
+      for (const obj of chipInteractiveMeshesRef.current) {
+        const key = `gem_${obj.userData.color as string}`;
+        const isHovered = hoveredKeyRef.current === key;
+        const isSelected = Boolean(obj.userData.selected);
+        const targetY = isHovered ? 0.16 : isSelected ? 0.11 : 0;
+        obj.position.y += (targetY - obj.position.y) * 0.18;
+
+        const halo = obj.getObjectByName('selectionHalo') as THREE.Mesh | undefined;
+        if (halo) {
+          halo.rotation.z = t * 0.9;
+          const pulse = 1 + Math.sin(t * 4) * 0.05;
+          halo.scale.set(pulse, pulse, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      disposeSceneResources(scene);
+      renderer.dispose();
+    };
+  }, []);
+
+  // Rebuild dynamic 3D tabletop meshes (6 Gem Stacks, Noble Easels, Tier Decks, Player Badges)
+  useEffect(() => {
+    const group = dynamicGroupRef.current;
+    if (!group || !view) return;
+
+    disposeSceneResources(group);
+    group.clear();
+    chipInteractiveMeshesRef.current = [];
+    deckInteractiveMeshesRef.current = [];
+
+    // 1. Six 3D Gem Chip Stacks arranged along the foreground arc
+    const stackRadius = 3.85;
+    TOKEN_COLORS.forEach((color, idx) => {
+      const count = view.bank[color];
+      const angle = ((idx - 2.5) * 0.34) + Math.PI / 2; // centered toward front (+Z)
+      const x = Math.cos(angle) * stackRadius * 1.35;
+      const z = Math.sin(angle) * stackRadius * 0.72 + 1.1;
+
+      const stackGroup = new THREE.Group();
+      stackGroup.position.set(x, 0, z);
+      const isSelected =
+        color !== 'gold' && (selectedGems.includes(color) || takeDoubleColor === color);
+      stackGroup.userData = { kind: 'gemStack', color, selected: isSelected };
+
+      // Recessed velvet coaster tray
+      const tray = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.72, 0.06, 28),
+        new THREE.MeshStandardMaterial({
+          color: '#0F172A',
+          roughness: 0.7,
+          metalness: 0.25,
+        })
+      );
+      tray.position.y = 0.05;
+      tray.receiveShadow = true;
+      stackGroup.add(tray);
+
+      // Selection / hover glowing halo ring
+      if (isSelected) {
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.74, 0.9, 32),
+          new THREE.MeshBasicMaterial({
+            color: takeDoubleColor === color ? '#F59E0B' : '#38BDF8',
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9,
+          })
+        );
+        halo.name = 'selectionHalo';
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.09;
+        stackGroup.add(halo);
+      }
+
+      // Stack individual 3D beveled gem tokens
+      const topTex = createGemChipTexture(color);
+      const sideMat = new THREE.MeshStandardMaterial({
+        color: GEM_HEX[color],
+        roughness: color === 'gold' ? 0.25 : 0.35,
+        metalness: color === 'gold' ? 0.75 : 0.18,
+      });
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: topTex,
+        roughness: 0.28,
+        metalness: color === 'gold' ? 0.55 : 0.12,
+      });
+
+      const chipGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.14, 28);
+      for (let c = 0; c < count; c++) {
+        const chip = new THREE.Mesh(chipGeo, [sideMat, faceMat, sideMat]);
+        chip.position.set(
+          Math.sin(c * 2.1 + idx) * 0.02,
+          0.14 + c * 0.145,
+          Math.cos(c * 1.7 + idx) * 0.02
+        );
+        chip.rotation.y = c * 0.45;
+        chip.castShadow = true;
+        chip.receiveShadow = true;
+        stackGroup.add(chip);
+      }
+
+      // Count badge floating in front of stack
+      const badgeTex = createBadgeTexture(
+        `${GEM_LABELS[color].split(' ')[0]} · ${count}`,
+        count > 0 ? '#0F172A' : '#3F3F46',
+        count > 0 ? '#F8FAFC' : '#A1A1AA'
+      );
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.38, 0.44),
+        new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
+      );
+      badge.position.set(0, 0.12, 0.92);
+      badge.rotation.x = -Math.PI / 3.2;
+      stackGroup.add(badge);
+
+      group.add(stackGroup);
+      chipInteractiveMeshesRef.current.push(stackGroup);
+    });
+
+    // 2. Sculpted 3D Noble Tiles on gilded display stands across the back arc
+    const nobleCount = view.nobles.length;
+    view.nobles.forEach((noble, idx) => {
+      const span = 1.65;
+      const x = (idx - (nobleCount - 1) / 2) * span;
+      const z = -3.45 + Math.abs(idx - (nobleCount - 1) / 2) * 0.22;
+
+      const nobleGroup = new THREE.Group();
+      nobleGroup.position.set(x, 0.04, z);
+      nobleGroup.rotation.y = -(idx - (nobleCount - 1) / 2) * 0.09;
+
+      // Gilded wooden pedestal stand
+      const stand = new THREE.Mesh(
+        new THREE.BoxGeometry(1.24, 0.12, 0.42),
+        new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.35, metalness: 0.65 })
+      );
+      stand.position.y = 0.06;
+      stand.castShadow = true;
+      nobleGroup.add(stand);
+
+      // Upright Noble crest plaque
+      const crestTex = createNobleCrestTexture(noble);
+      const plaqueSide = new THREE.MeshStandardMaterial({
+        color: '#D97706',
+        roughness: 0.3,
+        metalness: 0.72,
+      });
+      const plaqueFace = new THREE.MeshStandardMaterial({
+        map: crestTex,
+        roughness: 0.4,
+        metalness: 0.12,
+      });
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.28, 0.1), [
+        plaqueSide,
+        plaqueSide,
+        plaqueSide,
+        plaqueSide,
+        plaqueFace,
+        plaqueSide,
+      ]);
+      plaque.position.set(0, 0.72, -0.02);
+      plaque.rotation.x = -0.22;
+      plaque.castShadow = true;
+      plaque.receiveShadow = true;
+      nobleGroup.add(plaque);
+
+      group.add(nobleGroup);
+    });
+
+    // 3. Three 3D Tier Development Decks on left wing (clickable for blind reserve)
+    ([3, 2, 1] as const).forEach((tier, idx) => {
+      const deckCount = view.deckCounts[tier];
+      const deckGroup = new THREE.Group();
+      deckGroup.position.set(-4.95, 0.04, -1.6 + idx * 1.55);
+      deckGroup.rotation.y = 0.18;
+      deckGroup.userData = { kind: 'tierDeck', tier };
+
+      const height = Math.max(0.08, Math.min(0.65, deckCount * 0.018));
+      const topTex = createDeckTopTexture(tier, deckCount);
+      const sideMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.7 });
+      const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
+
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, height, 1.32), [
+        sideMat,
+        sideMat,
+        topMat,
+        sideMat,
+        sideMat,
+        sideMat,
+      ]);
+      deckMesh.position.y = height / 2;
+      deckMesh.castShadow = true;
+      deckMesh.receiveShadow = true;
+      deckGroup.add(deckMesh);
+
+      group.add(deckGroup);
+      deckInteractiveMeshesRef.current.push(deckGroup);
+    });
+
+    // 4. Decorative central gemstone centerpiece & player prestige badges on right wing
+    view.players.forEach((p, idx) => {
+      const badgeTex = createBadgeTexture(
+        `${p.name.slice(0, 9)} · ${p.points}đ`,
+        p.seatIndex === view.currentSeat ? '#7C3AED' : '#1E293B',
+        '#FFFFFF'
+      );
+      const plaque = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.9, 0.56),
+        new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
+      );
+      plaque.position.set(4.85, 0.18, -1.65 + idx * 0.95);
+      plaque.rotation.x = -Math.PI / 3.4;
+      plaque.rotation.y = -0.22;
+      group.add(plaque);
+    });
+  }, [view, selectedGems, takeDoubleColor]);
+
+  const resetCamera = () => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    cameraRef.current.position.set(0, 9.8, 10.6);
+    controlsRef.current.target.set(0, 0.3, 0.3);
+    controlsRef.current.update();
+  };
+
+  if (!view) {
+    return (
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300">
+        Đang khởi tạo bàn Splendor 3D...
+      </div>
+    );
+  }
+
+  const availableBankColors = GEM_COLORS.filter((c) => view.bank[c] > 0);
+  const requiredDistinct = Math.min(3, availableBankColors.length);
+  const canConfirmTake3 =
+    isMyTurn &&
+    !view.pendingDiscard &&
+    takeDoubleColor === null &&
+    requiredDistinct > 0 &&
+    selectedGems.length === requiredDistinct;
+  const canConfirmTake2 =
+    isMyTurn &&
+    !view.pendingDiscard &&
+    takeDoubleColor !== null &&
+    view.bank[takeDoubleColor] >= 4;
+
+  const confirmGemAction = () => {
+    if (canConfirmTake2 && takeDoubleColor) {
+      void dispatchAction({ type: 'TAKE_2_SAME_GEMS', color: takeDoubleColor });
+      setTakeDoubleColor(null);
+    } else if (canConfirmTake3) {
+      void dispatchAction({ type: 'TAKE_3_GEMS', colors: selectedGems });
+      setSelectedGems([]);
+    }
+  };
+
+  const renderCardTile = (card: SplendorCard | null, tier: 1 | 2 | 3, slotIdx: number, fromReserved = false) => {
+    if (!card) {
+      return (
+        <div
+          key={`empty_${tier}_${slotIdx}`}
+          className="flex h-[82px] items-center justify-center rounded-lg border border-dashed border-white/10 bg-slate-900/40 text-[10px] text-slate-500"
+        >
+          Trống
+        </div>
+      );
+    }
+    const payment = myPlayer ? computeCardPayment(myPlayer, card) : { affordable: false, goldNeeded: 0 };
+    const canBuy = isMyTurn && !view.pendingDiscard && payment.affordable;
+    const canReserve =
+      !fromReserved &&
+      isMyTurn &&
+      !view.pendingDiscard &&
+      Boolean(myPlayer && myPlayer.reserved.length < 3);
+    const nonZeroCosts = GEM_COLORS.filter((c) => card.cost[c] > 0);
+
+    return (
+      <div
+        key={card.id}
+        className={`group relative flex flex-col justify-between rounded-lg border p-1.5 transition-all ${
+          canBuy
+            ? 'border-amber-400/70 bg-slate-900/90 shadow-[0_0_12px_rgba(245,158,11,0.22)]'
+            : 'border-white/10 bg-slate-900/80'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1">
+            <span
+              className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${GEM_PILL_CLASS[card.bonus]}`}
+              title={`Thưởng vĩnh viễn: ${GEM_LABELS[card.bonus]}`}
+            >
+              <GemIconSvg color={card.bonus} className="h-3 w-3" />
+            </span>
+            {card.points > 0 ? (
+              <span className="text-xs font-black text-amber-300">{card.points}đ</span>
+            ) : (
+              <span className="text-[10px] font-semibold text-slate-500">0đ</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            {canBuy && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void dispatchAction({ type: 'BUY_CARD', cardId: card.id, fromReserved })}
+                className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                Mua
+              </button>
+            )}
+            {canReserve && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void dispatchAction({ type: 'RESERVE_CARD', cardId: card.id })}
+                title="Giữ chỗ thẻ (+1 Vàng nếu còn)"
+                className="rounded border border-white/15 bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              >
+                Giữ
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {nonZeroCosts.map((c) => {
+            const eff = Math.max(0, card.cost[c] - myBonuses[c]);
+            const have = myPlayer?.tokens[c] ?? 0;
+            const met = have >= eff;
+            return (
+              <span
+                key={c}
+                className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${GEM_PILL_CLASS[c]} ${
+                  eff === 0 ? 'opacity-50 line-through' : met ? 'ring-1 ring-emerald-400/70' : ''
+                }`}
+                title={`${GEM_LABELS[c]}: giá gốc ${card.cost[c]}, cần trả ${eff}`}
+              >
+                <span>{card.cost[c]}</span>
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+      {/* 3D Tabletop Canvas or Graceful WebGL Fallback */}
+      {webglFailed ? (
+        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#111B2E] to-[#090F1C] p-6 text-center">
+          <Gem className="mb-2 h-8 w-8 text-purple-400" />
+          <p className="text-sm font-semibold text-slate-200">
+            Chế độ hiển thị 2D dự phòng (thiết bị không hỗ trợ WebGL)
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Bạn vẫn có thể lấy đá quý, giữ chỗ và mua thẻ trực tiếp trên bảng điều khiển.
+          </p>
+        </div>
+      ) : (
+        <div ref={mountRef} className="h-full w-full" />
+      )}
+
+      {/* Top HUD: Players & Status */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2.5 sm:p-3">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          {view.players.map((p) => {
+            const active = view.winnerSeat === null && p.seatIndex === view.currentSeat;
+            const isMe = p.seatIndex === effectiveMySeat;
+            const pTotal = getPlayerTokenTotal(p);
+            return (
+              <div
+                key={p.seatIndex}
+                className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 backdrop-blur-md transition-all ${
+                  active
+                    ? 'border-amber-400/80 bg-slate-900/90 shadow-[0_0_14px_rgba(245,158,11,0.3)]'
+                    : 'border-white/10 bg-slate-950/75'
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: p.color }}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[11px] font-bold text-slate-100">
+                    <span className="max-w-[74px] truncate">{p.name}</span>
+                    {isMe && <span className="text-[9px] text-amber-300">(Bạn)</span>}
+                  </div>
+                  <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                    <span className="font-bold text-amber-300">{p.points}đ</span>
+                    <span>{p.purchased.length} thẻ</span>
+                    <span>{pTotal}/10 chip</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {view.finalRound && view.winnerSeat === null && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-950/85 px-2.5 py-1 text-[11px] font-bold text-rose-200 backdrop-blur-md">
+              <Sparkles className="h-3.5 w-3.5" />
+              Vòng Cuối
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setMarketOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-slate-100 backdrop-blur-md hover:bg-slate-800"
+          >
+            <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
+            <span>Chợ Thẻ</span>
+            {marketOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={resetCamera}
+            title="Đặt lại góc nhìn 3D"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/85 text-slate-200 backdrop-blur-md hover:bg-slate-800"
+          >
+            <Compass className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible 3x4 Development Market Overlay */}
+      {marketOpen && (
+        <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[66px] z-10 mx-auto max-h-[255px] sm:max-h-[345px] max-w-[780px] overflow-y-auto rounded-xl border border-white/15 bg-slate-950/82 p-2.5 shadow-2xl backdrop-blur-md">
+          {/* Nobles strip */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+              <Crown className="h-3.5 w-3.5" />
+              <span>Quý Tộc ({view.nobles.length})</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {view.nobles.map((n) => (
+                <div
+                  key={n.id}
+                  className="flex items-center gap-1 rounded-md border border-amber-400/35 bg-indigo-950/80 px-2 py-0.5 text-[10px]"
+                  title={`${n.name} (+3 điểm Uy tín)`}
+                >
+                  <span className="font-bold text-amber-300">+3</span>
+                  {GEM_COLORS.filter((c) => n.req[c] > 0).map((c) => (
+                    <span
+                      key={c}
+                      className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded border px-1 text-[9px] font-extrabold ${GEM_PILL_CLASS[c]}`}
+                    >
+                      {n.req[c]}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 3 Tiers x 4 Cards */}
+          <div className="space-y-1.5">
+            {([3, 2, 1] as const).map((tier) => (
+              <div key={tier} className="grid grid-cols-[62px_repeat(4,minmax(0,1fr))] gap-1.5">
+                <button
+                  type="button"
+                  disabled={!isMyTurn || view.pendingDiscard || busy || view.deckCounts[tier] <= 0 || (myPlayer?.reserved.length ?? 3) >= 3}
+                  onClick={() => handleBlindReserveTier(tier)}
+                  title={`Giữ chỗ úp 1 thẻ từ chồng ${TIER_STYLES[tier].label} (+1 Vàng)`}
+                  className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition hover:brightness-110 disabled:opacity-55 ${TIER_STYLES[tier].badge}`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span className="text-[10px] font-extrabold">{TIER_STYLES[tier].label}</span>
+                  <span className="text-[9px] opacity-85">{view.deckCounts[tier]} lá</span>
+                </button>
+                {view.market[tier].map((card, idx) => renderCardTile(card, tier, idx, false))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Interactive Gem Bank + My Hand Dock */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2.5 sm:p-3">
+        <div className="pointer-events-auto mx-auto max-w-[860px] rounded-xl border border-white/15 bg-slate-950/88 p-2.5 shadow-2xl backdrop-blur-md">
+          {/* Status / Error banner */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="truncate font-medium text-slate-300">
+              {errorMsg ? (
+                <span className="font-semibold text-rose-400">{errorMsg}</span>
+              ) : (
+                view.lastActionText
+              )}
+            </span>
+            {myPlayer && (
+              <span className="shrink-0 font-semibold text-slate-400">
+                Trên tay: <strong className="text-slate-100">{myTokenTotal}/10</strong> chip ·{' '}
+                Giữ chỗ: <strong className="text-slate-100">{myPlayer.reserved.length}/3</strong>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Clickable Gem Bank Strip (synced with 3D chip stacks!) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TOKEN_COLORS.map((c) => {
+                const count = view.bank[c];
+                const isSel3 = c !== 'gold' && selectedGems.includes(c);
+                const isSel2 = c !== 'gold' && takeDoubleColor === c;
+                const myQty = myPlayer?.tokens[c] ?? 0;
+                const myBonus = c !== 'gold' ? myBonuses[c] : 0;
+
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!isMyTurn || view.pendingDiscard || busy || c === 'gold' || count <= 0}
+                    onClick={() => handleGemChipClick(c)}
+                    title={`${GEM_LABELS[c]} — Ngân hàng: ${count} | Bạn có: ${myQty} chip${c !== 'gold' ? `, +${myBonus} mỏ` : ''}`}
+                    className={`relative flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-bold transition-all disabled:cursor-default ${
+                      isSel2
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/70'
+                        : isSel3
+                        ? 'border-sky-400 bg-sky-500/25 text-sky-100 ring-2 ring-sky-400/70'
+                        : 'border-white/15 bg-slate-900/90 text-slate-200 hover:border-white/35'
+                    }`}
+                  >
+                    <GemIconSvg color={c} className="h-4 w-4 shrink-0" />
+                    <div className="flex flex-col items-start leading-none">
+                      <span className="text-[11px] font-extrabold">{count}</span>
+                      <span className="text-[9px] font-normal text-slate-400">
+                        {myQty}
+                        {c !== 'gold' && myBonus > 0 ? `+${myBonus}` : ''}
+                      </span>
+                    </div>
+                    {isSel2 && (
+                      <span className="ml-0.5 rounded bg-amber-400 px-1 text-[9px] font-black text-slate-950">
+                        ×2
+                      </span>
+                    )}
+                    {isSel3 && (
+                      <span className="ml-0.5 rounded bg-sky-400 px-1 text-[9px] font-black text-slate-950">
+                        +1
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Confirm Gem Take Controls */}
+            <div className="flex items-center gap-1.5">
+              {(selectedGems.length > 0 || takeDoubleColor !== null) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGems([]);
+                    setTakeDoubleColor(null);
+                  }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-800 text-slate-300 hover:bg-slate-700"
+                  title="Bỏ chọn đá quý"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+              <Button
+                size="sm"
+                disabled={busy || (!canConfirmTake3 && !canConfirmTake2)}
+                onClick={confirmGemAction}
+                className="h-8 bg-purple-600 px-3 text-xs font-bold text-white hover:bg-purple-500 disabled:opacity-40"
+              >
+                <Check className="mr-1 h-3.5 w-3.5" />
+                {canConfirmTake2 && takeDoubleColor
+                  ? `Lấy 2 ${GEM_LABELS[takeDoubleColor]}`
+                  : `Lấy ${selectedGems.length}/${requiredDistinct || 3} Đá`}
+              </Button>
+            </div>
+          </div>
+
+          {/* My Reserved Cards strip (if any) */}
+          {myPlayer && myPlayer.reserved.length > 0 && (
+            <div className="mt-2 border-t border-white/10 pt-2">
+              <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                <Bookmark className="h-3 w-3" />
+                <span>Thẻ Đang Giữ Chỗ ({myPlayer.reserved.length}/3)</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {myPlayer.reserved.map((card, i) => renderCardTile(card, card.tier, i, true))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Pending Discard Modal (> 10 tokens) */}
+      {view.pendingDiscard && isMyTurn && myPlayer && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-slate-900 p-4 shadow-2xl">
+            <h3 className="text-sm font-bold text-amber-300">
+              Vượt giới hạn 10 chip — Cần trả lại {discardNeeded} chip
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Chọn đúng {discardNeeded} chip đá quý để hoàn về ngân hàng (đã chọn: {discardSelectedSum}/{discardNeeded}).
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {TOKEN_COLORS.map((c) => {
+                const owned = myPlayer.tokens[c];
+                const picked = discardSelection[c];
+                return (
+                  <div
+                    key={c}
+                    className="flex flex-col items-center rounded-xl border border-white/10 bg-slate-950/80 p-2"
+                  >
+                    <div className="flex items-center gap-1 text-xs font-bold text-slate-200">
+                      <GemIconSvg color={c} className="h-4 w-4" />
+                      <span>{GEM_LABELS[c].split(' ')[0]}</span>
+                    </div>
+                    <span className="mt-0.5 text-[10px] text-slate-400">Có: {owned}</span>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={picked <= 0}
+                        onClick={() =>
+                          setDiscardSelection((prev) => ({ ...prev, [c]: Math.max(0, prev[c] - 1) }))
+                        }
+                        className="h-6 w-6 rounded bg-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                      >
+                        -
+                      </button>
+                      <span className="w-4 text-center text-xs font-extrabold text-amber-300">
+                        {picked}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={picked >= owned || discardSelectedSum >= discardNeeded}
+                        onClick={() =>
+                          setDiscardSelection((prev) => ({ ...prev, [c]: prev[c] + 1 }))
+                        }
+                        className="h-6 w-6 rounded bg-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <Button
+              disabled={busy || discardSelectedSum !== discardNeeded}
+              onClick={() => void dispatchAction({ type: 'DISCARD_GEMS', tokens: discardSelection })}
+              className="mt-4 w-full bg-amber-500 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+            >
+              Xác nhận trả {discardSelectedSum} chip
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Victory Overlay */}
+      {view.winnerSeat !== null && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-slate-900/95 p-5 text-center shadow-2xl">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+              <Trophy className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-extrabold text-white">Kết Thúc Ván Splendor</h3>
+            <p className="mt-1 text-sm text-amber-300">{view.winReason}</p>
+            <div className="mt-3 space-y-1.5 text-left">
+              {view.players
+                .slice()
+                .sort((a, b) => b.points - a.points || a.purchased.length - b.purchased.length)
+                .map((p, i) => (
+                  <div
+                    key={p.seatIndex}
+                    className="flex items-center justify-between rounded-lg border border-white/10 bg-slate-950/75 px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-bold text-slate-100">
+                      #{i + 1} {p.name}
+                    </span>
+                    <span className="text-slate-300">
+                      <strong className="text-amber-300">{p.points}đ</strong> · {p.purchased.length} thẻ · {p.nobles.length} Quý tộc
+                    </span>
+                  </div>
+                ))}
+            </div>
+            <Button
+              onClick={() => void onRematch()}
+              className="mt-4 w-full bg-purple-600 text-xs font-bold text-white hover:bg-purple-500"
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              Chơi Ván Mới
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <VictoryCelebration active={view.winnerSeat !== null} />
+    </div>
+  );
+}
