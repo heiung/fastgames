@@ -57,7 +57,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl sm:text-2xl font-bold text-[#171717] flex items-center gap-2.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[#0f172a] flex items-center gap-2.5">
           <Trophy className="h-5 w-5 text-[#DC2626]" />
           Bảng Xếp Hạng
         </h2>
@@ -83,7 +83,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
             className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all duration-200 active:scale-95 cursor-pointer ${
               gameFilter === opt.id
                 ? 'border-[#DC2626] bg-[#DC2626] text-white shadow-sm'
-                : 'border-[#E5E5E5] bg-white text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA]'
+                : 'border-[#E2E8F0] bg-white text-[#64748b] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA]'
             }`}
           >
             {opt.id !== 'all' && (
@@ -102,7 +102,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
 
       <Card className="overflow-hidden">
         <Tabs defaultValue="leaderboard" className="w-full">
-          <CardHeader className="border-b border-[#E5E5E5] bg-[#FAFAFA] pb-4">
+          <CardHeader className="border-b border-[#E2E8F0] bg-[#F8FAFC] pb-4">
             <TabsList>
               <TabsTrigger value="leaderboard">
                 <Medal className="h-3.5 w-3.5" />
@@ -124,7 +124,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
 
             <TabsContent value="leaderboard">
               {leaders.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E5E5] p-6 text-center text-sm text-[#737373]">
+                <div className="rounded-xl border border-dashed border-[#E2E8F0] p-6 text-center text-sm text-[#64748b]">
                   {loading
                     ? 'Đang tải bảng xếp hạng...'
                     : 'Chưa có trận đấu nào được ghi nhận ở mục này.'}
@@ -136,17 +136,17 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                     {leaders.map((row, idx) => {
                       const rankCls =
                         idx === 0
-                          ? 'bg-amber-100 text-amber-800 border border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.35)]'
+                          ? 'bg-[#FBBF24] text-[#0F172A] border border-[#F59E0B]'
                           : idx === 1
-                          ? 'bg-slate-100 text-slate-700 border border-slate-300'
+                          ? 'bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]'
                           : idx === 2
-                          ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                          : 'text-[#737373]';
+                          ? 'bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]'
+                          : 'text-[#64748b]';
                       const delayCls = idx < 6 ? `fg-delay-${idx + 1}` : '';
                       return (
                         <div
                           key={`m-${row.player_key}-${row.game_type}`}
-                          className={`flex items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-3 animate-fg-fade-up ${delayCls}`}
+                          className={`flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3 animate-fg-fade-up ${delayCls}`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span
@@ -155,10 +155,10 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                               {idx + 1}
                             </span>
                             <div className="min-w-0">
-                              <p className="font-semibold text-sm text-[#171717] truncate">
+                              <p className="font-semibold text-sm text-[#0f172a] truncate">
                                 {row.display_name}
                               </p>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#737373] truncate">
+                              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#64748b] truncate">
                                 {GAME_CATALOG[row.game_type] && (
                                   <GameLogo
                                     gameType={row.game_type}
@@ -169,14 +169,14 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                                 )}
                                 <span className="truncate">
                                   {GAME_CATALOG[row.game_type]?.name ?? row.game_type} ·{' '}
-                                  <span className="text-emerald-600 font-semibold">{row.wins}T</span>/
+                                  <span className="text-[#0F766E] font-semibold">{row.wins}T</span>/
                                   <span className="text-[#DC2626] font-semibold">{row.losses}B</span>/
                                   <span>{row.draws}H</span>
                                 </span>
                               </div>
                             </div>
                           </div>
-                          <span className="font-mono-code font-extrabold text-sm text-[#DC2626] shrink-0">
+                          <span className="font-mono-code font-extrabold text-sm text-[#B45309] shrink-0">
                             {row.elo}
                           </span>
                         </div>
@@ -188,7 +188,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                   <div className="hidden sm:block overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-[#E5E5E5] text-xs uppercase tracking-wider text-[#737373]">
+                        <tr className="border-b border-[#E2E8F0] text-xs uppercase tracking-wider text-[#64748b]">
                           <th className="py-2.5 pr-3">#</th>
                           <th className="py-2.5 pr-3">Người chơi</th>
                           <th className="py-2.5 pr-3">Trò chơi</th>
@@ -197,16 +197,16 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                           <th className="py-2.5 text-right">Số ván</th>
                         </tr>
                       </thead>
-                      <tbody key={`d-${gameFilter}`} className="divide-y divide-[#E5E5E5]">
+                      <tbody key={`d-${gameFilter}`} className="divide-y divide-[#E2E8F0]">
                         {leaders.map((row, idx) => {
                           const rankCls =
                             idx === 0
-                              ? 'bg-amber-100 text-amber-800 border border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.35)]'
+                              ? 'bg-[#FBBF24] text-[#0F172A] border border-[#F59E0B]'
                               : idx === 1
-                              ? 'bg-slate-100 text-slate-700 border border-slate-300'
+                              ? 'bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]'
                               : idx === 2
-                              ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                              : 'text-[#737373]';
+                              ? 'bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]'
+                              : 'text-[#64748b]';
                           const delayCls = idx < 6 ? `fg-delay-${idx + 1}` : '';
                           return (
                             <tr
@@ -220,10 +220,10 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                                   {idx + 1}
                                 </span>
                               </td>
-                              <td className="py-3 pr-3 font-semibold text-[#171717]">
+                              <td className="py-3 pr-3 font-semibold text-[#0f172a]">
                                 {row.display_name}
                               </td>
-                              <td className="py-3 pr-3 text-xs text-[#737373]">
+                              <td className="py-3 pr-3 text-xs text-[#64748b]">
                                 <div className="inline-flex items-center gap-2">
                                   {GAME_CATALOG[row.game_type] && (
                                     <GameLogo
@@ -233,20 +233,20 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                                       className="h-5 w-5 shrink-0"
                                     />
                                   )}
-                                  <span className="font-medium text-[#171717]">
+                                  <span className="font-medium text-[#0f172a]">
                                     {GAME_CATALOG[row.game_type]?.name ?? row.game_type}
                                   </span>
                                 </div>
                               </td>
-                              <td className="py-3 pr-3 text-right font-mono-code font-extrabold text-[#DC2626]">
+                              <td className="py-3 pr-3 text-right font-mono-code font-extrabold text-[#B45309]">
                                 {row.elo}
                               </td>
-                              <td className="py-3 pr-3 text-right font-mono-code text-xs text-[#737373]">
-                                <span className="text-emerald-600 font-semibold">{row.wins}</span> /{' '}
+                              <td className="py-3 pr-3 text-right font-mono-code text-xs text-[#64748b]">
+                                <span className="text-[#0F766E] font-semibold">{row.wins}</span> /{' '}
                                 <span className="text-[#DC2626] font-semibold">{row.losses}</span> /{' '}
                                 <span>{row.draws}</span>
                               </td>
-                              <td className="py-3 text-right font-mono-code text-[#171717]">
+                              <td className="py-3 text-right font-mono-code text-[#0f172a]">
                                 {row.games_played}
                               </td>
                             </tr>
@@ -261,8 +261,8 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
 
             <TabsContent value="history">
               {!authUser ? (
-                <div className="rounded-xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] p-6 flex flex-col items-center gap-3 text-center">
-                  <p className="text-sm text-[#737373] max-w-md">
+                <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-6 flex flex-col items-center gap-3 text-center">
+                  <p className="text-sm text-[#64748b] max-w-md">
                     Bạn đang chơi với tư cách ẩn danh (Anonymous). Đăng nhập tài khoản để tự động lưu và xem lại lịch sử chơi của bạn.
                   </p>
                   <Button variant="primary" size="sm" onClick={onRequestLogin}>
@@ -271,7 +271,7 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                   </Button>
                 </div>
               ) : matches.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E5E5] p-6 text-center text-sm text-[#737373]">
+                <div className="rounded-xl border border-dashed border-[#E2E8F0] p-6 text-center text-sm text-[#64748b]">
                   {loading
                     ? 'Đang tải lịch sử trận đấu...'
                     : 'Chưa có lịch sử trận đấu nào ở mục này.'}
@@ -281,11 +281,11 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                   {matches.map((m, idx) => (
                     <div
                       key={m.id}
-                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3 hover:border-[#FECACA] transition-colors animate-fg-fade-up ${idx < 6 ? `fg-delay-${idx + 1}` : ''}`}
+                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 hover:border-[#FECACA] transition-colors animate-fg-fade-up ${idx < 6 ? `fg-delay-${idx + 1}` : ''}`}
                     >
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#171717]">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f172a]">
                             {GAME_CATALOG[m.game_type] && (
                               <GameLogo
                                 gameType={m.game_type}
@@ -299,9 +299,9 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                           <span
                             className={`text-xs font-bold ${
                               m.outcome === 'win'
-                                ? 'text-emerald-600'
+                                ? 'text-[#0F766E]'
                                 : m.outcome === 'draw'
-                                ? 'text-[#737373]'
+                                ? 'text-[#64748b]'
                                 : 'text-[#DC2626]'
                             }`}
                           >
@@ -310,16 +310,16 @@ export function LeaderboardSection({ authUser, onRequestLogin }: LeaderboardSect
                           <span className="font-mono-code text-xs font-bold text-[#DC2626]">
                             {m.room_id}
                           </span>
-                          <span className="text-xs text-[#737373]">
+                          <span className="text-xs text-[#64748b]">
                             · {m.mode === 'ai' ? 'Đấu Máy' : 'Bạn bè'}
                           </span>
                         </div>
-                        <p className="text-sm font-semibold text-[#171717]">{m.summary}</p>
-                        <p className="text-xs text-[#737373]">
+                        <p className="text-sm font-semibold text-[#0f172a]">{m.summary}</p>
+                        <p className="text-xs text-[#64748b]">
                           {(m.participants ?? []).map((p) => p.name).join(', ')}
                         </p>
                       </div>
-                      <span className="text-xs text-[#737373] shrink-0 font-mono-code">
+                      <span className="text-xs text-[#64748b] shrink-0 font-mono-code">
                         {new Date(m.created_at).toLocaleString('vi-VN')}
                       </span>
                     </div>

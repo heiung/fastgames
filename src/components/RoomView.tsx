@@ -244,7 +244,7 @@ export function RoomView({
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-3.5 px-3 py-3 sm:gap-5 sm:px-6 sm:py-6">
       {/* Room Top Bar (Compact 2-row on mobile, inline on desktop) */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4 rounded-2xl border border-[#E5E5E5] bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5 shadow-sm animate-fg-fade-up">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5 shadow-sm animate-fg-fade-up">
         <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <GameLogo
@@ -253,7 +253,7 @@ export function RoomView({
               decorative
               className="h-8 w-8 sm:h-9 sm:w-9 shrink-0"
             />
-            <h1 className="text-sm sm:text-lg font-bold text-[#171717] truncate">{meta.name}</h1>
+            <h1 className="text-sm sm:text-lg font-bold text-[#0f172a] truncate">{meta.name}</h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -266,14 +266,14 @@ export function RoomView({
               <span className="font-mono-code tracking-wider">{room.roomId}</span>
               <span key={String(copied)} className="inline-flex animate-fg-pop">
                 {copied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-[#0D9488]" />
                 ) : (
                   <Copy className="h-3.5 w-3.5 text-[#DC2626]" />
                 )}
               </span>
             </button>
 
-            <span className="text-xs font-semibold text-[#737373] whitespace-nowrap">
+            <span className="text-xs font-semibold text-[#64748b] whitespace-nowrap">
               {room.seats.length}/{meta.maxPlayers}
               <span className="hidden sm:inline"> người</span>
             </span>
@@ -352,7 +352,7 @@ export function RoomView({
       )}
 
       {finishedPayload && !authUserId && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E5E5] bg-white px-4 py-2.5 text-xs text-[#737373] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#64748b] shadow-sm">
           <span>Đang chơi ẩn danh — kết quả ván này không lưu vào lịch sử.</span>
           <button
             type="button"
@@ -398,10 +398,10 @@ export function RoomView({
                           {brand.editionTag}
                         </span>
                       </div>
-                      <p className="text-sm text-[#737373] mt-1">
+                      <p className="text-sm text-[#64748b] mt-1">
                         Chia sẻ mã <span className="font-mono-code font-bold text-[#DC2626]">{room.roomId}</span> để bạn bè vào bàn.
                       </p>
-                      <p className="text-xs text-[#737373] mt-1 leading-relaxed">
+                      <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
                         {meta.tagline}
                       </p>
                     </div>
@@ -420,7 +420,7 @@ export function RoomView({
                   {room.seats.map((seat, idx) => (
                     <div
                       key={seat.playerId}
-                      className={`flex items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-3.5 animate-fg-scale-in ${idx < 6 ? `fg-delay-${idx + 1}` : ''}`}
+                      className={`flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 animate-fg-scale-in ${idx < 6 ? `fg-delay-${idx + 1}` : ''}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div
@@ -431,20 +431,20 @@ export function RoomView({
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-bold text-[#171717]">
+                            <span className="truncate text-sm font-bold text-[#0f172a]">
                               {seat.name}
                             </span>
                             {seat.playerId === myPlayerId && (
                               <span className="text-[11px] font-semibold text-[#DC2626]">(Bạn)</span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-[#737373]">
+                          <div className="flex items-center gap-2 text-xs text-[#64748b]">
                             {seat.isHost && (
                               <span className="inline-flex items-center gap-1 text-[#DC2626] font-semibold">
                                 <Crown className="h-3 w-3" /> Chủ phòng
                               </span>
                             )}
-                            {seat.isBot && <span className="text-[#737373] font-medium">AI Bot</span>}
+                            {seat.isBot && <span className="text-[#64748b] font-medium">AI Bot</span>}
                             {!seat.connected && (
                               <span className="text-[#991B1B] font-semibold">Mất kết nối</span>
                             )}
@@ -453,7 +453,7 @@ export function RoomView({
                       </div>
                       <span
                         className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                          seat.connected ? 'bg-emerald-500 fg-live-dot' : 'bg-[#DC2626]'
+                          seat.connected ? 'bg-[#0D9488] fg-live-dot' : 'bg-[#DC2626]'
                         }`}
                         title={seat.connected ? 'Trực tuyến' : 'Mất kết nối'}
                       />
@@ -466,7 +466,7 @@ export function RoomView({
                     (_, i) => (
                       <div
                         key={`empty-${i}`}
-                        className="flex items-center justify-center rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-4 text-xs text-[#737373] animate-pulse"
+                        className="flex items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-xs text-[#64748b] animate-pulse"
                       >
                         Đang chờ...
                       </div>
@@ -476,8 +476,8 @@ export function RoomView({
 
                 {/* Board size selector for Tic-Tac-Toe in Waiting Room */}
                 {room.gameType === 'tictactoe' && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                       Chế độ bàn cờ:
                     </span>
                     {isHost ? (
@@ -494,7 +494,7 @@ export function RoomView({
                         ))}
                       </div>
                     ) : (
-                      <span className="text-sm font-bold text-[#171717]">
+                      <span className="text-sm font-bold text-[#0f172a]">
                         {(room.settings.caroBoardSize ?? 3) === 25
                           ? '25×25 Cờ Ca-rô (5 quân thắng)'
                           : '3×3 Cổ điển (3 quân thắng)'}
@@ -505,8 +505,8 @@ export function RoomView({
 
                 {/* Board size selector for Go in Waiting Room */}
                 {room.gameType === 'go' && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                       Kích thước bàn Cờ Vây:
                     </span>
                     {isHost ? (
@@ -523,7 +523,7 @@ export function RoomView({
                         ))}
                       </div>
                     ) : (
-                      <span className="text-sm font-bold text-[#171717]">
+                      <span className="text-sm font-bold text-[#0f172a]">
                         Bàn {room.settings.goBoardSize ?? 9}×{room.settings.goBoardSize ?? 9}
                       </span>
                     )}
@@ -532,9 +532,9 @@ export function RoomView({
 
                 {/* Host AI controls if in AI mode */}
                 {isHost && room.mode === 'ai' && meta.supportsAI && (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                         Độ khó AI:
                       </span>
                       {(['easy', 'medium', 'hard'] as const).map((d) => (
@@ -551,7 +551,7 @@ export function RoomView({
 
                     {meta.maxPlayers > 2 && (
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-[#737373]">Số Bot:</span>
+                        <span className="text-xs font-semibold text-[#64748b]">Số Bot:</span>
                         {Array.from({ length: Math.max(1, meta.maxPlayers - 1) }, (_, i) => i + 1).map((cnt) => (
                           <Button
                             key={cnt}
@@ -568,8 +568,8 @@ export function RoomView({
                 )}
 
                 {/* Start Action */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E5E5] pt-4">
-                  <p className="text-sm text-[#737373]">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E2E8F0] pt-4">
+                  <p className="text-sm text-[#64748b]">
                     {isHost
                       ? canStart
                         ? 'Đã đủ người chơi.'
@@ -622,7 +622,7 @@ export function RoomView({
                 room.gameType !== 'xiangqi' && (
                 <Suspense
                   fallback={
-                    <div className="flex h-[540px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#E4E4E7] bg-white text-sm font-medium text-[#52525B]">
+                    <div className="flex h-[540px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#475569]">
                       <GameLogo
                         gameType={room.gameType}
                         size={56}

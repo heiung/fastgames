@@ -8,7 +8,8 @@
     "build": "vite build",
     "start": "tsx server/index.ts --prod",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir tests",
+    "brand:assets": "tsx scripts/generate-brand-assets.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.14",

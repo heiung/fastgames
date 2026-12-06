@@ -919,7 +919,7 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
   const lastMoveIndex = st.lastMove && !st.lastMove.pass ? st.lastMove.index : null;
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* SINGLE COMPACT TOP HUD BAR */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5">
         {/* Left: Status + Captures + Board Size Switcher */}

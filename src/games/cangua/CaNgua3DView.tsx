@@ -1197,7 +1197,7 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       : st.legalMoves;
 
   return (
-    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {webglError ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-sm text-white">
           Trình duyệt không hỗ trợ WebGL 3D.

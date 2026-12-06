@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <g transform="scale(8)">
-    <rect x="4" y="4" width="56" height="56" rx="14" fill="#581C87" />
-    <polygon points="23,9 41,9 55,23 55,41 41,55 23,55 9,41 9,23" fill="#7E22CE" />
-    <polygon points="22,21 25,13.5 32,18 39,13.5 42,21" fill="#FACC15" />
-    <polygon points="21,24 27,24 25,31.5 15.5,31.5" fill="#E9D5FF" />
-    <polygon points="27,24 37,24 39,31.5 25,31.5" fill="#FFFFFF" />
-    <polygon points="37,24 43,24 48.5,31.5 39,31.5" fill="#C084FC" />
-    <polygon points="15.5,31.5 25,31.5 32,50.5" fill="#DDD6FE" />
-    <polygon points="25,31.5 39,31.5 32,50.5" fill="#F5F3FF" />
-    <polygon points="39,31.5 48.5,31.5 32,50.5" fill="#A855F7" />
+    <rect x="4" y="7" width="56" height="54" rx="15" fill="#5B21B6" />
+    <rect x="4" y="3" width="56" height="54" rx="15" fill="#7C3AED" />
+    <g transform="translate(0 -2)">
+      <polygon points="22,15 42,15 51,26 32,50 13,26" fill="#FFFFFF" />
+      <polygon points="26,18.5 38,18.5 32,26" fill="#5B21B6" />
+      <polygon points="18,28.5 29,28.5 29,42" fill="#5B21B6" />
+      <polygon points="35,28.5 46,28.5 35,42" fill="#5B21B6" />
+    </g>
   </g>
 </svg>

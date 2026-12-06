@@ -116,7 +116,7 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
   const seat1 = room.seats[1];
 
   return (
-    <div className="relative h-[480px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[480px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* FULL-SCREEN INTERACTIVE BOARD (3D Rosewood OR 2D Bamboo SVG) */}
       {viewMode === '3d' ? (
         <Suspense
@@ -459,7 +459,7 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
 
       {/* IN-SCREEN COLLAPSIBLE HISTORY DRAWER */}
       {historyOpen && (
-        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[290px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#171717] shadow-2xl backdrop-blur-md animate-fg-scale-in">
+        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[290px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#0f172a] shadow-2xl backdrop-blur-md animate-fg-scale-in">
           <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
             <span className="text-xs font-extrabold">Biên bản ({st.history.length} nước)</span>
             <button
@@ -471,9 +471,9 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-2 rounded-lg bg-[#FAFAFA] border border-[#E5E5E5] p-2 text-[11px] flex flex-col gap-1 text-[#525252]">
+          <div className="mt-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2 text-[11px] flex flex-col gap-1 text-[#475569]">
             <div>
-              Đỏ ăn: <strong className="text-[#171717]">{st.capturedByRed.map((p) => XIANGQI_LABELS[p.color][p.type].vi).join(', ') || '—'}</strong>
+              Đỏ ăn: <strong className="text-[#0f172a]">{st.capturedByRed.map((p) => XIANGQI_LABELS[p.color][p.type].vi).join(', ') || '—'}</strong>
             </div>
             <div>
               Đen ăn: <strong className="text-[#DC2626]">{st.capturedByBlack.map((p) => XIANGQI_LABELS[p.color][p.type].vi).join(', ') || '—'}</strong>
@@ -481,12 +481,12 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
           </div>
           <div className="mt-2 max-h-[190px] overflow-y-auto flex flex-col gap-1 text-xs">
             {st.history.length === 0 ? (
-              <p className="text-[11px] text-[#737373]">Chưa có nước đi.</p>
+              <p className="text-[11px] text-[#64748b]">Chưa có nước đi.</p>
             ) : (
               st.history.map((m, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="text-[#737373] w-5 font-mono-code">{i + 1}.</span>
-                  <span className={m.piece.color === 'red' ? 'text-[#DC2626] font-semibold' : 'text-[#171717] font-semibold'}>
+                  <span className="text-[#64748b] w-5 font-mono-code">{i + 1}.</span>
+                  <span className={m.piece.color === 'red' ? 'text-[#DC2626] font-semibold' : 'text-[#0f172a] font-semibold'}>
                     {m.notation}
                   </span>
                 </div>
@@ -511,7 +511,7 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
 
       {/* IN-SCREEN GAME OVER BANNER */}
       {st.winnerSeat !== null && (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#171717] shadow-2xl animate-fg-scale-in">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#0f172a] shadow-2xl animate-fg-scale-in">
           <Trophy className="h-5 w-5 text-[#DC2626] shrink-0" />
           <div className="text-xs">
             <p className="font-extrabold">

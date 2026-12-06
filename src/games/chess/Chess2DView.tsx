@@ -260,7 +260,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
   }, [st.capturedByWhite, st.capturedByBlack]);
 
   return (
-    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* FULL-SCREEN INTERACTIVE BOARD (3D Staunton OR 2D Classic) */}
       {viewMode === '3d' ? (
         <Suspense
@@ -382,7 +382,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
           <span
             className={`inline-flex items-center rounded-xl border px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-md ${
               st.turn === 'w'
-                ? 'border-white/30 bg-white/95 text-[#171717]'
+                ? 'border-white/30 bg-white/95 text-[#0f172a]'
                 : 'border-white/15 bg-black/80 text-white'
             }`}
           >
@@ -465,7 +465,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
 
       {/* IN-SCREEN COLLAPSIBLE MOVE HISTORY & CAPTURED DRAWER */}
       {historyOpen && (
-        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[280px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#171717] shadow-2xl backdrop-blur-md animate-fg-scale-in">
+        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[280px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#0f172a] shadow-2xl backdrop-blur-md animate-fg-scale-in">
           <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
             <span className="text-xs font-extrabold">Biên bản ({st.history.length} nước)</span>
             <button
@@ -477,11 +477,11 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-2 rounded-lg bg-[#FAFAFA] border border-[#E5E5E5] p-2 text-[11px] flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2 text-[#737373]">
+          <div className="mt-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2 text-[11px] flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 text-[#64748b]">
               <span className="shrink-0">Trắng ăn:</span>
               <span className="flex items-center gap-1.5 min-w-0">
-                <strong className="text-sm leading-none tracking-tight text-[#171717] truncate">
+                <strong className="text-sm leading-none tracking-tight text-[#0f172a] truncate">
                   {capturedSummary.whiteSymbols || '—'}
                 </strong>
                 {capturedSummary.whiteDiff > 0 && (
@@ -491,7 +491,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
                 )}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[#737373]">
+            <div className="flex items-center justify-between gap-2 text-[#64748b]">
               <span className="shrink-0">Đen ăn:</span>
               <span className="flex items-center gap-1.5 min-w-0">
                 <strong className="text-sm leading-none tracking-tight text-[#DC2626] truncate">
@@ -507,14 +507,14 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
           </div>
           <div className="mt-2 max-h-[190px] overflow-y-auto grid grid-cols-2 gap-x-3 gap-y-1 text-xs font-mono-code">
             {st.history.length === 0 ? (
-              <p className="col-span-2 text-[#737373] font-sans text-[11px]">Chưa có nước đi.</p>
+              <p className="col-span-2 text-[#64748b] font-sans text-[11px]">Chưa có nước đi.</p>
             ) : (
               st.history.map((m, i) => (
                 <div key={i} className="flex items-center gap-1.5">
-                  <span className="text-[#737373] w-5">
+                  <span className="text-[#64748b] w-5">
                     {i % 2 === 0 ? `${Math.floor(i / 2) + 1}.` : ''}
                   </span>
-                  <span className={m.color === 'w' ? 'font-bold text-[#171717]' : 'font-semibold text-[#DC2626]'}>
+                  <span className={m.color === 'w' ? 'font-bold text-[#0f172a]' : 'font-semibold text-[#DC2626]'}>
                     {m.san}
                   </span>
                 </div>
@@ -542,7 +542,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
           <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-white p-4 shadow-2xl animate-fg-scale-in">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-extrabold text-[#171717]">Chọn quân Phong cấp</span>
+              <span className="text-sm font-extrabold text-[#0f172a]">Chọn quân Phong cấp</span>
               <button
                 type="button"
                 onClick={() => setPendingPromo(null)}
@@ -562,12 +562,12 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
                     setPendingPromo(null);
                     setSelectedSq(null);
                   }}
-                  className="flex flex-col items-center gap-1 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2 hover:border-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                  className="flex flex-col items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 hover:border-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
                 >
                   <div className="w-9 h-9 flex items-center justify-center">
                     <ChessPieceSVG type={promo} color={myColor} />
                   </div>
-                  <span className="text-[11px] font-bold text-[#171717]">
+                  <span className="text-[11px] font-bold text-[#0f172a]">
                     {promo === 'q' ? 'Hậu' : promo === 'r' ? 'Xe' : promo === 'b' ? 'Tượng' : 'Mã'}
                   </span>
                 </button>
@@ -579,7 +579,7 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
 
       {/* IN-SCREEN GAME OVER BANNER */}
       {st.winnerSeat !== null && (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#171717] shadow-2xl animate-fg-scale-in">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#0f172a] shadow-2xl animate-fg-scale-in">
           <Trophy className="h-5 w-5 text-[#DC2626] shrink-0" />
           <div className="text-xs">
             <p className="font-extrabold">

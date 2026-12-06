@@ -362,7 +362,7 @@ function createCityMesh(colorHex: string): THREE.Group {
 
 function createRobberMesh(): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: '#18181B', roughness: 0.32, metalness: 0.35 });
+  const mat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.32, metalness: 0.35 });
   const ringMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.4, metalness: 0.2 });
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 16), mat);
@@ -1360,7 +1360,7 @@ export function Catan3DView({
 
   if (!view) {
     return (
-      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300">
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300">
         Đang khởi tạo bàn Đảo Định Cư...
       </div>
     );
@@ -1396,7 +1396,7 @@ export function Catan3DView({
     CATAN_RESOURCES.every((r) => myRes[r] >= (view.pendingTrade?.want[r] ?? 0));
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl select-none">
       {/* 3D Ocean + Island Canvas or Graceful WebGL Fallback */}
       {webglFailed ? (
         <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#0C4A6E] to-[#082032] p-6 text-center">

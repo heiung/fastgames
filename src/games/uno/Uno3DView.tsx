@@ -1071,14 +1071,14 @@ export function Uno3DView({
 
   if (!state) {
     return (
-      <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
+      <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
         Đang khởi tạo bàn Bài Sắc Màu...
       </div>
     );
   }
 
   return (
-    <div className="relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl sm:h-[630px]">
+    <div className="relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl sm:h-[630px]">
       {/* 3D Canvas (kept mounted so toggling 3D/2D does not churn WebGL context) */}
       {!webglError && (
         <div

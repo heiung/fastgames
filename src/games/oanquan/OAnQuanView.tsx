@@ -1388,7 +1388,7 @@ export function OAnQuanView({
   };
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {viewMode === '3d' ? (
         <OAnQuan3DCanvas
           pits={displayPits}

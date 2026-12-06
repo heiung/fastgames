@@ -21,7 +21,7 @@ interface ConfettiParticle {
   maxLife: number;
 }
 
-const PALETTE = ['#DC2626', '#FACC15', '#10B981', '#3B82F6', '#F97316', '#FFFFFF'];
+const PALETTE = ['#DC2626', '#F59E0B', '#0D9488', '#2563EB', '#7C3AED', '#FFFFFF'];
 
 /**
  * Lightweight 60fps Canvas confetti celebration overlay.

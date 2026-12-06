@@ -922,7 +922,7 @@ export function Avalon3DView({
 
   if (!state) {
     return (
-      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300 shadow-xl">
         Đang khởi tạo bàn Kháng Chiến Bàn Tròn...
       </div>
     );
@@ -942,7 +942,7 @@ export function Avalon3DView({
     : null;
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl select-none">
       {/* 3D Canvas kept mounted to avoid WebGL churn */}
       {!webglFailed && (
         <div

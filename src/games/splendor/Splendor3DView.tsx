@@ -894,8 +894,8 @@ export function Splendor3DView({
       // Count badge floating in front of stack
       const badgeTex = createBadgeTexture(
         `${GEM_LABELS[color].split(' ')[0]} · ${count}`,
-        count > 0 ? '#0F172A' : '#3F3F46',
-        count > 0 ? '#F8FAFC' : '#A1A1AA'
+        count > 0 ? '#0F172A' : '#334155',
+        count > 0 ? '#F8FAFC' : '#94A3B8'
       );
       const badge = new THREE.Mesh(
         new THREE.PlaneGeometry(1.38, 0.44),
@@ -1015,7 +1015,7 @@ export function Splendor3DView({
 
   if (!view) {
     return (
-      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300">
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300">
         Đang khởi tạo bàn Đá Quý Hoàng Gia...
       </div>
     );
@@ -1138,7 +1138,7 @@ export function Splendor3DView({
   const effective2D = viewMode === '2d' || webglFailed;
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl select-none">
       {/* 3D Tabletop Canvas or Full Crisp Dark-Slate 2D Splendor Table */}
       {effective2D ? (
         <div

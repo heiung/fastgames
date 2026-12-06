@@ -1,14 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <g transform="scale(8)">
-    <rect x="4" y="4" width="56" height="56" rx="14" fill="#312E81" />
-    <path d="M16 13 H48 V31 C48 42.5 39.5 49.5 32 53.5 C24.5 49.5 16 42.5 16 31 Z" fill="#FACC15" />
-    <path d="M18.5 15.5 H45.5 V30.8 C45.5 40.8 38.2 47 32 50.6 C25.8 47 18.5 40.8 18.5 30.8 Z" fill="#4338CA" />
-    <path d="M32 15.5 H45.5 V30.8 C45.5 40.8 38.2 47 32 50.6 Z" fill="#3730A3" />
-    <circle cx="32" cy="32" r="9.5" fill="#FACC15" />
-    <circle cx="32" cy="32" r="6.8" fill="#4338CA" />
-    <circle cx="32" cy="11.5" r="2.3" fill="#FACC15" />
-    <rect x="30.8" y="13" width="2.4" height="6" fill="#FDE047" />
-    <rect x="23.5" y="18.5" width="17" height="2.8" rx="1.2" fill="#FACC15" />
-    <polygon points="30.2,21.3 33.8,21.3 33.2,44 32,48 30.8,44" fill="#FFFFFF" />
+    <rect x="4" y="7" width="56" height="54" rx="15" fill="#5B21B6" />
+    <rect x="4" y="3" width="56" height="54" rx="15" fill="#7C3AED" />
+    <g transform="translate(0 -2)">
+      <path d="M29.5 13 H34.5 V16.5 H33.5 V21.5 H42 V25 H34.5 V35.5 L32 39 L29.5 35.5 V25 H22 V21.5 H30.5 V16.5 H29.5 Z" fill="#FFFFFF" />
+      <polygon points="17,41 47,41 51,51 13,51" fill="#DDD6FE" />
+    </g>
   </g>
 </svg>

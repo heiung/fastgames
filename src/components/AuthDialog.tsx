@@ -201,9 +201,9 @@ export function AuthDialog({
 
             <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 flex flex-col gap-1.5 text-sm">
               <span className="text-xs text-[#B91C1C] font-semibold">Email tài khoản</span>
-              <span className="font-bold text-[#171717] break-all">{user.email}</span>
-              <span className="text-xs text-[#737373] mt-1">
-                Tên hiển thị: <strong className="text-[#171717]">{currentDisplayName}</strong>
+              <span className="font-bold text-[#0f172a] break-all">{user.email}</span>
+              <span className="text-xs text-[#64748b] mt-1">
+                Tên hiển thị: <strong className="text-[#0f172a]">{currentDisplayName}</strong>
               </span>
             </div>
 
@@ -239,7 +239,7 @@ export function AuthDialog({
               <TabsContent value="signin" className="mt-4">
                 <form onSubmit={handleSignIn} className="flex flex-col gap-3.5">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="auth-signin-email" className="text-xs font-semibold text-[#737373]">
+                    <label htmlFor="auth-signin-email" className="text-xs font-semibold text-[#64748b]">
                       Email
                     </label>
                     <Input
@@ -252,7 +252,7 @@ export function AuthDialog({
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="auth-signin-pass" className="text-xs font-semibold text-[#737373]">
+                    <label htmlFor="auth-signin-pass" className="text-xs font-semibold text-[#64748b]">
                       Mật khẩu
                     </label>
                     <Input
@@ -273,8 +273,8 @@ export function AuthDialog({
                   )}
 
                   {notice && (
-                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-800">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <div className="flex items-center gap-2 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-2.5 text-xs text-[#0F766E]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9488]" />
                       <span>{notice}</span>
                     </div>
                   )}
@@ -300,7 +300,7 @@ export function AuthDialog({
               <TabsContent value="signup" className="mt-4">
                 <form onSubmit={handleSignUp} className="flex flex-col gap-3.5">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="auth-signup-name" className="text-xs font-semibold text-[#737373]">
+                    <label htmlFor="auth-signup-name" className="text-xs font-semibold text-[#64748b]">
                       Tên hiển thị trong game
                     </label>
                     <Input
@@ -313,7 +313,7 @@ export function AuthDialog({
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="auth-signup-email" className="text-xs font-semibold text-[#737373]">
+                    <label htmlFor="auth-signup-email" className="text-xs font-semibold text-[#64748b]">
                       Email
                     </label>
                     <Input
@@ -326,7 +326,7 @@ export function AuthDialog({
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="auth-signup-pass" className="text-xs font-semibold text-[#737373]">
+                    <label htmlFor="auth-signup-pass" className="text-xs font-semibold text-[#64748b]">
                       Mật khẩu (tối thiểu 6 ký tự)
                     </label>
                     <Input
@@ -348,8 +348,8 @@ export function AuthDialog({
                   )}
 
                   {notice && (
-                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-800">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <div className="flex items-center gap-2 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-2.5 text-xs text-[#0F766E]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9488]" />
                       <span>{notice}</span>
                     </div>
                   )}

@@ -50,7 +50,7 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-[#DC2626] bg-white/95 backdrop-blur-md shadow-[0_2px_12px_-4px_rgba(23,23,23,0.08)] transition-shadow">
+    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md shadow-[0_2px_12px_-4px_rgba(15,23,42,0.08)] transition-shadow">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <button
           type="button"
@@ -62,7 +62,7 @@ export function Header({
             size={34}
             className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-6"
           />
-          <span className="text-[15px] sm:text-lg font-extrabold tracking-tight text-[#171717] group-hover:text-[#DC2626] transition-colors whitespace-nowrap">
+          <span className="text-[15px] sm:text-lg font-extrabold tracking-tight text-[#0f172a] group-hover:text-[#DC2626] transition-colors whitespace-nowrap">
             Fast Games
           </span>
         </button>
@@ -88,7 +88,7 @@ export function Header({
           >
             <span key={String(sfxMuted)} className="inline-flex animate-fg-pop">
               {sfxMuted ? (
-                <VolumeX className="h-4 w-4 text-[#737373]" />
+                <VolumeX className="h-4 w-4 text-[#64748b]" />
               ) : (
                 <Volume2 className="h-4 w-4 text-[#DC2626]" />
               )}
@@ -132,7 +132,7 @@ export function Header({
                 title={authUser ? 'Đổi tên hiển thị' : 'Đang chơi ẩn danh — nhấn để đổi tên hiển thị'}
               >
                 <UserIcon className="h-4 w-4 shrink-0 text-[#DC2626]" />
-                <span className="max-w-[46px] sm:max-w-[120px] truncate">{playerName}</span>
+                <span className="max-w-[46px] min-[375px]:max-w-[76px] sm:max-w-[120px] truncate">{playerName}</span>
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -144,7 +144,7 @@ export function Header({
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor="profile-name-input"
-                    className="text-xs font-semibold uppercase tracking-wider text-[#737373]"
+                    className="text-xs font-semibold uppercase tracking-wider text-[#64748b]"
                   >
                     Biệt danh người chơi
                   </label>

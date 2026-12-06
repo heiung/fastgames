@@ -88,52 +88,63 @@ export function HomeLobby({
 
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-10">
-      {/* Red–White Primary Hero + High-Contrast Room Ticket */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white p-4 sm:p-8 shadow-sm animate-fg-fade-up">
-        <svg
+      {/* Midnight Hero + Light Room Ticket */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0F172A] p-4 sm:p-8 text-white shadow-sm animate-fg-fade-up">
+        <div
           aria-hidden="true"
-          viewBox="0 0 120 120"
-          className="pointer-events-none select-none absolute -right-4 -top-6 h-28 w-28 text-[#DC2626] opacity-[0.07] animate-fg-float"
-          fill="none"
+          className="pointer-events-none select-none absolute -right-2 -top-3 rotate-6 opacity-20 animate-fg-float"
         >
-          <polygon points="60,12 106,38 60,64 14,38" fill="currentColor" />
-          <polygon points="14,44 58,69 58,110 14,85" fill="currentColor" opacity="0.7" />
-          <polygon points="62,69 106,44 106,85 62,110" fill="currentColor" opacity="0.45" />
-        </svg>
-        <svg
+          <GameLogo gameType="chess" size={64} decorative />
+        </div>
+        <div
           aria-hidden="true"
-          viewBox="0 0 80 80"
-          className="pointer-events-none select-none hidden sm:block absolute left-[46%] -bottom-5 h-20 w-20 text-[#DC2626] opacity-[0.06] animate-fg-float-delayed"
-          fill="none"
+          className="pointer-events-none select-none absolute left-4 -bottom-4 -rotate-6 opacity-20 animate-fg-float-delayed"
         >
-          <rect x="14" y="14" width="52" height="52" rx="14" stroke="currentColor" strokeWidth="6" />
-          <circle cx="40" cy="40" r="8" fill="currentColor" />
-        </svg>
+          <GameLogo gameType="uno" size={52} decorative />
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none hidden sm:block absolute left-[46%] -top-4 rotate-8 opacity-20 animate-fg-float-delayed"
+        >
+          <GameLogo gameType="splendor" size={48} decorative />
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none hidden sm:block absolute left-[38%] -bottom-5 -rotate-8 opacity-20 animate-fg-float"
+        >
+          <GameLogo gameType="othello" size={56} decorative />
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none hidden sm:block absolute right-[42%] top-1/2 -translate-y-1/2 rotate-6 opacity-15 animate-fg-float"
+        >
+          <GameLogo gameType="cangua" size={44} decorative />
+        </div>
 
         <div className="relative z-10 grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7 flex flex-col gap-2.5 sm:gap-3 animate-fg-fade-up fg-delay-1">
-            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-[#171717] leading-tight">
-              Chơi <span className="text-[#DC2626]">19 Trò Chơi Bàn Cờ</span> cùng bạn bè qua Room ID
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+              Chơi <span className="text-[#FBBF24]">19 Trò Chơi Bàn Cờ</span> cùng bạn bè qua Room ID
             </h1>
 
-            <p className="text-sm sm:text-base text-[#737373] max-w-2xl leading-relaxed">
+            <p className="text-sm sm:text-base text-[#94A3B8] max-w-2xl leading-relaxed">
               Tạo bàn mới hoặc nhập mã theo từng trò chơi (VD:{' '}
-              <span className="font-mono-code font-bold text-[#171717]">CH123456</span>,{' '}
-              <span className="font-mono-code font-bold text-[#171717]">UN123456</span>,{' '}
-              <span className="font-mono-code font-bold text-[#171717]">CT123456</span>) để vào phòng trực tuyến.
+              <span className="font-mono-code font-bold text-[#F8FAFC]">CH123456</span>,{' '}
+              <span className="font-mono-code font-bold text-[#F8FAFC]">UN123456</span>,{' '}
+              <span className="font-mono-code font-bold text-[#F8FAFC]">CT123456</span>) để vào phòng trực tuyến.
             </p>
           </div>
 
           <div className="lg:col-span-5 animate-fg-scale-in fg-delay-2">
-            <div className="fg-ticket-sheen rounded-2xl border border-[#27272A] bg-[#18181B] p-4 sm:p-5 text-white shadow-md flex flex-col gap-3">
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 text-[#0F172A] shadow-md flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="lobby-room-code" className="text-sm font-bold text-white">
+                <label htmlFor="lobby-room-code" className="text-sm font-bold text-[#0F172A]">
                   Tham gia bằng Room ID
                 </label>
                 {detectedGame && (
                   <span
                     key={detectedGame}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] pl-1 pr-2.5 py-0.5 text-xs font-bold text-[#171717] truncate animate-fg-pop"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] pl-1 pr-2.5 py-0.5 text-xs font-bold text-[#0F172A] truncate animate-fg-pop"
                   >
                     <GameLogo gameType={detectedGame} size={20} decorative className="shrink-0" />
                     <span className="truncate">{GAME_CATALOG[detectedGame].name}</span>
@@ -152,7 +163,7 @@ export function HomeLobby({
                   }}
                   maxLength={8}
                   placeholder="VD: CH123456"
-                  className="font-mono-code uppercase tracking-widest text-base bg-white text-[#171717] border-white"
+                  className="font-mono-code uppercase tracking-widest text-base bg-[#F8FAFC] text-[#0F172A] border-[#CBD5E1]"
                 />
                 <Button type="submit" variant="primary" disabled={joining} className="group shrink-0">
                   <span>{joining ? 'Đang vào...' : 'Vào phòng'}</span>
@@ -177,12 +188,12 @@ export function HomeLobby({
       {/* Catalog Section with Category Filters & Instant Search */}
       <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-xl sm:text-2xl font-bold text-[#171717] animate-fg-fade-up fg-delay-1">
+          <h2 className="text-xl sm:text-2xl font-bold text-[#0f172a] animate-fg-fade-up fg-delay-1">
             Danh sách trò chơi ({visibleGames.length}/{ALL_GAME_TYPES.length})
           </h2>
 
           <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
             <Input
               aria-label="Tìm trò chơi"
               value={searchQuery}
@@ -207,8 +218,8 @@ export function HomeLobby({
                 onClick={() => setCategory(tab.id)}
                 className={`min-h-[40px] rounded-xl border px-3.5 text-xs font-semibold transition-all duration-200 active:scale-95 cursor-pointer ${
                   active
-                    ? 'border-[#DC2626] bg-[#DC2626] text-white shadow-sm'
-                    : 'border-[#E5E5E5] bg-white text-[#737373] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA]'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white shadow-sm'
+                    : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] hover:border-[#CBD5E1]'
                 }`}
               >
                 {tab.label} ({count})
@@ -218,7 +229,7 @@ export function HomeLobby({
         </div>
 
         {visibleGames.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-8 text-center text-sm text-[#737373]">
+          <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-8 text-center text-sm text-[#64748b]">
             Không tìm thấy trò chơi khớp với "{searchQuery}".
           </div>
         ) : (
@@ -243,7 +254,8 @@ export function HomeLobby({
               return (
                 <Card
                   key={gameId}
-                  className={`group fg-card-interactive animate-fg-fade-up ${delayCls} overflow-hidden flex flex-col justify-between hover:border-[#DC2626]`}
+                  style={{ ['--game-hue' as string]: brand.palette.primary }}
+                  className={`group fg-card-interactive animate-fg-fade-up ${delayCls} overflow-hidden flex flex-col justify-between hover:border-[var(--game-hue)]`}
                 >
                   <div>
                     <CardHeader>
@@ -256,7 +268,7 @@ export function HomeLobby({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <CardTitle className="truncate transition-colors duration-200 group-hover:text-[#DC2626]">
+                            <CardTitle className="truncate transition-colors duration-200 group-hover:text-[var(--game-hue)]">
                               {meta.name}
                             </CardTitle>
                             <span
@@ -282,15 +294,15 @@ export function HomeLobby({
                               {brand.editionTag}
                             </span>
                           </div>
-                          <p className="text-xs font-medium text-[#737373] mt-1.5">{summaryLine}</p>
+                          <p className="text-xs font-medium text-[#64748b] mt-1.5">{summaryLine}</p>
                         </div>
                       </div>
-                      <p className="text-sm text-[#737373] leading-relaxed mt-3">{meta.tagline}</p>
+                      <p className="text-sm text-[#64748b] leading-relaxed mt-3">{meta.tagline}</p>
                     </CardHeader>
                   </div>
 
                   <CardContent className="flex flex-col gap-3 pt-0">
-                    <div className="flex items-center gap-1.5 sm:gap-2 pt-3 border-t border-[#E5E5E5]">
+                    <div className="flex items-center gap-1.5 sm:gap-2 pt-3 border-t border-[#E2E8F0]">
                       {meta.supportsAI && (
                         <Button
                           variant="outline"
@@ -298,7 +310,10 @@ export function HomeLobby({
                           className="flex-1 min-h-[44px] px-2 sm:px-3.5 text-xs gap-1.5"
                           onClick={() => onOpenCreate(gameId, 'ai')}
                         >
-                          <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-[#DC2626]" />
+                          <Bot
+                            className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0"
+                            style={{ color: brand.palette.primary }}
+                          />
                           Đấu Máy
                         </Button>
                       )}
@@ -330,15 +345,15 @@ export function HomeLobby({
       <LeaderboardSection authUser={authUser} onRequestLogin={onRequestLogin} />
 
       {/* Brand Identity Showcase Footer Link */}
-      <footer className="flex flex-col gap-3 rounded-2xl border border-[#E5E5E5] bg-white p-5 sm:flex-row sm:items-center sm:justify-between shadow-sm">
+      <footer className="flex flex-col gap-3 rounded-2xl border border-[#1E293B] bg-[#0F172A] p-5 sm:flex-row sm:items-center sm:justify-between shadow-sm">
         <div className="flex items-center gap-3 min-w-0">
           <BrandLogo variant="primary" size={38} className="shrink-0" />
           <div className="min-w-0">
-            <p className="text-sm font-bold text-[#171717]">
+            <p className="text-sm font-bold text-white">
               Hệ Thống Nhận Diện Fast Games &amp; 19 Trò Chơi
             </p>
-            <p className="text-xs text-[#737373] mt-0.5">
-              19 biểu tượng vector hình học độc bản, bảng màu phẳng chuẩn hóa và tệp tải SVG chính thức.
+            <p className="text-xs text-[#94A3B8] mt-0.5">
+              19 biểu tượng ô gạch 8 sắc độ độc bản, bảng màu phẳng chuẩn hóa và tệp tải SVG chính thức.
             </p>
           </div>
         </div>
@@ -348,9 +363,9 @@ export function HomeLobby({
             variant="outline"
             size="sm"
             onClick={onOpenBrand}
-            className="min-h-[42px] shrink-0"
+            className="min-h-[42px] shrink-0 bg-white text-[#0F172A] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           >
-            <Palette className="h-4 w-4 text-[#DC2626]" />
+            <Palette className="h-4 w-4 text-[#F59E0B]" />
             <span>Xem Bộ Nhận Diện</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>

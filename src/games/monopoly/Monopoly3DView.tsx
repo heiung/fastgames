@@ -1263,7 +1263,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
   const isMyInspectedProp = inspectedProp?.ownerSeat === mySeatIndex;
 
   return (
-    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* Full-Screen Interactive 3D Viewport */}
       {webglError ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-sm text-white">
@@ -1391,7 +1391,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="mt-1 text-[11px] text-[#171717] leading-snug">{st.lastCard.description}</p>
+          <p className="mt-1 text-[11px] text-[#0f172a] leading-snug">{st.lastCard.description}</p>
         </div>
       )}
 
@@ -1399,7 +1399,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
       {inspectedSpace && (
         <div
           key={inspectedSpace.index}
-          className="absolute left-2.5 bottom-16 sm:left-3 sm:bottom-16 z-20 w-[calc(100%-20px)] max-w-[300px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#171717] shadow-2xl backdrop-blur-md animate-fg-scale-in"
+          className="absolute left-2.5 bottom-16 sm:left-3 sm:bottom-16 z-20 w-[calc(100%-20px)] max-w-[300px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#0f172a] shadow-2xl backdrop-blur-md animate-fg-scale-in"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -1424,10 +1424,10 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           </div>
 
           {inspectedSpace.price ? (
-            <div className="mt-2 flex flex-col gap-1 text-[11px] text-[#525252]">
+            <div className="mt-2 flex flex-col gap-1 text-[11px] text-[#475569]">
               <div className="flex items-center justify-between">
                 <span>
-                  Giá: <strong className="text-[#171717]">${inspectedSpace.price}</strong>
+                  Giá: <strong className="text-[#0f172a]">${inspectedSpace.price}</strong>
                   {inspectedSpace.houseCost ? ` · Nhà $${inspectedSpace.houseCost}` : ''}
                 </span>
                 <strong className="text-[#DC2626]">
@@ -1437,12 +1437,12 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
                 </strong>
               </div>
               {inspectedSpace.rents && (
-                <div className="font-mono-code text-[10px] text-[#525252]">
+                <div className="font-mono-code text-[10px] text-[#475569]">
                   Thuê: ${inspectedSpace.rents.join(' / $')}
                 </div>
               )}
               {inspectedProp && inspectedProp.ownerSeat !== null && (
-                <div className="text-[11px] font-semibold text-[#171717]">
+                <div className="text-[11px] font-semibold text-[#0f172a]">
                   {inspectedProp.mortgaged
                     ? 'Đang thế chấp'
                     : inspectedProp.houses === 5
@@ -1501,14 +1501,14 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
               )}
             </div>
           ) : (
-            <p className="mt-1.5 text-[11px] text-[#525252]">Ô chức năng đặc biệt trên bàn cờ.</p>
+            <p className="mt-1.5 text-[11px] text-[#475569]">Ô chức năng đặc biệt trên bàn cờ.</p>
           )}
         </div>
       )}
 
       {/* IN-SCREEN MY PROPERTIES QUICK DRAWER */}
       {showMyProps && (
-        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[310px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#171717] shadow-2xl backdrop-blur-md animate-fg-scale-in">
+        <div className="absolute right-2.5 top-14 sm:right-3 sm:top-14 z-20 w-[calc(100%-20px)] max-w-[310px] rounded-2xl border border-white/20 bg-white/95 p-3 text-[#0f172a] shadow-2xl backdrop-blur-md animate-fg-scale-in">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
             <span className="text-xs font-extrabold flex items-center gap-1.5">
               <Building2 className="h-3.5 w-3.5 text-[#DC2626]" />
@@ -1525,7 +1525,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           </div>
           <div className="mt-2 max-h-[210px] overflow-y-auto flex flex-col gap-1.5">
             {myOwnedSpaces.length === 0 ? (
-              <p className="text-xs text-[#737373]">Chưa sở hữu ô đất nào.</p>
+              <p className="text-xs text-[#64748b]">Chưa sở hữu ô đất nào.</p>
             ) : (
               myOwnedSpaces.map((sp) => {
                 const prop = st.properties[sp.index];
@@ -1534,7 +1534,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
                 return (
                   <div
                     key={sp.index}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1.5 text-[11px]"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px]"
                   >
                     <button
                       type="button"
@@ -1544,8 +1544,8 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
                       }}
                       className="min-w-0 text-left cursor-pointer"
                     >
-                      <p className="font-bold text-[#171717] truncate">{sp.name}</p>
-                      <p className="text-[10px] text-[#737373]">
+                      <p className="font-bold text-[#0f172a] truncate">{sp.name}</p>
+                      <p className="text-[10px] text-[#64748b]">
                         {prop.mortgaged
                           ? 'Thế chấp'
                           : prop.houses === 5
@@ -1639,7 +1639,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-white/95 text-[#171717]"
+                      className="bg-white/95 text-[#0f172a]"
                       onClick={() => onAction({ type: 'PAY_JAIL_FINE' })}
                     >
                       Nộp $50 ra Tù
@@ -1672,7 +1672,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
                   <Button
                     variant="outline"
                     size="sm"
-                    className="bg-white/95 text-[#171717]"
+                    className="bg-white/95 text-[#0f172a]"
                     onClick={() => onAction({ type: 'SKIP_BUY' })}
                   >
                     Bỏ qua

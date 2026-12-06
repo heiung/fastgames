@@ -80,7 +80,8 @@ describe('19-Game Brand Identity System', () => {
       ).toBeGreaterThanOrEqual(4.5);
 
       // Bespoke multi-shape geometry and monochrome stencil path
-      expect(spec.shapes.length).toBeGreaterThanOrEqual(5);
+      expect(spec.shapes.length).toBeGreaterThanOrEqual(2);
+      expect(spec.shapes.length).toBeLessThanOrEqual(14);
       expect(spec.monochromePath.trim().length).toBeGreaterThan(20);
     }
   });

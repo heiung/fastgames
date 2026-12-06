@@ -44,57 +44,57 @@ type LogCategory = 'all' | 'match' | 'auth' | 'voice' | 'system';
 const EVENT_LABELS: Record<string, { label: string; pillClass: string; category: LogCategory }> = {
   ROOM_CREATED: {
     label: 'Tạo phòng',
-    pillClass: 'bg-red-50 text-[#DC2626] border-red-200',
+    pillClass: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
     category: 'match',
   },
   ROOM_JOINED: {
     label: 'Vào phòng',
-    pillClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    pillClass: 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]',
     category: 'match',
   },
   ROOM_LEFT: {
     label: 'Rời phòng',
-    pillClass: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    pillClass: 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]',
     category: 'match',
   },
   GAME_STARTED: {
     label: 'Bắt đầu ván',
-    pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    pillClass: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]',
     category: 'match',
   },
   GAME_FINISHED: {
     label: 'Kết thúc ván',
-    pillClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    pillClass: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
     category: 'match',
   },
   VOICE_JOINED: {
     label: 'Bật Voice',
-    pillClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    pillClass: 'bg-[#F5F3FF] text-[#5B21B6] border-[#DDD6FE]',
     category: 'voice',
   },
   VOICE_LEFT: {
     label: 'Tắt Voice',
-    pillClass: 'bg-neutral-100 text-neutral-600 border-neutral-200',
+    pillClass: 'bg-[#F1F5F9] text-[#64748b] border-[#E2E8F0]',
     category: 'voice',
   },
   AUTH_LOGIN: {
     label: 'Đăng nhập',
-    pillClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    pillClass: 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]',
     category: 'auth',
   },
   AUTH_SIGNUP: {
     label: 'Đăng ký',
-    pillClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    pillClass: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]',
     category: 'auth',
   },
   SYSTEM_ERROR: {
     label: 'Lỗi hệ thống',
-    pillClass: 'bg-red-100 text-[#991B1B] border-red-300',
+    pillClass: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
     category: 'system',
   },
   ADMIN_ACTION: {
     label: 'Quản trị',
-    pillClass: 'bg-rose-50 text-[#B91C1C] border-rose-200',
+    pillClass: 'bg-[#0F172A] text-white border-[#0F172A]',
     category: 'system',
   },
 };
@@ -134,23 +134,23 @@ function formatSecondsAgo(iso: string): string {
 function renderStatusBadge(status: ActiveSessionRow['status']) {
   if (status === 'PLAYING') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#99F6E4] bg-[#F0FDFA] px-2.5 py-0.5 text-xs font-semibold text-[#0F766E]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#0D9488]" />
         Đang chơi
       </span>
     );
   }
   if (status === 'WAITING') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-xs font-semibold text-[#B45309]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
         Phòng chờ
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-0.5 text-xs font-semibold text-[#525252]">
-      <span className="h-1.5 w-1.5 rounded-full bg-[#A3A3A3]" />
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
+      <span className="h-1.5 w-1.5 rounded-full bg-[#94A3B8]" />
       Ở sảnh
     </span>
   );
@@ -254,21 +254,21 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       {/* Admin Top Header */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#E5E5E5] bg-white p-5 sm:flex-row sm:items-center sm:justify-between shadow-sm">
+      <div className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:flex-row sm:items-center sm:justify-between shadow-sm">
         <div className="flex items-start gap-3.5 min-w-0">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#FECACA] bg-[#FEF2F2]">
             <Shield className="h-5 w-5 text-[#DC2626]" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#171717]">
+              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0f172a]">
                 Bảng điều khiển Quản trị
               </h1>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
                 ADMIN
               </span>
             </div>
-            <p className="mt-0.5 text-xs sm:text-sm text-[#737373] truncate">
+            <p className="mt-0.5 text-xs sm:text-sm text-[#64748b] truncate">
               {adminEmail ? `Tài khoản: ${adminEmail}` : 'Giám sát trực tiếp hệ thống Fast Games'}
               {data?.generatedAt ? ` · Cập nhật lúc ${formatTimeShort(data.generatedAt)}` : ''}
             </p>
@@ -289,7 +289,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5 text-[#737373]" />
+                <Play className="h-3.5 w-3.5 text-[#64748b]" />
                 <span>Đang tạm dừng</span>
               </>
             )}
@@ -333,17 +333,17 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
         <Card>
           <CardContent className="p-4 sm:p-5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                 Đang trực tuyến
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#DC2626]">
                 <Users className="h-4 w-4" />
               </span>
             </div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#171717] tabular-nums">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#0f172a] tabular-nums">
               {loading && !kpis ? '—' : kpis?.onlinePlayers ?? 0}
             </div>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#64748b]">
               {kpis?.inRoomPlayers ?? 0} trong phòng · {kpis?.inLobbyPlayers ?? 0} ở sảnh
             </p>
           </CardContent>
@@ -352,17 +352,17 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
         <Card>
           <CardContent className="p-4 sm:p-5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                 Phòng đang mở
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F0FDFA] text-[#0D9488]">
                 <DoorOpen className="h-4 w-4" />
               </span>
             </div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#171717] tabular-nums">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#0f172a] tabular-nums">
               {loading && !kpis ? '—' : kpis?.activeRooms ?? 0}
             </div>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#64748b]">
               {kpis?.inVoicePlayers ?? 0} người đang mở Voice
             </p>
           </CardContent>
@@ -371,17 +371,17 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
         <Card>
           <CardContent className="p-4 sm:p-5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                 Tài khoản đăng ký
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#2563EB]">
                 <UserCheck className="h-4 w-4" />
               </span>
             </div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#171717] tabular-nums">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#0f172a] tabular-nums">
               {loading && !kpis ? '—' : kpis?.registeredUsersTotal ?? 0}
             </div>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#64748b]">
               {kpis?.authenticatedOnline ?? 0} tài khoản · {kpis?.anonymousOnline ?? 0} ẩn danh
             </p>
           </CardContent>
@@ -390,17 +390,17 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
         <Card>
           <CardContent className="p-4 sm:p-5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                 Sự kiện 24h
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFFBEB] text-[#D97706]">
                 <Activity className="h-4 w-4" />
               </span>
             </div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#171717] tabular-nums">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#0f172a] tabular-nums">
               {loading && !kpis ? '—' : kpis?.logs24hTotal ?? 0}
             </div>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#64748b]">
               {kpis?.savedMatchesTotal ?? 0} trận đấu đã lưu
             </p>
           </CardContent>
@@ -413,7 +413,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base sm:text-lg">Người chơi theo từng trò chơi</CardTitle>
-              <p className="mt-0.5 text-xs text-[#737373]">
+              <p className="mt-0.5 text-xs text-[#64748b]">
                 Nhấn vào một trò chơi để lọc danh sách người đang chơi bên dưới.
               </p>
             </div>
@@ -445,7 +445,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                   className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all cursor-pointer ${
                     isSelected
                       ? 'border-[#DC2626] bg-[#FEF2F2]/60 ring-1 ring-[#DC2626]'
-                      : 'border-[#E5E5E5] bg-[#FAFAFA] hover:border-[#D4D4D4] hover:bg-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1] hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -457,11 +457,11 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                         className="h-[42px] w-[42px] shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-bold text-[#171717]">
+                        <div className="truncate text-sm font-bold text-[#0f172a]">
                           {meta.name}
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#737373]">
-                          <span className="font-mono-code font-semibold text-[#525252]">
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#64748b]">
+                          <span className="font-mono-code font-semibold text-[#475569]">
                             {meta.roomPrefix}
                           </span>
                           <span>·</span>
@@ -471,10 +471,10 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <div className="text-xl font-extrabold text-[#171717] tabular-nums">
+                      <div className="text-xl font-extrabold text-[#0f172a] tabular-nums">
                         {stats.activePlayers}
                       </div>
-                      <div className="text-[11px] text-[#737373]">người</div>
+                      <div className="text-[11px] text-[#64748b]">người</div>
                     </div>
                   </div>
                 </button>
@@ -515,7 +515,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       sessionFilter === 'all'
                         ? 'bg-[#DC2626] text-white'
-                        : 'border border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
+                        : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
                     }`}
                   >
                     Tất cả
@@ -526,7 +526,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       sessionFilter === 'lobby'
                         ? 'bg-[#DC2626] text-white'
-                        : 'border border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
+                        : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
                     }`}
                   >
                     Ở sảnh
@@ -539,7 +539,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         sessionFilter === g
                           ? 'bg-[#DC2626] text-white'
-                          : 'border border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
+                          : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
                       }`}
                     >
                       <GameLogo
@@ -555,7 +555,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                 </div>
 
                 <div className="relative w-full sm:w-64">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
                   <Input
                     value={sessionSearch}
                     onChange={(e) => setSessionSearch(e.target.value)}
@@ -566,15 +566,15 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
               </div>
 
               {filteredSessions.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] py-10 px-4 text-center text-sm text-[#737373]">
+                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] py-10 px-4 text-center text-sm text-[#64748b]">
                   Không có người chơi nào khớp bộ lọc hiện tại.
                 </div>
               ) : (
                 <>
                   {/* Desktop Table */}
-                  <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E5E5E5]">
+                  <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E2E8F0]">
                     <table className="w-full text-left text-sm">
-                      <thead className="border-b border-[#E5E5E5] bg-[#FAFAFA] text-xs font-semibold uppercase tracking-wider text-[#737373]">
+                      <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wider text-[#64748b]">
                         <tr>
                           <th className="px-4 py-3">Người chơi</th>
                           <th className="px-4 py-3">Trạng thái</th>
@@ -585,19 +585,19 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                           <th className="px-4 py-3 text-right">Hoạt động</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E5E5] bg-white">
+                      <tbody className="divide-y divide-[#E2E8F0] bg-white">
                         {filteredSessions.map((s) => (
-                          <tr key={s.session_id} className="hover:bg-[#FAFAFA]">
+                          <tr key={s.session_id} className="hover:bg-[#F8FAFC]">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
-                                <span className="font-bold text-[#171717]">{s.player_name}</span>
+                                <span className="font-bold text-[#0f172a]">{s.player_name}</span>
                                 {s.is_authenticated ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-[#EFF6FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
                                     <UserCheck className="h-3 w-3" />
                                     Tài khoản
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-[#737373]">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-[#64748b]">
                                     <UserX className="h-3 w-3" />
                                     Ẩn danh
                                   </span>
@@ -614,12 +614,12 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                                     decorative
                                     className="h-5 w-5 shrink-0"
                                   />
-                                  <span className="font-medium text-[#171717]">
+                                  <span className="font-medium text-[#0f172a]">
                                     {GAME_CATALOG[s.game_type].name}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-xs text-[#A3A3A3]">—</span>
+                                <span className="text-xs text-[#94A3B8]">—</span>
                               )}
                             </td>
                             <td className="px-4 py-3">
@@ -628,37 +628,37 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                                   {s.room_id}
                                 </span>
                               ) : (
-                                <span className="text-xs text-[#A3A3A3]">—</span>
+                                <span className="text-xs text-[#94A3B8]">—</span>
                               )}
                             </td>
                             <td className="px-4 py-3">
-                              <div className="flex items-center gap-2 text-xs text-[#525252]">
+                              <div className="flex items-center gap-2 text-xs text-[#475569]">
                                 {s.room_mode ? (
                                   <span>
                                     {s.room_mode === 'ai' ? 'Đấu AI' : 'Bạn bè'} ({s.room_player_count})
                                   </span>
                                 ) : (
-                                  <span className="text-[#A3A3A3]">—</span>
+                                  <span className="text-[#94A3B8]">—</span>
                                 )}
                                 {s.in_voice && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] px-2 py-0.5 text-[11px] font-semibold text-[#5B21B6]">
                                     <Mic className="h-3 w-3" />
                                     Voice
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-xs text-[#525252]">
+                            <td className="px-4 py-3 text-xs text-[#475569]">
                               <span className="inline-flex items-center gap-1.5">
                                 {s.device === 'Mobile' ? (
-                                  <Smartphone className="h-3.5 w-3.5 text-[#737373]" />
+                                  <Smartphone className="h-3.5 w-3.5 text-[#64748b]" />
                                 ) : (
-                                  <Monitor className="h-3.5 w-3.5 text-[#737373]" />
+                                  <Monitor className="h-3.5 w-3.5 text-[#64748b]" />
                                 )}
                                 {s.device}
                               </span>
                             </td>
-                            <td className="px-4 py-3 text-right text-xs text-[#737373] whitespace-nowrap">
+                            <td className="px-4 py-3 text-right text-xs text-[#64748b] whitespace-nowrap">
                               {formatSecondsAgo(s.last_seen_at)}
                             </td>
                           </tr>
@@ -672,24 +672,24 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                     {filteredSessions.map((s) => (
                       <div
                         key={s.session_id}
-                        className="flex flex-col gap-2.5 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-3.5"
+                        className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-bold text-[#171717]">
+                            <div className="truncate text-sm font-bold text-[#0f172a]">
                               {s.player_name}
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               {s.is_authenticated ? (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[#EFF6FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
                                   Tài khoản
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-neutral-200/70 px-1.5 py-0.5 text-[11px] font-medium text-[#525252]">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-neutral-200/70 px-1.5 py-0.5 text-[11px] font-medium text-[#475569]">
                                   Ẩn danh
                                 </span>
                               )}
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[#737373]">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#64748b]">
                                 {s.device === 'Mobile' ? (
                                   <Smartphone className="h-3 w-3" />
                                 ) : (
@@ -703,8 +703,8 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                         </div>
 
                         {s.game_type && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5E5] pt-2.5 text-xs">
-                            <div className="flex items-center gap-1.5 font-medium text-[#171717]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-2.5 text-xs">
+                            <div className="flex items-center gap-1.5 font-medium text-[#0f172a]">
                               <GameLogo
                                 gameType={s.game_type}
                                 size={18}
@@ -721,7 +721,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#737373]">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748b]">
                           <div className="flex items-center gap-2">
                             {s.room_mode && (
                               <span>
@@ -729,7 +729,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                               </span>
                             )}
                             {s.in_voice && (
-                              <span className="inline-flex items-center gap-1 font-semibold text-violet-700">
+                              <span className="inline-flex items-center gap-1 font-semibold text-[#5B21B6]">
                                 <Mic className="h-3 w-3" /> Voice
                               </span>
                             )}
@@ -767,7 +767,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                       className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         logCategory === key
                           ? 'bg-[#DC2626] text-white'
-                          : 'border border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
+                          : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
                       }`}
                     >
                       {label}
@@ -777,7 +777,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
 
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative flex-1 sm:w-64 sm:flex-none">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373]" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
                     <Input
                       value={logSearch}
                       onChange={(e) => setLogSearch(e.target.value)}
@@ -821,11 +821,11 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
               </div>
 
               {filteredLogs.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] py-10 px-4 text-center text-sm text-[#737373]">
+                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] py-10 px-4 text-center text-sm text-[#64748b]">
                   Chưa có bản ghi nhật ký nào khớp bộ lọc.
                 </div>
               ) : (
-                <div className="flex flex-col divide-y divide-[#E5E5E5] rounded-xl border border-[#E5E5E5] bg-white overflow-hidden">
+                <div className="flex flex-col divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
                   {filteredLogs.map((log) => {
                     const info = EVENT_LABELS[log.event_type] ?? {
                       label: log.event_type,
@@ -835,7 +835,7 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                     return (
                       <div
                         key={log.id}
-                        className="flex flex-col gap-2 px-4 py-3 hover:bg-[#FAFAFA] sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-2 px-4 py-3 hover:bg-[#F8FAFC] sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="flex flex-col gap-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -844,11 +844,11 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                             >
                               {info.label}
                             </span>
-                            <span className="text-sm font-bold text-[#171717]">
+                            <span className="text-sm font-bold text-[#0f172a]">
                               {log.actor_name}
                             </span>
                             {log.game_type && (
-                              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#525252]">
+                              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
                                 <GameLogo
                                   gameType={log.game_type}
                                   size={16}
@@ -864,12 +864,12 @@ export function AdminDashboard({ adminEmail, onBackToLobby }: AdminDashboardProp
                               </span>
                             )}
                           </div>
-                          <p className="text-xs sm:text-sm text-[#525252] break-words">
+                          <p className="text-xs sm:text-sm text-[#475569] break-words">
                             {log.message}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 text-xs text-[#737373] shrink-0 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 text-xs text-[#64748b] shrink-0 whitespace-nowrap">
                           <Clock className="h-3.5 w-3.5" />
                           <span className="tabular-nums">{formatDateTime(log.created_at)}</span>
                         </div>

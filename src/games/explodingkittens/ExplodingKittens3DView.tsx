@@ -171,7 +171,7 @@ function createEKCardTexture(type: EKCardType | 'BACK'): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
 
   if (type === 'BACK') {
-    ctx.fillStyle = '#18181B';
+    ctx.fillStyle = '#0f172a';
     ctx.beginPath();
     ctx.roundRect(0, 0, 320, 460, 24);
     ctx.fill();
@@ -339,7 +339,7 @@ export function ExplodingKittens3DView({
       const backTex = backTexRef.current;
       if (!flightGroup || !backTex) return;
 
-      const edgeMat = new THREE.MeshStandardMaterial({ color: '#52525B', roughness: 0.6 });
+      const edgeMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.6 });
       const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.35 });
       let customTex: THREE.CanvasTexture | null = null;
       let topMat: THREE.MeshStandardMaterial = backMat;
@@ -865,7 +865,7 @@ export function ExplodingKittens3DView({
       });
     }
 
-    const edgeMat = new THREE.MeshStandardMaterial({ color: '#52525B', roughness: 0.6 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.6 });
     const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.35 });
     const cardW = 1.04;
     const cardH = 1.48;
@@ -991,7 +991,7 @@ export function ExplodingKittens3DView({
         scorch.position.y = 0.01;
         oppGroup.add(scorch);
 
-        const stoneMat = new THREE.MeshStandardMaterial({ color: '#52525B', roughness: 0.85 });
+        const stoneMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85 });
         const stone = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.82, 0.22), stoneMat);
         stone.position.set(0, 0.41, 0);
         stone.castShadow = true;
@@ -1187,7 +1187,7 @@ export function ExplodingKittens3DView({
 
   if (!state) {
     return (
-      <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
+      <div className="relative flex h-[490px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300 shadow-xl sm:h-[630px]">
         Đang khởi tạo bàn Mèo Nổ...
       </div>
     );
@@ -1202,7 +1202,7 @@ export function ExplodingKittens3DView({
 
   return (
     <div
-      className={`relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl sm:h-[630px] ${
+      className={`relative h-[490px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl sm:h-[630px] ${
         bombBanner && !bombBanner.defused ? 'ring-4 ring-red-500/80' : ''
       }`}
     >

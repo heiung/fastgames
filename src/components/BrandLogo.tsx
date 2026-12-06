@@ -1,4 +1,14 @@
-export type BrandLogoVariant = 'primary' | 'inverted' | 'symbol-red' | 'symbol-white';
+import { useId } from 'react';
+import {
+  MASTER_BOLT_POINTS,
+  MASTER_DIE,
+  MASTER_DIE_PATH,
+  MASTER_PIPS,
+  MASTER_TILE,
+  type BrandMarkVariant,
+} from '@shared/brandMark';
+
+export type BrandLogoVariant = BrandMarkVariant;
 
 interface BrandLogoProps {
   variant?: BrandLogoVariant;
@@ -7,23 +17,20 @@ interface BrandLogoProps {
   title?: string;
 }
 
-const FAST_CUBE_PATH =
-  'M32 11 L48.5 20.5 L32 30 L15.5 20.5 Z M32 17.7 A2.8 2.8 0 1 0 32 23.3 A2.8 2.8 0 1 0 32 17.7 Z M13.8 23.5 L30.3 33 L30.3 52 L13.8 42.5 Z M19.2 30.4 A2.4 2.4 0 1 0 19.2 35.2 A2.4 2.4 0 1 0 19.2 30.4 Z M24.9 40.3 A2.4 2.4 0 1 0 24.9 45.1 A2.4 2.4 0 1 0 24.9 40.3 Z M33.7 33 L50.2 23.5 L50.2 42.5 L33.7 52 Z M38.2 34.0 L46.6 34.55 L38.2 44.8 Z';
-
 /**
- * Pure geometric symbol-only brand mark for Fast Games.
- * Zero text elements, zero gradients, strictly flat #DC2626 and #FFFFFF.
+ * Official "Xúc Xắc Tia Chớp" (Lightning Die) symbol-only brand mark for Fast Games.
+ * Flat tactile game tile in Signal Red (#DC2626), White (#FFFFFF), Amber (#FBBF24/#F59E0B),
+ * and Crimson Deep (#991B1B) — zero text, zero gradients, zero shadows.
  */
 export function BrandLogo({
   variant = 'primary',
   size = 40,
   className = '',
-  title = 'Fast Games Symbol Mark',
+  title = 'Fast Games — Xúc Xắc Tia Chớp',
 }: BrandLogoProps) {
-  const hasBadge = variant === 'primary' || variant === 'inverted';
-  const badgeFill = variant === 'primary' ? '#DC2626' : '#FFFFFF';
-  const markFill =
-    variant === 'primary' || variant === 'symbol-white' ? '#FFFFFF' : '#DC2626';
+  const rawId = useId();
+  const maskId = `fg-bolt-${rawId.replace(/:/g, '-')}`;
+  const { base, face, glyphOffsetY } = MASTER_TILE;
 
   return (
     <svg
@@ -36,13 +43,117 @@ export function BrandLogo({
       aria-label={title}
       className={className}
     >
-      {hasBadge && <rect x="4" y="4" width="56" height="56" rx="14" fill={badgeFill} />}
-      <path
-        fill={markFill}
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d={FAST_CUBE_PATH}
-      />
+      {variant === 'primary' && (
+        <>
+          <rect
+            x={base.x}
+            y={base.y}
+            width={base.width}
+            height={base.height}
+            rx={base.rx}
+            fill="#991B1B"
+          />
+          <rect
+            x={face.x}
+            y={face.y}
+            width={face.width}
+            height={face.height}
+            rx={face.rx}
+            fill="#DC2626"
+          />
+          <g transform={`translate(0 ${glyphOffsetY})`}>
+            <rect
+              x={MASTER_DIE.x}
+              y={MASTER_DIE.y}
+              width={MASTER_DIE.width}
+              height={MASTER_DIE.height}
+              rx={MASTER_DIE.rx}
+              fill="#FFFFFF"
+            />
+            {MASTER_PIPS.map((p, i) => (
+              <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="#991B1B" />
+            ))}
+            <polygon
+              points={MASTER_BOLT_POINTS}
+              fill="#FBBF24"
+              stroke="#DC2626"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+          </g>
+        </>
+      )}
+
+      {variant === 'inverted' && (
+        <>
+          <rect
+            x={base.x}
+            y={base.y}
+            width={base.width}
+            height={base.height}
+            rx={base.rx}
+            fill="#CBD5E1"
+          />
+          <rect
+            x={face.x}
+            y={face.y}
+            width={face.width}
+            height={face.height}
+            rx={face.rx}
+            fill="#FFFFFF"
+            stroke="#E2E8F0"
+            strokeWidth="1.5"
+          />
+          <g transform={`translate(0 ${glyphOffsetY})`}>
+            <rect
+              x={MASTER_DIE.x}
+              y={MASTER_DIE.y}
+              width={MASTER_DIE.width}
+              height={MASTER_DIE.height}
+              rx={MASTER_DIE.rx}
+              fill="#DC2626"
+            />
+            {MASTER_PIPS.map((p, i) => (
+              <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="#FFFFFF" />
+            ))}
+            <polygon
+              points={MASTER_BOLT_POINTS}
+              fill="#F59E0B"
+              stroke="#FFFFFF"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+          </g>
+        </>
+      )}
+
+      {(variant === 'symbol-red' || variant === 'symbol-white') && (
+        <>
+          <defs>
+            <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+              <rect x="0" y="0" width="64" height="64" fill="#FFFFFF" />
+              <polygon
+                points={MASTER_BOLT_POINTS}
+                fill="#000000"
+                stroke="#000000"
+                strokeWidth="5"
+                strokeLinejoin="round"
+              />
+            </mask>
+          </defs>
+          <path
+            d={MASTER_DIE_PATH}
+            fillRule="evenodd"
+            clipRule="evenodd"
+            fill={variant === 'symbol-red' ? '#DC2626' : '#FFFFFF'}
+            mask={`url(#${maskId})`}
+          />
+          <polygon
+            points={MASTER_BOLT_POINTS}
+            fill={variant === 'symbol-red' ? '#DC2626' : '#FFFFFF'}
+          />
+        </>
+      )}
     </svg>
   );
 }

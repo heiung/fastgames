@@ -39,7 +39,7 @@ export function RulesDialog({
 
       <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[88vh] p-0 flex flex-col overflow-hidden">
         {/* Sticky Modal Header */}
-        <div className="shrink-0 border-b border-[#E5E5E5] bg-white px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+        <div className="shrink-0 border-b border-[#E2E8F0] bg-white px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
           <div className="flex items-start gap-3.5 pr-8">
             <GameLogo
               gameType={gameType}
@@ -49,7 +49,7 @@ export function RulesDialog({
             />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className="pr-0 text-lg sm:text-xl font-extrabold text-[#171717]">
+                <DialogTitle className="pr-0 text-lg sm:text-xl font-extrabold text-[#0f172a]">
                   {meta.name}
                 </DialogTitle>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
@@ -72,7 +72,7 @@ export function RulesDialog({
             </div>
           </div>
 
-          <DialogDescription className="mt-2.5 text-xs sm:text-sm text-[#737373] leading-relaxed">
+          <DialogDescription className="mt-2.5 text-xs sm:text-sm text-[#64748b] leading-relaxed">
             {meta.tagline}
           </DialogDescription>
 
@@ -81,12 +81,12 @@ export function RulesDialog({
             {rulebook.quickFacts.map((fact) => (
               <div
                 key={fact.label}
-                className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
                   {fact.label}
                 </div>
-                <div className="mt-0.5 text-xs font-bold text-[#171717] leading-snug">
+                <div className="mt-0.5 text-xs font-bold text-[#0f172a] leading-snug">
                   {fact.value}
                 </div>
               </div>
@@ -96,8 +96,8 @@ export function RulesDialog({
 
         {/* Multi-Tab Rulebook Content */}
         <Tabs defaultValue="core" className="flex-1 min-h-0 flex flex-col">
-          <div className="shrink-0 bg-[#FAFAFA] border-b border-[#E5E5E5] px-5 py-3 sm:px-6">
-            <TabsList className="grid w-full grid-cols-3 bg-white border border-[#E5E5E5]">
+          <div className="shrink-0 bg-[#F8FAFC] border-b border-[#E2E8F0] px-5 py-3 sm:px-6">
+            <TabsList className="grid w-full grid-cols-3 bg-white border border-[#E2E8F0]">
               {rulebook.tabs.map((tab) => (
                 <TabsTrigger
                   key={tab.id}
@@ -122,14 +122,14 @@ export function RulesDialog({
                   {tab.items.map((item) => (
                     <li
                       key={item.title}
-                      className="flex items-start gap-3 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-3.5"
+                      className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                     >
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[#DC2626] mt-0.5" />
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-bold text-[#171717] leading-snug">
+                        <div className="text-sm font-bold text-[#0f172a] leading-snug">
                           {item.title}
                         </div>
-                        <p className="mt-1 text-xs sm:text-sm text-[#525252] leading-relaxed">
+                        <p className="mt-1 text-xs sm:text-sm text-[#475569] leading-relaxed">
                           {item.detail}
                         </p>
                       </div>
@@ -139,12 +139,12 @@ export function RulesDialog({
 
                 {tab.table && (
                   <div className="flex flex-col gap-2">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#737373]">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#64748b]">
                       {tab.table.caption}
                     </div>
-                    <div className="overflow-x-auto rounded-xl border border-[#E5E5E5] bg-white">
+                    <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
                       <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                        <thead className="bg-[#FAFAFA] border-b border-[#E5E5E5] text-[11px] font-bold uppercase tracking-wider text-[#737373]">
+                        <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
                           <tr>
                             {tab.table.headers.map((header) => (
                               <th key={header} className="px-3.5 py-2.5 whitespace-nowrap">
@@ -153,16 +153,16 @@ export function RulesDialog({
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E5E5E5]">
+                        <tbody className="divide-y divide-[#E2E8F0]">
                           {tab.table.rows.map((row, rIdx) => (
-                            <tr key={rIdx} className="align-top hover:bg-[#FAFAFA]">
+                            <tr key={rIdx} className="align-top hover:bg-[#F8FAFC]">
                               {row.map((cell, cIdx) => (
                                 <td
                                   key={cIdx}
                                   className={`px-3.5 py-2.5 leading-relaxed ${
                                     cIdx === 0
-                                      ? 'font-bold text-[#171717] whitespace-nowrap'
-                                      : 'text-[#525252]'
+                                      ? 'font-bold text-[#0f172a] whitespace-nowrap'
+                                      : 'text-[#475569]'
                                   }`}
                                 >
                                   {cell}

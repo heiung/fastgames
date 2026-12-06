@@ -825,7 +825,7 @@ export function OthelloView({
       : `Lượt Trắng (${seat1?.name ?? 'Trắng'})`;
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* 3D or 2D Board Canvas */}
       {viewMode === '3d' ? (
         <Othello3DCanvas

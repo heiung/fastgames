@@ -14,11 +14,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       accent:
         'bg-white text-[#DC2626] border-2 border-[#DC2626] font-bold hover:bg-[#FEF2F2] hover:-translate-y-[1px] hover:shadow-sm active:translate-y-0',
       secondary:
-        'bg-[#F5F5F5] text-[#171717] border border-[#E5E5E5] hover:bg-[#EAEAEA]',
+        'bg-[#F1F5F9] text-[#0f172a] border border-[#E2E8F0] hover:bg-[#E2E8F0]',
       outline:
-        'bg-white text-[#171717] border border-[#D4D4D8] hover:border-[#171717] hover:bg-[#FAFAFA] hover:shadow-xs',
+        'bg-white text-[#0f172a] border border-[#CBD5E1] hover:border-[#0f172a] hover:bg-[#F8FAFC] hover:shadow-xs',
       ghost:
-        'bg-transparent text-[#737373] hover:text-[#DC2626] hover:bg-[#FEF2F2]',
+        'bg-transparent text-[#64748b] hover:text-[#DC2626] hover:bg-[#FEF2F2]',
       destructive:
         'fg-btn-sheen bg-[#991B1B] text-white border-2 border-[#991B1B] hover:bg-[#7F1D1D] hover:border-[#7F1D1D] hover:-translate-y-[1px] active:translate-y-0',
     };

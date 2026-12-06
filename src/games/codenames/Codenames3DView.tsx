@@ -886,7 +886,7 @@ export function Codenames3DView({
 
   if (!state) {
     return (
-      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-slate-300 shadow-xl">
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] text-slate-300 shadow-xl">
         Đang tải bàn Mật Danh 3D...
       </div>
     );
@@ -898,7 +898,7 @@ export function Codenames3DView({
   const bluePlayers = state.players.filter((p) => p.team === 'BLUE');
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl select-none">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl select-none">
       {/* 3D Canvas kept mounted to avoid WebGL churn */}
       {!webglFailed && (
         <div

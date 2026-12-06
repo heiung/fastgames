@@ -1,15 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <g transform="scale(8)">
-    <rect x="4" y="4" width="56" height="56" rx="14" fill="#065F46" />
-    <rect x="9" y="9" width="46" height="46" rx="10" fill="#059669" />
-    <rect x="30.75" y="13" width="2.5" height="38" rx="1.25" fill="#6EE7B7" />
-    <rect x="13" y="30.75" width="38" height="2.5" rx="1.25" fill="#6EE7B7" />
-    <path d="M17.8 16.2 L22 20.4 L26.2 16.2 L27.8 17.8 L23.6 22 L27.8 26.2 L26.2 27.8 L22 23.6 L17.8 27.8 L16.2 26.2 L20.4 22 L16.2 17.8 Z" fill="#FFFFFF" />
-    <path d="M37.8 36.2 L42 40.4 L46.2 36.2 L47.8 37.8 L43.6 42 L47.8 46.2 L46.2 47.8 L42 43.6 L37.8 47.8 L36.2 46.2 L40.4 42 L36.2 37.8 Z" fill="#FFFFFF" />
-    <circle cx="42" cy="22" r="6" fill="#FDE047" />
-    <circle cx="42" cy="22" r="3.3" fill="#059669" />
-    <circle cx="22" cy="42" r="6" fill="#FDE047" />
-    <circle cx="22" cy="42" r="3.3" fill="#059669" />
-    <polygon points="14.5,16.5 16.5,14.5 49.5,47.5 47.5,49.5" fill="#FACC15" />
+    <rect x="4" y="7" width="56" height="54" rx="15" fill="#115E59" />
+    <rect x="4" y="3" width="56" height="54" rx="15" fill="#0D9488" />
+    <g transform="translate(0 -2)">
+      <rect x="13" y="13" width="11" height="11" rx="2.5" fill="#FFFFFF" />
+      <rect x="26.5" y="13" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="40" y="13" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="13" y="26.5" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="26.5" y="26.5" width="11" height="11" rx="2.5" fill="#FFFFFF" />
+      <rect x="40" y="26.5" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="13" y="40" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="26.5" y="40" width="11" height="11" rx="2.5" fill="#99F6E4" />
+      <rect x="40" y="40" width="11" height="11" rx="2.5" fill="#FFFFFF" />
+      <path d="M18.5 14.4 A4.1 4.1 0 1 0 18.5 22.6 A4.1 4.1 0 1 0 18.5 14.4 Z M18.5 17 A1.5 1.5 0 1 0 18.5 20 A1.5 1.5 0 1 0 18.5 17 Z" fill="#115E59" fill-rule="evenodd" clip-rule="evenodd" />
+      <path d="M32 27.9 A4.1 4.1 0 1 0 32 36.1 A4.1 4.1 0 1 0 32 27.9 Z M32 30.5 A1.5 1.5 0 1 0 32 33.5 A1.5 1.5 0 1 0 32 30.5 Z" fill="#115E59" fill-rule="evenodd" clip-rule="evenodd" />
+      <path d="M45.5 41.4 A4.1 4.1 0 1 0 45.5 49.6 A4.1 4.1 0 1 0 45.5 41.4 Z M45.5 44 A1.5 1.5 0 1 0 45.5 47 A1.5 1.5 0 1 0 45.5 44 Z" fill="#115E59" fill-rule="evenodd" clip-rule="evenodd" />
+    </g>
   </g>
 </svg>

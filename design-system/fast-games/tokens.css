@@ -1,5 +1,5 @@
-/* Design Tokens - Fast Games Brand Identity (Solid Red & White, Zero Gradients) */
-/* Synced with tokens.json & docs/brand-guidelines.md */
+/* Design Tokens - Fast Games Brand Identity v4.0 (Signal Red + Midnight + Amber/Jade + 8 Game Hues, Zero Gradients) */
+/* Synced with shared/brandMark.ts, shared/gameBrand.ts, tokens.json & docs/brand-guidelines.md */
 
 /* === PRIMITIVES === */
 :root {
@@ -8,13 +8,22 @@
   --fg-red-800: #991B1B;
   --fg-red-200: #FECACA;
   --fg-red-50: #FEF2F2;
+  --fg-amber-400: #FBBF24;
+  --fg-amber-500: #F59E0B;
+  --fg-amber-700: #B45309;
+  --fg-jade-600: #0D9488;
+  --fg-jade-700: #0F766E;
   --fg-white: #FFFFFF;
-  --fg-canvas: #F8FAFC;
-  --fg-zinc-100: #F4F4F5;
-  --fg-zinc-200: #E4E4E7;
-  --fg-zinc-300: #D4D4D8;
-  --fg-zinc-600: #52525B;
-  --fg-zinc-900: #18181B;
+  --fg-slate-50: #F8FAFC;
+  --fg-slate-100: #F1F5F9;
+  --fg-slate-200: #E2E8F0;
+  --fg-slate-300: #CBD5E1;
+  --fg-slate-400: #94A3B8;
+  --fg-slate-500: #64748B;
+  --fg-slate-600: #475569;
+  --fg-slate-700: #334155;
+  --fg-slate-800: #1E293B;
+  --fg-slate-900: #0F172A;
 }
 
 /* === SEMANTIC === */
@@ -24,16 +33,23 @@
   --color-on-primary: var(--fg-white);
   --color-secondary: var(--fg-red-50);
   --color-on-secondary: var(--fg-red-700);
-  --color-accent: var(--fg-zinc-900);
+  --color-midnight: var(--fg-slate-900);
+  --color-midnight-elevated: var(--fg-slate-800);
+  --color-amber: var(--fg-amber-500);
+  --color-amber-ink: var(--fg-amber-700);
+  --color-jade: var(--fg-jade-600);
+  --color-jade-ink: var(--fg-jade-700);
+  --color-accent: var(--fg-slate-900);
   --color-on-accent: var(--fg-white);
-  --color-background: var(--fg-canvas);
-  --color-foreground: var(--fg-zinc-900);
+  --color-background: var(--fg-slate-50);
+  --color-foreground: var(--fg-slate-900);
+  --color-ink-soft: var(--fg-slate-600);
   --color-card: var(--fg-white);
-  --color-card-elevated: var(--fg-zinc-100);
-  --color-card-foreground: var(--fg-zinc-900);
-  --color-muted: var(--fg-zinc-100);
-  --color-muted-foreground: var(--fg-zinc-600);
-  --color-border: var(--fg-zinc-200);
+  --color-card-elevated: var(--fg-slate-100);
+  --color-card-foreground: var(--fg-slate-900);
+  --color-muted: var(--fg-slate-100);
+  --color-muted-foreground: var(--fg-slate-500);
+  --color-border: var(--fg-slate-200);
   --color-red-border: var(--fg-red-200);
   --color-destructive: var(--fg-red-800);
   --color-on-destructive: var(--fg-white);
@@ -41,4 +57,55 @@
   --font-heading: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
   --font-body: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* === 8 GAME HUES === */
+:root {
+  --game-crimson-primary: #DC2626;
+  --game-crimson-deep: #991B1B;
+  --game-crimson-soft: #FECACA;
+  --game-crimson-tint: #FEF2F2;
+  --game-crimson-ink: #991B1B;
+
+  --game-amber-primary: #D97706;
+  --game-amber-deep: #92400E;
+  --game-amber-soft: #FDE68A;
+  --game-amber-tint: #FFFBEB;
+  --game-amber-ink: #92400E;
+
+  --game-emerald-primary: #059669;
+  --game-emerald-deep: #065F46;
+  --game-emerald-soft: #A7F3D0;
+  --game-emerald-tint: #ECFDF5;
+  --game-emerald-ink: #065F46;
+
+  --game-teal-primary: #0D9488;
+  --game-teal-deep: #115E59;
+  --game-teal-soft: #99F6E4;
+  --game-teal-tint: #F0FDFA;
+  --game-teal-ink: #115E59;
+
+  --game-blue-primary: #2563EB;
+  --game-blue-deep: #1E40AF;
+  --game-blue-soft: #BFDBFE;
+  --game-blue-tint: #EFF6FF;
+  --game-blue-ink: #1E40AF;
+
+  --game-violet-primary: #7C3AED;
+  --game-violet-deep: #5B21B6;
+  --game-violet-soft: #DDD6FE;
+  --game-violet-tint: #F5F3FF;
+  --game-violet-ink: #5B21B6;
+
+  --game-rose-primary: #DB2777;
+  --game-rose-deep: #9D174D;
+  --game-rose-soft: #FBCFE8;
+  --game-rose-tint: #FDF2F8;
+  --game-rose-ink: #9D174D;
+
+  --game-midnight-primary: #334155;
+  --game-midnight-deep: #0F172A;
+  --game-midnight-soft: #CBD5E1;
+  --game-midnight-tint: #F1F5F9;
+  --game-midnight-ink: #0F172A;
 }

@@ -1,20 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <g transform="scale(8)">
-    <rect x="4" y="4" width="56" height="56" rx="14" fill="#18181B" />
-    <rect x="10" y="10" width="44" height="44" rx="8" fill="#27272A" />
-    <rect x="26" y="10" width="12" height="2" rx="1" fill="#DC2626" />
-    <rect x="26" y="52" width="12" height="2" rx="1" fill="#DC2626" />
-    <rect x="10" y="26" width="2" height="12" rx="1" fill="#2563EB" />
-    <rect x="52" y="26" width="2" height="12" rx="1" fill="#2563EB" />
-    <rect x="14" y="14" width="10" height="10" rx="2.5" fill="#DC2626" />
-    <rect x="27" y="14" width="10" height="10" rx="2.5" fill="#2563EB" />
-    <rect x="40" y="14" width="10" height="10" rx="2.5" fill="#DC2626" />
-    <rect x="14" y="27" width="10" height="10" rx="2.5" fill="#2563EB" />
-    <rect x="27" y="27" width="10" height="10" rx="2.5" fill="#DC2626" />
-    <rect x="40" y="27" width="10" height="10" rx="2.5" fill="#2563EB" />
-    <rect x="14" y="40" width="10" height="10" rx="2.5" fill="#DC2626" />
-    <rect x="27" y="40" width="10" height="10" rx="2.5" fill="#E7E5E4" />
-    <rect x="40" y="40" width="10" height="10" rx="2.5" fill="#09090B" />
-    <polygon points="42.4,41.3 45,43.9 47.6,41.3 48.7,42.4 46.1,45 48.7,47.6 47.6,48.7 45,46.1 42.4,48.7 41.3,47.6 43.9,45 41.3,42.4" fill="#FFFFFF" />
+    <rect x="4" y="7" width="56" height="54" rx="15" fill="#115E59" />
+    <rect x="4" y="3" width="56" height="54" rx="15" fill="#0D9488" />
+    <g transform="translate(0 -2)">
+      <rect x="13" y="13" width="17" height="17" rx="3" fill="#99F6E4" />
+      <rect x="34" y="13" width="17" height="17" rx="3" fill="#FFFFFF" />
+      <rect x="13" y="34" width="17" height="17" rx="3" fill="#99F6E4" />
+      <rect x="34" y="34" width="17" height="17" rx="3" fill="#99F6E4" />
+      <path d="M40.7 21.7 A3.1 3.1 0 1 1 44.3 21.7 L45.4 26.8 H39.6 Z" fill="#115E59" />
+    </g>
   </g>
 </svg>

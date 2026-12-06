@@ -1264,7 +1264,7 @@ export function BattleshipView({
 
   if (!view) {
     return (
-      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] text-xs text-slate-300 shadow-xl">
+      <div className="relative flex h-[490px] sm:h-[630px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] text-xs text-slate-300 shadow-xl">
         Đang khởi tạo chiến trường Hải Chiến...
       </div>
     );
@@ -1584,7 +1584,7 @@ export function BattleshipView({
   };
 
   return (
-    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* SINGLE COMPACT TOP HUD BAR */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5">
         {/* Left: Status + Alive Fleet Counts */}

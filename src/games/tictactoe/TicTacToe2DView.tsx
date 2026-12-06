@@ -87,7 +87,7 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
   const winSet = st.winLine ? new Set(st.winLine) : null;
 
   return (
-    <div className="relative h-[470px] sm:h-[600px] w-full overflow-hidden rounded-2xl border border-[#27272A] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[470px] sm:h-[600px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
       {/* FULL-SCREEN INTERACTIVE BOARD (3D Wooden Tabletop OR Classic 2D Grid) */}
       {viewMode === '3d' ? (
         <Suspense
@@ -508,13 +508,13 @@ export function TicTacToe2DView({ room, mySeatIndex, onAction, onRematch }: Prop
 
       {/* IN-SCREEN WINNER BANNER */}
       {st.winner && (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#171717] shadow-2xl animate-fg-scale-in">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] bg-white/95 px-4 py-3 text-[#0f172a] shadow-2xl animate-fg-scale-in">
           <Trophy className="h-5 w-5 text-[#DC2626] shrink-0" />
           <div className="text-xs">
             <p className="font-extrabold">
               {st.winner === 'DRAW' ? 'Ván đấu Hòa!' : `${winnerName} (${st.winner}) thắng!`}
             </p>
-            <p className="text-[11px] text-[#737373]">
+            <p className="text-[11px] text-[#64748b]">
               {boardSize}×{boardSize} ({winLength} quân) · {st.moveCount} nước
             </p>
           </div>

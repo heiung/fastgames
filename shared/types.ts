@@ -96,7 +96,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Ván đầu X đi trước; các ván đấu lại tự động đổi lượt đi trước giữa X và O. Mỗi lượt đánh cố định vào 1 ô trống.',
       'Chế độ 3×3 dùng AI Minimax toàn cây (bất bại ở mức Khó); chế độ 25×25 dùng AI chiến thuật Gomoku tự động công/thủ tức thì.',
     ],
-    accentColor: '#10B981',
+    accentColor: '#0D9488',
   },
   chess: {
     id: 'chess',
@@ -117,7 +117,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Tự động kiểm tra Chiếu, Chiếu bí (Checkmate) và đủ 5 luật Hòa FIDE: Thế pat (Stalemate), Lặp thế cờ 3 lần, Luật 50 nước, Không đủ lực lượng và Cầu hòa.',
       'Có thể đấu với AI Alpha-Beta hoặc mời bạn qua Room ID riêng (CH + 6 số).',
     ],
-    accentColor: '#2563EB',
+    accentColor: '#334155',
   },
   xiangqi: {
     id: 'xiangqi',
@@ -180,7 +180,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Rải nối tiếp nếu ô kế tiếp có dân; gặp ô trống rồi đến ô có quân thì ăn toàn bộ (kể cả ăn liên hoàn cách ô).',
       'Khi 5 ô dân bên mình trống rỗng phải rải lại 5 quân (vay dân nếu thiếu). Hết sạch 2 ô Quan sẽ kéo dân về và tính điểm.',
     ],
-    accentColor: '#B45309',
+    accentColor: '#D97706',
   },
   connectfour: {
     id: 'connectfour',
@@ -201,7 +201,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Đĩa rơi xuống ô trống thấp nhất của cột theo trọng lực. Ai nối được 4 đĩa liên tiếp theo ngang, dọc hoặc chéo thắng ngay.',
       'Hỗ trợ AI Alpha-Beta 3 cấp độ và tích lũy tỷ số luân phiên quyền đi trước qua từng ván.',
     ],
-    accentColor: '#EAB308',
+    accentColor: '#2563EB',
   },
   go: {
     id: 'go',
@@ -222,7 +222,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Hỗ trợ đầy đủ tính Khí (Liberties), ăn cụm quân hết khí, cấm nước tự sát (No-Suicide) và cấm lặp hình Ko (Superko).',
       'Khi 2 bên Bỏ lượt (Pass) liên tiếp, hệ thống tự động tính điểm Khu vực (Quân trên bàn + Lãnh thổ vây kín + Komi).',
     ],
-    accentColor: '#0F172A',
+    accentColor: '#D97706',
   },
   battleship: {
     id: 'battleship',
@@ -243,7 +243,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Vị trí tàu được bảo mật tuyệt đối trên server; tàu đối thủ chỉ lộ diện hoàn toàn khi bị đánh chìm.',
       'Hai bên luân phiên khai hỏa tọa độ trên radar 3D; bên đánh chìm toàn bộ 5 tàu đối phương trước giành chiến thắng.',
     ],
-    accentColor: '#0284C7',
+    accentColor: '#2563EB',
   },
   monopoly: {
     id: 'monopoly',
@@ -264,7 +264,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Đủ bộ màu không thế chấp: nhân đôi tiền thuê đất trống và được xây/bán Nhà đều tay (4 Nhà → Khách sạn). Thế chấp nhận 50%, chuộc lại +10% lãi.',
       'Khi ở Tù vẫn được thu tiền thuê & quản lý tài sản; hết 3 lượt tù bắt buộc đóng $50. Phá sản thanh lý nhà 50% và chuyển tài sản + thẻ Ra Tù cho chủ nợ.',
     ],
-    accentColor: '#D97706',
+    accentColor: '#059669',
   },
   cangua: {
     id: 'cangua',
@@ -285,7 +285,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Xuất quân khi tung Đôi (1-1..6-6) hoặc Nhất-Lục (1-6); tung Đôi được thưởng thêm 1 lượt (tối đa 2 lần liên tiếp).',
       'Cấm nhảy vượt qua đầu quân khác (Cản ngựa); dừng đúng ô địch sẽ Đá ngựa về chuồng. Dừng Cửa chuồng rồi vào thẳng bậc 1–6 (Thầu mạ) và xếp kín 4 ngựa ở bậc 3–4–5–6 để thắng.',
     ],
-    accentColor: '#7C3AED',
+    accentColor: '#DB2777',
   },
   uno: {
     id: 'uno',
@@ -306,7 +306,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Luật chuẩn 2 người: lá Đảo Chiều (Reverse) có tác dụng như Mất Lượt (Skip). Khi còn 1 lá phải hô UNO để tránh bị phạt +2.',
       'Hỗ trợ luật Khiếu nại (Challenge) lá +4 chuẩn Mattel: phạm luật người đánh rút 4, tố sai người tố rút 6.',
     ],
-    accentColor: '#EF4444',
+    accentColor: '#DC2626',
   },
   explodingkittens: {
     id: 'explodingkittens',
@@ -327,7 +327,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Chơi bao nhiêu lá tùy thích (Skip, Attack cộng dồn lượt, See the Future soi 3 lá, Shuffle, Favor, Cặp Mèo trộm bài, Nope chặn ngược) rồi rút 1 lá kết thúc lượt.',
       'Bốc phải Mèo Nổ không có Gỡ Bom sẽ phát nổ bị loại; có Gỡ Bom sẽ bí mật nhét bom lại bất kỳ vị trí nào trong cọc bài.',
     ],
-    accentColor: '#EA580C',
+    accentColor: '#DB2777',
   },
   dominoes: {
     id: 'dominoes',
@@ -348,7 +348,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Người giữ quân đôi lớn nhất đi trước. Lần lượt ghép quân khớp số chấm ở 1 trong 2 đầu chuỗi.',
       'Không có quân hợp lệ phải bốc Nọc (hoặc Bỏ lượt khi hết Nọc). Hết bài trước thắng ngay; nếu khóa bàn bên ít chấm nhất thắng.',
     ],
-    accentColor: '#1E293B',
+    accentColor: '#334155',
   },
   splendor: {
     id: 'splendor',
@@ -369,7 +369,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Mỗi lượt chọn 1 trong 4 hành động: Lấy 3 chip khác màu, Lấy 2 chip cùng màu (khi kho còn >= 4), Giữ chỗ 1 thẻ (+1 Vàng, tối đa 3 thẻ) hoặc Mua thẻ.',
       'Đủ bonus thẻ tự động đón 1 Quý tộc (+3 điểm). Ai đạt >= 15 điểm kích hoạt vòng cuối công bằng lượt; hòa điểm xét ít thẻ hơn.',
     ],
-    accentColor: '#9333EA',
+    accentColor: '#7C3AED',
   },
   catan: {
     id: 'catan',
@@ -390,7 +390,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Tung 2 xúc xắc thu Gỗ, Gạch, Cừu, Lúa, Quặng; tung ra 7 phải bỏ nửa bài nếu > 7 lá và di chuyển Tướng cướp.',
       'Xây Đường/Làng/Thành phố, mua thẻ Phát triển, giao dịch Cảng/Người chơi; ai đạt 10 Điểm Chiến Thắng (VP) trước sẽ thắng.',
     ],
-    accentColor: '#D97706',
+    accentColor: '#DC2626',
   },
   werewolf: {
     id: 'werewolf',
@@ -411,7 +411,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Thứ tự Đêm: Bảo Vệ (không trùng 2 đêm) → Ma Sói (chat riêng Kênh Sói) → Tiên Tri → Phù Thủy (1 Bình Cứu + 1 Bình Độc).',
       'Ban Ngày: Tranh luận & bỏ phiếu (hòa phiếu hoặc phiếu trắng ≥ cao nhất sẽ không treo cổ). Thợ Săn bắn trước khi xét áp đảo Sói; Dân thắng khi diệt hết Sói, Sói thắng khi số Sói ≥ số Dân.',
     ],
-    accentColor: '#4F46E5',
+    accentColor: '#334155',
   },
   codenames: {
     id: 'codenames',
@@ -432,7 +432,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Bàn 5×5 gồm 9 thẻ đội đi trước, 8 thẻ đội đi sau, 7 Dân thường và 1 Sát thủ Đen.',
       'Đội trưởng gửi gợi ý (1 từ + số lượng N); Điệp viên đoán tối đa N+1 thẻ. Mở trúng Sát thủ thua ngay lập tức!',
     ],
-    accentColor: '#DC2626',
+    accentColor: '#0D9488',
   },
   spyfall: {
     id: 'spyfall',
@@ -453,7 +453,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Luân phiên đặt câu hỏi kín kẽ qua Voice/Chat trong đồng hồ 8 phút để lật mặt Gián điệp mà không để lộ địa điểm.',
       'Có thể tố cáo giữa ván (cần đồng thuận 100% người còn lại) hoặc Gián điệp tự lộ diện đoán đúng Địa điểm để thắng ngay!',
     ],
-    accentColor: '#0EA5E9',
+    accentColor: '#7C3AED',
   },
   avalon: {
     id: 'avalon',
@@ -474,7 +474,7 @@ export const GAME_CATALOG: Record<GameType, GameCatalogItem> = {
       'Mỗi vòng Thủ lĩnh lập đội đi làm Nhiệm vụ; cả bàn bỏ phiếu duyệt (bác bỏ 5 lần liên tiếp Phe Ác thắng ngay).',
       'Phe Thiện cần 3/5 Nhiệm vụ thành công (Nhiệm vụ 4 từ 7 người cần 2 phiếu Phá mới thất bại), sau đó Sát thủ có 1 cơ hội ám sát Merlin!',
     ],
-    accentColor: '#6366F1',
+    accentColor: '#7C3AED',
   },
 };
 

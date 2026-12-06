@@ -79,9 +79,9 @@ export function CommunicationDock({
   };
 
   return (
-    <aside className="flex h-full flex-col rounded-2xl border border-[#E5E5E5] bg-white shadow-sm overflow-hidden">
+    <aside className="flex h-full flex-col rounded-2xl border border-[#E2E8F0] bg-white shadow-sm overflow-hidden">
       <Tabs defaultValue="chat" className="flex h-full flex-col">
-        <div className="flex items-center justify-between gap-2 border-b border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
           <TabsList className="w-full grid grid-cols-2">
             <TabsTrigger value="chat">
               <MessageSquare className="h-3.5 w-3.5" />
@@ -97,10 +97,10 @@ export function CommunicationDock({
         {/* CHAT TAB */}
         <TabsContent value="chat" className="flex flex-1 flex-col min-h-[340px] max-h-[540px] lg:max-h-none">
           {room.gameType === 'werewolf' && wf && wf.phase !== 'GAME_OVER' && (
-            <div className="flex items-center justify-between border-b border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2 text-xs font-semibold">
-              <span className="text-[#737373]">Kênh gửi</span>
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold">
+              <span className="text-[#64748b]">Kênh gửi</span>
               {isDeadInWerewolf ? (
-                <span className="text-[#171717]">Hồn ma</span>
+                <span className="text-[#0f172a]">Hồn ma</span>
               ) : isWolfNight ? (
                 <span className="text-[#DC2626]">Kênh Ma Sói</span>
               ) : (
@@ -123,7 +123,7 @@ export function CommunicationDock({
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-lg bg-[#F5F5F5] border border-[#E5E5E5] px-3 py-1.5 text-xs text-[#737373] text-center animate-fg-fade-up"
+                    className="rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] px-3 py-1.5 text-xs text-[#64748b] text-center animate-fg-fade-up"
                   >
                     {msg.text}
                   </div>
@@ -136,13 +136,13 @@ export function CommunicationDock({
                     isMe ? 'self-end items-end' : 'self-start items-start'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#737373]">
-                    <span className="font-semibold text-[#171717]">{msg.senderName}</span>
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+                    <span className="font-semibold text-[#0f172a]">{msg.senderName}</span>
                     {msg.channel === 'WOLF' && (
                       <span className="text-[#DC2626] font-bold">· SÓI</span>
                     )}
                     {msg.channel === 'GHOST' && (
-                      <span className="text-[#171717] font-bold">· MA</span>
+                      <span className="text-[#0f172a] font-bold">· MA</span>
                     )}
                     <span>{time}</span>
                   </div>
@@ -152,7 +152,7 @@ export function CommunicationDock({
                         ? 'bg-[#FEF2F2] border border-[#DC2626] text-[#991B1B]'
                         : isMe
                         ? 'bg-[#DC2626] text-white'
-                        : 'bg-[#F5F5F5] border border-[#E5E5E5] text-[#171717]'
+                        : 'bg-[#F1F5F9] border border-[#E2E8F0] text-[#0f172a]'
                     }`}
                   >
                     {msg.text}
@@ -170,7 +170,7 @@ export function CommunicationDock({
 
           <form
             onSubmit={handleSend}
-            className="flex items-center gap-2 border-t border-[#E5E5E5] bg-[#FAFAFA] p-3"
+            className="flex items-center gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] p-3"
           >
             <Input
               aria-label="Nhập tin nhắn"
@@ -193,10 +193,10 @@ export function CommunicationDock({
 
         {/* VOICE TAB */}
         <TabsContent value="voice" className="flex flex-1 flex-col gap-4 p-4 min-h-[340px]">
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 flex flex-col gap-3">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col gap-3">
             <div className="flex items-center gap-2">
-              <Radio className={`h-4 w-4 ${voice.inVoice ? 'text-[#DC2626] animate-pulse' : 'text-[#737373]'}`} />
-              <span className="text-sm font-bold text-[#171717]">
+              <Radio className={`h-4 w-4 ${voice.inVoice ? 'text-[#0D9488] animate-pulse' : 'text-[#64748b]'}`} />
+              <span className="text-sm font-bold text-[#0f172a]">
                 {voice.inVoice ? 'Đang kết nối đàm thoại' : 'Đàm thoại trực tiếp'}
               </span>
             </div>
@@ -222,7 +222,7 @@ export function CommunicationDock({
                     className="flex-1"
                     onClick={voice.toggleMute}
                   >
-                    {voice.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#DC2626]" />}
+                    {voice.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#0D9488]" />}
                     <span>{voice.muted ? 'Đang tắt Mic' : 'Mic đang bật'}</span>
                   </Button>
 
@@ -255,12 +255,12 @@ export function CommunicationDock({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#737373]">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
               Trong kênh ({room.voiceParticipants.length})
             </span>
 
             {room.voiceParticipants.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E5E5E5] p-4 text-center text-xs text-[#737373]">
+              <div className="rounded-xl border border-dashed border-[#E2E8F0] p-4 text-center text-xs text-[#64748b]">
                 Chưa có ai tham gia.
               </div>
             ) : (
@@ -272,31 +272,31 @@ export function CommunicationDock({
                       key={vp.playerId}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-sm transition-colors ${
                         speaking
-                          ? 'border-emerald-300 bg-emerald-50'
-                          : 'border-[#E5E5E5] bg-[#FAFAFA]'
+                          ? 'border-[#0D9488] bg-[#F0FDFA]'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <span
                           className={`h-2.5 w-2.5 rounded-full ${
                             speaking
-                              ? 'bg-emerald-500 fg-live-dot'
+                              ? 'bg-[#0D9488] fg-live-dot'
                               : vp.muted
                               ? 'bg-[#DC2626]'
-                              : 'bg-emerald-500'
+                              : 'bg-[#0D9488]'
                           }`}
                         />
-                        <span className="font-medium text-[#171717]">
+                        <span className="font-medium text-[#0f172a]">
                           {vp.name} {vp.playerId === myPlayerId ? '(Bạn)' : ''}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs text-[#737373]">
+                      <div className="flex items-center gap-1.5 text-xs text-[#64748b]">
                         {vp.muted ? (
                           <MicOff className="h-3.5 w-3.5 text-[#DC2626]" />
                         ) : (
-                          <Mic className="h-3.5 w-3.5 text-emerald-600" />
+                          <Mic className="h-3.5 w-3.5 text-[#0D9488]" />
                         )}
-                        {vp.deafened && <HeadphoneOff className="h-3.5 w-3.5 text-[#737373]" />}
+                        {vp.deafened && <HeadphoneOff className="h-3.5 w-3.5 text-[#64748b]" />}
                       </div>
                     </li>
                   );

@@ -1,12 +1,23 @@
 import { GAME_CATALOG, type GameType } from '@shared/types';
 import {
+  ALL_GAME_HUES,
   GAME_BRAND_REGISTRY,
+  GAME_HUES,
+  resolveShapeFill,
   type GameBrandPalette,
   type GameBrandSpec,
+  type GameHue,
   type SvgShapeSpec,
 } from '@shared/gameBrand';
 
-export { GAME_BRAND_REGISTRY, type GameBrandPalette, type GameBrandSpec };
+export {
+  ALL_GAME_HUES,
+  GAME_BRAND_REGISTRY,
+  GAME_HUES,
+  type GameBrandPalette,
+  type GameBrandSpec,
+  type GameHue,
+};
 
 export type GameLogoVariant = 'badge' | 'inverted-mono' | 'monochrome';
 
@@ -19,7 +30,8 @@ export interface GameLogoProps {
   decorative?: boolean;
 }
 
-function renderShape(shape: SvgShapeSpec, idx: number) {
+function renderShape(shape: SvgShapeSpec, palette: GameBrandPalette, idx: number) {
+  const fill = resolveShapeFill(shape.tone, palette);
   switch (shape.kind) {
     case 'rect':
       return (
@@ -30,7 +42,7 @@ function renderShape(shape: SvgShapeSpec, idx: number) {
           width={shape.width}
           height={shape.height}
           rx={shape.rx}
-          fill={shape.fill}
+          fill={fill}
           transform={shape.transform}
         />
       );
@@ -41,7 +53,7 @@ function renderShape(shape: SvgShapeSpec, idx: number) {
           cx={shape.cx}
           cy={shape.cy}
           r={shape.r}
-          fill={shape.fill}
+          fill={fill}
           transform={shape.transform}
         />
       );
@@ -50,7 +62,7 @@ function renderShape(shape: SvgShapeSpec, idx: number) {
         <polygon
           key={idx}
           points={shape.points}
-          fill={shape.fill}
+          fill={fill}
           transform={shape.transform}
         />
       );
@@ -59,7 +71,7 @@ function renderShape(shape: SvgShapeSpec, idx: number) {
         <path
           key={idx}
           d={shape.d}
-          fill={shape.fill}
+          fill={fill}
           fillRule={shape.fillRule}
           clipRule={shape.fillRule}
           transform={shape.transform}
@@ -69,8 +81,8 @@ function renderShape(shape: SvgShapeSpec, idx: number) {
 }
 
 /**
- * Official bespoke geometric emblem component for each of the 19 Fast Games titles.
- * Strictly flat solid colors, zero text nodes, zero gradients, zero temporary stock icons.
+ * Official flat tactile Game Tile emblem component for each of the 19 Fast Games titles.
+ * Shared 64x64 tile frame (rx=15, 4-unit deep lip), 8 curated game hues, zero text, zero gradients.
  */
 export function GameLogo({
   gameType,
@@ -97,29 +109,35 @@ export function GameLogo({
     >
       {variant === 'badge' && (
         <>
-          <rect x="4" y="4" width="56" height="56" rx="14" fill={spec.palette.badgeBg} />
-          {spec.shapes.map((shape, idx) => renderShape(shape, idx))}
+          <rect x="4" y="7" width="56" height="54" rx="15" fill={spec.palette.deep} />
+          <rect x="4" y="3" width="56" height="54" rx="15" fill={spec.palette.badgeBg} />
+          <g transform="translate(0 -2)">
+            {spec.shapes.map((shape, idx) => renderShape(shape, spec.palette, idx))}
+          </g>
         </>
       )}
 
       {variant === 'inverted-mono' && (
         <>
+          <rect x="4" y="7" width="56" height="54" rx="15" fill="#CBD5E1" />
           <rect
             x="4"
-            y="4"
+            y="3"
             width="56"
-            height="56"
-            rx="14"
+            height="54"
+            rx="15"
             fill="#FFFFFF"
-            stroke="#E4E4E7"
+            stroke="#E2E8F0"
             strokeWidth="1.5"
           />
-          <path
-            d={spec.monochromePath}
-            fill={spec.palette.primary}
-            fillRule="evenodd"
-            clipRule="evenodd"
-          />
+          <g transform="translate(0 -2)">
+            <path
+              d={spec.monochromePath}
+              fill={spec.palette.primary}
+              fillRule="evenodd"
+              clipRule="evenodd"
+            />
+          </g>
         </>
       )}
 

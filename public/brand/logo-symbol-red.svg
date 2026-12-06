@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <g transform="scale(8)">
-    <path
-      fill="#DC2626"
-      fill-rule="evenodd"
-      clip-rule="evenodd"
-      d="M32 11 L48.5 20.5 L32 30 L15.5 20.5 Z M32 17.7 A2.8 2.8 0 1 0 32 23.3 A2.8 2.8 0 1 0 32 17.7 Z M13.8 23.5 L30.3 33 L30.3 52 L13.8 42.5 Z M19.2 30.4 A2.4 2.4 0 1 0 19.2 35.2 A2.4 2.4 0 1 0 19.2 30.4 Z M24.9 40.3 A2.4 2.4 0 1 0 24.9 45.1 A2.4 2.4 0 1 0 24.9 40.3 Z M33.7 33 L50.2 23.5 L50.2 42.5 L33.7 52 Z M38.2 34.0 L46.6 34.55 L38.2 44.8 Z"
-    />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" fill="none">
+  <defs>
+    <mask id="sym-red-bolt-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect x="0" y="0" width="64" height="64" fill="#FFFFFF" />
+      <polygon points="35,12 22,34.5 30,34.5 27.5,52 42,29 34,29 38.5,12" fill="#000000" stroke="#000000" stroke-width="5" stroke-linejoin="round" />
+    </mask>
+  </defs>
+  <path d="M23 15 H41 A8 8 0 0 1 49 23 V41 A8 8 0 0 1 41 49 H23 A8 8 0 0 1 15 41 V23 A8 8 0 0 1 23 15 Z M22.5 19.3 A3.2 3.2 0 1 0 22.5 25.7 A3.2 3.2 0 1 0 22.5 19.3 Z M41.5 38.3 A3.2 3.2 0 1 0 41.5 44.7 A3.2 3.2 0 1 0 41.5 38.3 Z" fill-rule="evenodd" clip-rule="evenodd" fill="#DC2626" mask="url(#sym-red-bolt-gap)" />
+  <polygon points="35,12 22,34.5 30,34.5 27.5,52 42,29 34,29 38.5,12" fill="#DC2626" />
 </svg>

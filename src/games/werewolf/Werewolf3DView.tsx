@@ -146,7 +146,7 @@ function createLayeredPineTree(scale = 1): THREE.Group {
 
 function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
   if (role === 'WEREWOLF') {
-    const furMat = new THREE.MeshStandardMaterial({ color: '#3F3F46', roughness: 0.78 });
+    const furMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.78 });
     const glowRed = new THREE.MeshStandardMaterial({
       color: '#EF4444',
       emissive: '#DC2626',
@@ -667,7 +667,7 @@ export function Werewolf3DView({
 
     const innerCobble = new THREE.Mesh(
       new THREE.CylinderGeometry(2.1, 2.2, 0.08, 24),
-      new THREE.MeshStandardMaterial({ color: '#52525B', roughness: 0.88 })
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.88 })
     );
     innerCobble.position.y = 0.03;
     innerCobble.receiveShadow = true;
@@ -816,7 +816,7 @@ export function Werewolf3DView({
     const radius = 4.65;
     const skinMat = new THREE.MeshStandardMaterial({ color: '#FDBA74', roughness: 0.6 });
     const eyeMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.2 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: '#27272A', roughness: 0.78 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78 });
     const beltMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.65 });
     const buckleMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.3, metalness: 0.7 });
 

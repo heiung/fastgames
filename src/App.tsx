@@ -56,6 +56,16 @@ export function App() {
   const transport = useRef(isFirebaseConfigured ? getFirebaseRoomClient() : getSocketRoomClient()).current;
 
   const [connected, setConnected] = useState(() => transport.isConnected());
+  const [showOffline, setShowOffline] = useState(false);
+
+  useEffect(() => {
+    if (connected) {
+      setShowOffline(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShowOffline(true), 2500);
+    return () => window.clearTimeout(t);
+  }, [connected]);
   const [roomState, setRoomState] = useState<PublicRoomState | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'lobby' | 'brand' | 'admin'>(parseViewFromPath);
@@ -399,7 +409,7 @@ export function App() {
         isAdmin={isAdmin}
         isAdminPage={!roomState && viewMode === 'admin'}
         onOpenAdmin={handleOpenAdmin}
-        connected={connected}
+        connected={connected || !showOffline}
         authDialogOpen={authDialogOpen}
         onAuthDialogOpenChange={setAuthDialogOpen}
         onGoHome={() => {
@@ -499,7 +509,7 @@ export function App() {
           />
         ) : viewMode === 'admin' ? (
           !authReady ? (
-            <div className="mx-auto flex max-w-md items-center justify-center px-4 py-20 text-sm text-[#737373]">
+            <div className="mx-auto flex max-w-md items-center justify-center px-4 py-20 text-sm text-[#64748b]">
               Đang kiểm tra quyền quản trị...
             </div>
           ) : isAdmin ? (
@@ -519,10 +529,10 @@ export function App() {
                     <ShieldAlert className="h-6 w-6 text-[#DC2626]" />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <h1 className="text-lg font-extrabold text-[#171717]">
+                    <h1 className="text-lg font-extrabold text-[#0f172a]">
                       Khu vực Quản trị viên
                     </h1>
-                    <p className="text-sm text-[#737373]">
+                    <p className="text-sm text-[#64748b]">
                       {authUser
                         ? 'Tài khoản hiện tại không có quyền quản trị hệ thống.'
                         : 'Vui lòng đăng nhập bằng tài khoản Quản trị viên để xem thông số và nhật ký hệ thống.'}
