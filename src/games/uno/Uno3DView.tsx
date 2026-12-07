@@ -557,20 +557,20 @@ export function Uno3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0B1022');
-    scene.fog = new THREE.Fog('#0B1022', 22, 54);
+    scene.fog = new THREE.Fog('#0B1022', 24, 58);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 155);
-    camera.position.set(0, 8.6, 8.8);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 155);
+    camera.position.set(0, 5.8, 10.2);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 5.5;
-    controls.maxDistance = 15.5;
+    controls.maxDistance = 13.4;
     controls.maxPolarAngle = Math.PI * 0.44;
     controls.minPolarAngle = 0.3;
-    controls.target.set(0, 0.25, 0.35);
+    controls.target.set(0, 0.3, -0.25);
     controls.update();
     controlsRef.current = controls;
 
@@ -597,13 +597,23 @@ export function Uno3DView({
     scene.add(accentLight);
     accentLightRef.current = accentLight;
 
-    // Circular Felt Table + Mahogany Rim
-    const woodTex = createWoodTexture('#451A03', '#270F02', 2, 17);
-    const feltTex = createFeltTexture('#142B47', '#0B1A2E', 3);
+    // Circular Emerald-Teal Felt Table + Raised Mahogany & Brass-Trimmed Rail
+    const woodTex = createWoodTexture('#5C260E', '#331204', 2, 17);
+    const feltTex = createFeltTexture('#0E4448', '#08282B', 3);
+    const woodRimMat = new THREE.MeshStandardMaterial({
+      map: woodTex,
+      roughness: 0.42,
+      metalness: 0.1,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: '#D97706',
+      roughness: 0.28,
+      metalness: 0.85,
+    });
 
     const rimMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(5.65, 5.85, 0.56, 64),
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.45, metalness: 0.1 })
+      woodRimMat
     );
     rimMesh.position.y = -0.32;
     rimMesh.receiveShadow = true;
@@ -617,13 +627,25 @@ export function Uno3DView({
     feltMesh.receiveShadow = true;
     scene.add(feltMesh);
 
-    const brassTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(5.2, 0.06, 16, 72),
-      new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.28, metalness: 0.85 })
+    // Raised mahogany padded table rail (r = 5.42, tube = 0.28 -> top Y = +0.12 above +0.04 felt)
+    const raisedRail = new THREE.Mesh(
+      new THREE.TorusGeometry(5.42, 0.28, 20, 72),
+      woodRimMat
     );
+    raisedRail.rotation.x = Math.PI / 2;
+    raisedRail.position.y = -0.16;
+    raisedRail.receiveShadow = true;
+    scene.add(raisedRail);
+
+    const brassTrim = new THREE.Mesh(new THREE.TorusGeometry(5.16, 0.055, 16, 72), brassMat);
     brassTrim.rotation.x = Math.PI / 2;
-    brassTrim.position.y = 0.05;
+    brassTrim.position.y = 0.065;
     scene.add(brassTrim);
+
+    const outerBrassFillet = new THREE.Mesh(new THREE.TorusGeometry(5.7, 0.036, 12, 72), brassMat);
+    outerBrassFillet.rotation.x = Math.PI / 2;
+    outerBrassFillet.position.y = -0.04;
+    scene.add(outerBrassFillet);
 
     // Modern Neon Game Lounge Environment (isolated sceneryGroup)
     const sceneryGroup = new THREE.Group();
@@ -639,13 +661,13 @@ export function Uno3DView({
       metalness: 0.78,
     });
     const warmWoodSlatMat = new THREE.MeshStandardMaterial({
-      color: '#3B2316',
-      roughness: 0.62,
+      color: '#6E4127',
+      roughness: 0.56,
       metalness: 0.08,
     });
     const wallBackingMat = new THREE.MeshStandardMaterial({
-      color: '#0D1428',
-      roughness: 0.88,
+      color: '#152038',
+      roughness: 0.86,
       metalness: 0.1,
     });
 
@@ -675,8 +697,8 @@ export function Uno3DView({
     pedestalGlowRing.position.y = loungeFloorY + 0.06;
     sceneryGroup.add(pedestalGlowRing);
 
-    // Dark lounge parquet floor (r = 30)
-    const parquetTex = createParquetTexture('#1E263D', '#101627', 9);
+    // Warm honey-walnut lounge parquet floor (r = 30)
+    const parquetTex = createParquetTexture('#583622', '#3C2214', 9);
     const loungeFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(30, 30, 0.2, 64),
       new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.72, metalness: 0.08 })
@@ -685,10 +707,10 @@ export function Uno3DView({
     loungeFloor.receiveShadow = true;
     sceneryGroup.add(loungeFloor);
 
-    // Circular plush lounge rug (r = 8.4) trimmed with 4 glowing UNO-color neon arc segments
+    // Circular plush lounge rug (r = 8.4, top at Y = -2.30) trimmed with 4 glowing UNO-color neon arc segments
     const loungeRug = new THREE.Mesh(
       new THREE.CylinderGeometry(8.4, 8.48, 0.05, 64),
-      new THREE.MeshStandardMaterial({ color: '#131C36', roughness: 0.94, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({ color: '#1B284B', roughness: 0.94, metalness: 0.02 })
     );
     loungeRug.position.y = loungeFloorY + 0.025;
     loungeRug.receiveShadow = true;
@@ -696,7 +718,7 @@ export function Uno3DView({
 
     const rugInnerRing = new THREE.Mesh(
       new THREE.TorusGeometry(6.4, 0.035, 8, 64),
-      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.4 })
     );
     rugInnerRing.rotation.x = Math.PI / 2;
     rugInnerRing.position.y = loungeFloorY + 0.055;
@@ -720,22 +742,23 @@ export function Uno3DView({
       sceneryGroup.add(arc);
     });
 
-    // 6 Curved Lounge Pod Chairs around r = 7.3
+    // 6 Curved Lounge Pod Chairs around r = 7.3, seated flush on top of rug (Y = -2.30)
+    const rugTopY = loungeFloorY + 0.05;
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const pod = createSeatProp('pod-chair', '#1E293B');
-      pod.position.set(Math.cos(ang) * 7.3, loungeFloorY, Math.sin(ang) * 7.3);
-      pod.lookAt(0, loungeFloorY, 0);
+      const pod = createSeatProp('pod-chair', '#2A3B58');
+      pod.position.set(Math.cos(ang) * 7.3, rugTopY, Math.sin(ang) * 7.3);
+      pod.lookAt(0, rugTopY, 0);
       pod.scale.setScalar(1.06);
       sceneryGroup.add(pod);
     }
 
-    // Outer Neon Lounge (r = 18.5..25, strictly outside maxDistance = 15.5, castShadow = false)
+    // Outer Neon Lounge (r = 15.0..16.5, strictly outside maxDistance = 13.4, castShadow = false)
     const neonHaloMats: THREE.MeshStandardMaterial[] = [];
     const wallBayCount = 8;
-    const wallRadius = 21.8;
-    const wallHeight = 13.0;
-    const slatGeo = new THREE.BoxGeometry(0.24, wallHeight - 1.2, 0.22);
+    const wallRadius = 15.8;
+    const wallHeight = 11.4;
+    const slatGeo = new THREE.BoxGeometry(0.24, wallHeight - 1.1, 0.22);
 
     for (let i = 0; i < wallBayCount; i++) {
       const ang = (i / wallBayCount) * Math.PI * 2;
@@ -745,24 +768,24 @@ export function Uno3DView({
 
       // Backing acoustic wall panel
       const backPanel = new THREE.Mesh(
-        new THREE.BoxGeometry(15.6, wallHeight, 0.45),
+        new THREE.BoxGeometry(13.4, wallHeight, 0.45),
         wallBackingMat
       );
       backPanel.position.set(0, wallHeight / 2, -0.35);
       bay.add(backPanel);
 
       // Baseboard & crown rail
-      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.55, 0.65), darkMetalMat);
-      baseboard.position.set(0, 0.275, -0.1);
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.5, 0.65), darkMetalMat);
-      crown.position.set(0, wallHeight - 0.25, -0.1);
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.52, 0.65), darkMetalMat);
+      baseboard.position.set(0, 0.26, -0.1);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.48, 0.65), darkMetalMat);
+      crown.position.set(0, wallHeight - 0.24, -0.1);
       bay.add(baseboard, crown);
 
-      // Vertical acoustic wood slats flanking the bay
-      for (let s = -10; s <= 10; s++) {
+      // Vertical warm walnut acoustic wood slats flanking the bay
+      for (let s = -9; s <= 9; s++) {
         if (i % 2 === 0 && Math.abs(s) <= 4) continue;
         const slat = new THREE.Mesh(slatGeo, warmWoodSlatMat);
-        slat.position.set(s * 0.68, wallHeight / 2, -0.04);
+        slat.position.set(s * 0.66, wallHeight / 2, -0.04);
         bay.add(slat);
       }
 
@@ -772,58 +795,58 @@ export function Uno3DView({
         const haloMat = new THREE.MeshStandardMaterial({
           color: colorHex,
           emissive: colorHex,
-          emissiveIntensity: 1.35,
+          emissiveIntensity: 1.4,
           roughness: 0.18,
         });
         neonHaloMats.push(haloMat);
 
         const recess = new THREE.Mesh(
-          new THREE.BoxGeometry(6.2, 6.2, 0.18),
-          new THREE.MeshStandardMaterial({ color: '#090E1C', roughness: 0.75 })
+          new THREE.BoxGeometry(5.6, 5.6, 0.18),
+          new THREE.MeshStandardMaterial({ color: '#0A1020', roughness: 0.75 })
         );
-        recess.position.set(0, 6.0, -0.08);
+        recess.position.set(0, 5.1, -0.08);
         bay.add(recess);
 
-        const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.11, 12, 48), haloMat);
-        outerHalo.position.set(0, 6.0, 0.12);
+        const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.11, 12, 48), haloMat);
+        outerHalo.position.set(0, 5.1, 0.12);
         bay.add(outerHalo);
 
-        const innerOval = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.065, 10, 36), haloMat);
+        const innerOval = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.065, 10, 36), haloMat);
         innerOval.scale.set(0.75, 1.15, 1);
         innerOval.rotation.z = -0.38;
-        innerOval.position.set(0, 6.0, 0.15);
+        innerOval.position.set(0, 5.1, 0.15);
         bay.add(innerOval);
       } else {
         // Sleek lounge sideboards with illuminated display shelf & bottles/game boxes
-        const credenza = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.0, 1.5), darkMetalMat);
-        credenza.position.set(0, 1.0, 0.85);
+        const credenza = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.9, 1.35), darkMetalMat);
+        credenza.position.set(0, 0.95, 0.72);
         const topSlab = new THREE.Mesh(
-          new THREE.BoxGeometry(6.6, 0.14, 1.65),
+          new THREE.BoxGeometry(6.0, 0.14, 1.48),
           new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.3, metalness: 0.55 })
         );
-        topSlab.position.set(0, 2.06, 0.85);
+        topSlab.position.set(0, 1.97, 0.72);
         bay.add(credenza, topSlab);
 
         const stripHex = unoNeonHexes[((i - 1) / 2) % 4];
         const shelfStrip = new THREE.Mesh(
-          new THREE.BoxGeometry(5.6, 0.09, 0.12),
+          new THREE.BoxGeometry(5.2, 0.09, 0.12),
           new THREE.MeshStandardMaterial({
             color: stripHex,
             emissive: stripHex,
-            emissiveIntensity: 1.1,
+            emissiveIntensity: 1.15,
           })
         );
-        shelfStrip.position.set(0, 4.4, 0.15);
+        shelfStrip.position.set(0, 4.05, 0.15);
         bay.add(shelfStrip);
 
         // Decorative lounge glassware & board-game boxes atop sideboard
         for (let b = 0; b < 4; b++) {
           const boxColor = unoNeonHexes[(b + i) % 4];
           const propBox = new THREE.Mesh(
-            new THREE.BoxGeometry(0.68, 0.42 + (b % 2) * 0.25, 0.52),
+            new THREE.BoxGeometry(0.64, 0.42 + (b % 2) * 0.25, 0.48),
             new THREE.MeshStandardMaterial({ color: boxColor, roughness: 0.45 })
           );
-          propBox.position.set(-2.1 + b * 1.4, 2.34 + (b % 2) * 0.12, 0.85);
+          propBox.position.set(-1.95 + b * 1.3, 2.25 + (b % 2) * 0.12, 0.72);
           bay.add(propBox);
         }
       }
@@ -831,9 +854,9 @@ export function Uno3DView({
       sceneryGroup.add(bay);
     }
 
-    // Floating glowing ring chandelier overhead (Y = 10.2)
+    // Floating glowing ring chandelier overhead (Y = 7.4)
     const chandelierGroup = new THREE.Group();
-    chandelierGroup.position.set(0, 10.2, 0);
+    chandelierGroup.position.set(0, 7.4, 0);
     const outerChandelierMat = new THREE.MeshStandardMaterial({
       color: '#F8FAFC',
       emissive: '#93C5FD',
@@ -847,28 +870,28 @@ export function Uno3DView({
       roughness: 0.22,
     });
     const outerChandelierRing = new THREE.Mesh(
-      new THREE.TorusGeometry(5.2, 0.14, 12, 64),
+      new THREE.TorusGeometry(4.6, 0.13, 12, 64),
       outerChandelierMat
     );
     outerChandelierRing.rotation.x = Math.PI / 2;
     const innerChandelierRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.0, 0.1, 10, 48),
+      new THREE.TorusGeometry(2.7, 0.095, 10, 48),
       innerChandelierMat
     );
     innerChandelierRing.rotation.x = Math.PI / 2;
-    innerChandelierRing.position.y = -0.35;
+    innerChandelierRing.position.y = -0.32;
     chandelierGroup.add(outerChandelierRing, innerChandelierRing);
 
-    const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 5.2, 6);
+    const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 3.6, 6);
     for (let c = 0; c < 4; c++) {
       const ca = (c / 4) * Math.PI * 2 + Math.PI / 4;
       const rod = new THREE.Mesh(cableGeo, darkMetalMat);
-      rod.position.set(Math.cos(ca) * 5.2, 2.6, Math.sin(ca) * 5.2);
+      rod.position.set(Math.cos(ca) * 4.6, 1.8, Math.sin(ca) * 4.6);
       chandelierGroup.add(rod);
     }
     sceneryGroup.add(chandelierGroup);
 
-    // 20 subtle floating colorful bokeh orbs
+    // 20 subtle floating colorful bokeh orbs (Y = 1.4..5.2)
     const bokehOrbs: Array<{
       mesh: THREE.Mesh;
       baseY: number;
@@ -880,12 +903,12 @@ export function Uno3DView({
     const bokehGeo = new THREE.SphereGeometry(0.22, 12, 10);
     for (let i = 0; i < 20; i++) {
       const ang = (i / 20) * Math.PI * 2 + (i % 3) * 0.22;
-      const dist = 11.8 + (i % 5) * 1.65;
-      const baseY = 1.4 + (i % 6) * 1.15;
+      const dist = 10.6 + (i % 4) * 1.15;
+      const baseY = 1.4 + (i % 5) * 0.95;
       const orbMat = new THREE.MeshBasicMaterial({
         color: bokehPalette[i % bokehPalette.length],
         transparent: true,
-        opacity: 0.34 + (i % 3) * 0.08,
+        opacity: 0.36 + (i % 3) * 0.08,
       });
       const orb = new THREE.Mesh(bokehGeo, orbMat);
       orb.position.set(Math.cos(ang) * dist, baseY, Math.sin(ang) * dist);
@@ -896,7 +919,7 @@ export function Uno3DView({
         baseY,
         phase: i * 0.9,
         speed: 0.55 + (i % 4) * 0.18,
-        amp: 0.28 + (i % 3) * 0.14,
+        amp: 0.26 + (i % 3) * 0.12,
       });
     }
 
@@ -994,7 +1017,7 @@ export function Uno3DView({
       const h = Math.max(Math.floor(entry.contentRect.height), 200);
       const aspect = w / h;
       camera.aspect = aspect;
-      camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
+      camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
@@ -1145,7 +1168,7 @@ export function Uno3DView({
         edgeMat,
         edgeMat,
       ]);
-      bodyMesh.position.set(-1.05, 0.05 + stackHeight / 2, -0.1);
+      bodyMesh.position.set(-1.05, 0.04 + stackHeight / 2, -0.1);
       bodyMesh.rotation.y = 0.08;
       bodyMesh.castShadow = true;
       bodyMesh.receiveShadow = true;
@@ -1162,7 +1185,7 @@ export function Uno3DView({
         edgeMat,
         edgeMat,
       ]);
-      const baseY = 0.06 + stackHeight + 0.02;
+      const baseY = 0.04 + stackHeight + 0.016;
       topCardMesh.position.set(-1.05, baseY, -0.1);
       topCardMesh.rotation.y = 0.08;
       topCardMesh.castShadow = true;
@@ -1174,13 +1197,13 @@ export function Uno3DView({
       drawTopMeshRef.current = null;
     }
 
-    // 2. Discard Pile (Right of center)
+    // 2. Discard Pile (Right of center, flush on Y = +0.04 felt)
     const underGeo = new THREE.BoxGeometry(cardW, 0.03, cardH);
     const underMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.5 });
     const discardBaseCount = Math.min(4, Math.max(0, state.moveCount));
     for (let i = 0; i < discardBaseCount; i++) {
       const m = new THREE.Mesh(underGeo, underMat);
-      m.position.set(1.05 + ((i % 2) - 0.5) * 0.06, 0.065 + i * 0.028, -0.1 + (i - 1.5) * 0.03);
+      m.position.set(1.05 + ((i % 2) - 0.5) * 0.06, 0.055 + i * 0.03, -0.1 + (i - 1.5) * 0.03);
       m.rotation.y = ((i * 1.7) % 0.5) - 0.25;
       m.receiveShadow = true;
       group.add(m);
@@ -1196,7 +1219,7 @@ export function Uno3DView({
       edgeMat,
       edgeMat,
     ]);
-    topDiscardMesh.position.set(1.05, 0.085 + discardBaseCount * 0.028, -0.1);
+    topDiscardMesh.position.set(1.05, 0.058 + discardBaseCount * 0.03, -0.1);
     topDiscardMesh.rotation.y = -0.06 + ((state.moveCount % 5) - 2) * 0.04;
     topDiscardMesh.castShadow = true;
     topDiscardMesh.receiveShadow = true;
@@ -1223,10 +1246,10 @@ export function Uno3DView({
       const oz = Math.cos(angle) * radius;
 
       const oppGroup = new THREE.Group();
-      oppGroup.position.set(ox, 0.06, oz);
-      oppGroup.lookAt(0, 0.06, 0);
+      oppGroup.position.set(ox, 0.04, oz);
+      oppGroup.lookAt(0, 0.04, 0);
 
-      // Active turn floor ring under opponent
+      // Active turn floor ring seated cleanly flush on +0.04 felt (world Y = 0.044)
       const isTurn = state.currentSeat === opp.seatIndex && state.winnerSeat === null;
       const ringGeo = new THREE.RingGeometry(0.65, 0.82, 32);
       const ringM = new THREE.MeshStandardMaterial({
@@ -1237,7 +1260,7 @@ export function Uno3DView({
       });
       const floorRing = new THREE.Mesh(ringGeo, ringM);
       floorRing.rotation.x = -Math.PI / 2;
-      floorRing.position.y = 0.01;
+      floorRing.position.y = 0.004;
       oppGroup.add(floorRing);
 
       // Fanned face-down cards
@@ -1341,8 +1364,8 @@ export function Uno3DView({
 
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 8.6, 8.8);
-    controlsRef.current.target.set(0, 0.25, 0.35);
+    cameraRef.current.position.set(0, 5.8, 10.2);
+    controlsRef.current.target.set(0, 0.3, -0.25);
     controlsRef.current.update();
   };
 

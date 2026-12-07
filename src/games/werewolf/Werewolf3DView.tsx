@@ -27,7 +27,7 @@ import {
   playWinSfx,
 } from '@/lib/sound';
 import { createBadgeTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
-import { createBrickVillageWell, createCobbleTexture } from '../sceneryBuilders';
+import { createCobbleTexture, createStoneWell } from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -145,7 +145,11 @@ function createLayeredPineTree(scale = 1): THREE.Group {
   return tree;
 }
 
-function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
+function populateRoleProps(
+  headGroup: THREE.Group,
+  bodyGroup: THREE.Group,
+  role: WerewolfRole
+): void {
   if (role === 'WEREWOLF') {
     const furMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.78 });
     const glowRed = new THREE.MeshStandardMaterial({
@@ -175,7 +179,7 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
     const rEye = new THREE.Mesh(eyeGeo, glowRed);
     rEye.position.set(0.085, 1.38, 0.21);
 
-    group.add(lEar, rEar, snout, nose, lEye, rEye);
+    headGroup.add(lEar, rEar, snout, nose, lEye, rEye);
   } else if (role === 'SEER') {
     const hatMat = new THREE.MeshStandardMaterial({ color: '#312E81', roughness: 0.55 });
     const goldMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.28, metalness: 0.65 });
@@ -199,7 +203,8 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), orbMat);
     orb.position.set(0, 0.98, 0.44);
     orb.name = 'floatingProp';
-    group.add(brim, cone, band, orb);
+    headGroup.add(brim, cone, band);
+    bodyGroup.add(orb);
   } else if (role === 'BODYGUARD') {
     const steelMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.28, metalness: 0.78 });
     const crestMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.4 });
@@ -222,7 +227,8 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
     crossH.position.set(0.42, 0.68, 0.24);
     crossH.rotation.copy(shield.rotation);
 
-    group.add(helm, brim, shield, crossV, crossH);
+    headGroup.add(helm, brim);
+    bodyGroup.add(shield, crossV, crossH);
   } else if (role === 'WITCH') {
     const hatMat = new THREE.MeshStandardMaterial({ color: '#1E1B4B', roughness: 0.65 });
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.035, 22), hatMat);
@@ -252,7 +258,8 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
       })
     );
     poisonVial.position.set(0.34, 0.85, 0.34);
-    group.add(brim, cone, healVial, poisonVial);
+    headGroup.add(brim, cone);
+    bodyGroup.add(healVial, poisonVial);
   } else if (role === 'HUNTER') {
     const hatMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.72 });
     const featherMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.5 });
@@ -271,7 +278,8 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
     stock.rotation.x = 0.25;
     const bowArc = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.05), woodMat);
     bowArc.position.set(0.36, 0.71, 0.5);
-    group.add(brim, crown, feather, stock, bowArc);
+    headGroup.add(brim, crown, feather);
+    bodyGroup.add(stock, bowArc);
   } else {
     const capMat = new THREE.MeshStandardMaterial({ color: '#A16207', roughness: 0.85 });
     const cap = new THREE.Mesh(
@@ -289,7 +297,8 @@ function populateRoleProps(group: THREE.Group, role: WerewolfRole): void {
       })
     );
     lantern.position.set(0.38, 0.42, 0.36);
-    group.add(cap, lantern);
+    headGroup.add(cap);
+    bodyGroup.add(lantern);
   }
 }
 
@@ -549,7 +558,7 @@ export function Werewolf3DView({
       46,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      175
+      200
     );
     const defaultCamPos = new THREE.Vector3(0, 6.4, 12.2);
     const introStartPos = new THREE.Vector3(-1.2, 8.2, 14.0);
@@ -597,41 +606,67 @@ export function Werewolf3DView({
     moonLight.position.set(-10, 14, -9);
     scene.add(moonLight);
 
-    // Night Starfield Dome
+    // Soft cool-blue +Z night rim light so foreground +Z villagers keep crisp backlit silhouettes at night
+    const nightFrontRim = new THREE.DirectionalLight('#60A5FA', 0.45);
+    nightFrontRim.position.set(0, 7, 15);
+    scene.add(nightFrontRim);
+
+    // Night Starfield Dome (radius 76, cleanly behind the r = 38 alpine mountains)
     const starCount = 220;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = ((i * 137.5) % 360) * (Math.PI / 180);
-      const phi = Math.acos(0.25 + ((i * 31) % 100) / 140);
-      const r = 34;
+      const phi = Math.acos(0.22 + ((i * 31) % 100) / 138);
+      const r = 76;
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
+      starPositions[i * 3 + 1] = r * Math.cos(phi) + 6;
       starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     const starMat = new THREE.PointsMaterial({
       color: '#F8FAFC',
-      size: 0.24,
+      size: 0.42,
       transparent: true,
       opacity: 0.9,
       fog: false,
     });
     scene.add(new THREE.Points(starGeo, starMat));
 
-    // 3D Crescent Moon & Sun
+    // True 3D Extruded Crescent Moon & Sun positioned at Z = -58 (20m BEHIND r = 38 mountains, fog: false)
     const moonGroup = new THREE.Group();
-    const moonDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 24, 24),
-      new THREE.MeshBasicMaterial({ color: '#FEF08A', fog: false })
-    );
-    const moonShadowCut = new THREE.Mesh(
-      new THREE.SphereGeometry(1.06, 24, 24),
-      new THREE.MeshBasicMaterial({ color: '#070B18', fog: false })
-    );
-    moonShadowCut.position.set(0.45, 0.22, 0.42);
-    moonGroup.add(moonDisc, moonShadowCut);
-    moonGroup.position.set(7.5, 6.2, -16.5);
+    const moonR = 3.4;
+    const cutR = 2.95;
+    const cutDist = 1.45;
+    const xInt = (moonR * moonR - cutR * cutR + cutDist * cutDist) / (2 * cutDist);
+    const yInt = Math.sqrt(Math.max(0.001, moonR * moonR - xInt * xInt));
+    const aOuter = Math.atan2(yInt, xInt);
+    const aInner = Math.atan2(yInt, xInt - cutDist);
+
+    const crescentShape = new THREE.Shape();
+    crescentShape.absarc(0, 0, moonR, aOuter, Math.PI * 2 - aOuter, false);
+    crescentShape.absarc(cutDist, 0, cutR, -aInner, aInner, true);
+    crescentShape.closePath();
+
+    const crescentGeo = new THREE.ExtrudeGeometry(crescentShape, {
+      depth: 0.45,
+      bevelEnabled: true,
+      bevelThickness: 0.14,
+      bevelSize: 0.1,
+      bevelSegments: 3,
+      curveSegments: 36,
+    });
+    crescentGeo.center();
+    const moonMat = new THREE.MeshBasicMaterial({
+      color: '#FEF3C7',
+      fog: false,
+      transparent: true,
+      opacity: 1,
+    });
+    const crescentMesh = new THREE.Mesh(crescentGeo, moonMat);
+    crescentMesh.rotation.z = 0.42;
+    moonGroup.add(crescentMesh);
+    moonGroup.position.set(16.0, 23.0, -58);
     scene.add(moonGroup);
 
     const sunOrbMat = new THREE.MeshBasicMaterial({
@@ -640,11 +675,8 @@ export function Werewolf3DView({
       transparent: true,
       opacity: 0,
     });
-    const sunOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(1.3, 24, 24),
-      sunOrbMat
-    );
-    sunOrb.position.set(4.0, 1.2, -16.5);
+    const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(3.8, 24, 24), sunOrbMat);
+    sunOrb.position.set(11.0, 12.0, -58);
     sunOrb.visible = false;
     scene.add(sunOrb);
     let dayBlend = 0;
@@ -780,9 +812,13 @@ export function Werewolf3DView({
       if (cottageAngles.some((ca) => Math.abs(Math.atan2(Math.sin(ang - ca), Math.cos(ang - ca))) < 0.24)) {
         continue;
       }
-      const dist = 9.4 + (i % 3) * 1.4;
+      const dist = 10.6 + (i % 3) * 1.4;
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      // Keep pines strictly outside split-rail fence (r = 8.85) and clear of village well (-7.8, -2.8)
+      if (Math.hypot(px - -7.8, pz - -2.8) < 2.9) continue;
       const pine = createLayeredPineTree(0.9 + (i % 3) * 0.18);
-      pine.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+      pine.position.set(px, 0, pz);
       scene.add(pine);
     }
 
@@ -793,13 +829,13 @@ export function Werewolf3DView({
     const isInCameraCorridor = (x: number, z: number): boolean =>
       Math.abs(x) <= 3.1 && z >= 5.6 && z <= 15.6;
 
-    // 1. Cobblestone paths radiating from campfire clearing (r = 6.1) toward the 6 cottages
+    // 1. Cobblestone paths radiating from campfire clearing (top = +0.056 above clearingPad +0.05)
     const pathCobbleTex = createCobbleTexture('#525B6B', '#272D38', 2);
     const pathMat = new THREE.MeshStandardMaterial({ map: pathCobbleTex, roughness: 0.92 });
     for (const ang of cottageAngles) {
       const pathStrip = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.04, 4.3), pathMat);
       const midR = 8.25;
-      pathStrip.position.set(Math.cos(ang) * midR, 0.025, Math.sin(ang) * midR);
+      pathStrip.position.set(Math.cos(ang) * midR, 0.036, Math.sin(ang) * midR);
       pathStrip.rotation.y = -ang + Math.PI / 2;
       pathStrip.receiveShadow = true;
       sceneryGroup.add(pathStrip);
@@ -846,8 +882,8 @@ export function Werewolf3DView({
       }
     }
 
-    // 3. Mossy Stone Village Well at (-7.8, 0, -2.8), scaled 0.78
-    const villageWell = createBrickVillageWell();
+    // 3. Medieval Grey Cobblestone Village Well at (-7.8, 0, -2.8), scaled 0.78
+    const villageWell = createStoneWell();
     villageWell.position.set(-7.8, 0, -2.8);
     villageWell.scale.setScalar(0.78);
     villageWell.rotation.y = 0.42;
@@ -1036,7 +1072,8 @@ export function Werewolf3DView({
         livingGroup: THREE.Group;
         headPivot: THREE.Group;
         defaultCap: THREE.Mesh;
-        rolePropsGroup: THREE.Group;
+        headRolePropsGroup: THREE.Group;
+        bodyRolePropsGroup: THREE.Group;
         graveGroup: THREE.Group;
         ghost: THREE.Group;
         speakRingMat: THREE.MeshBasicMaterial;
@@ -1134,10 +1171,12 @@ export function Werewolf3DView({
       );
       defaultCap.position.y = 0.03;
 
-      const rolePropsGroup = new THREE.Group();
-      rolePropsGroup.position.y = -1.32;
-      headPivot.add(head, lEye, rEye, defaultCap, rolePropsGroup);
-      livingGroup.add(torso, belt, buckle, headPivot);
+      const headRolePropsGroup = new THREE.Group();
+      headRolePropsGroup.position.y = -1.32;
+      headPivot.add(head, lEye, rEye, defaultCap, headRolePropsGroup);
+
+      const bodyRolePropsGroup = new THREE.Group();
+      livingGroup.add(torso, belt, buckle, headPivot, bodyRolePropsGroup);
 
       const { graveGroup, ghost } = createTombstoneAndGhost();
 
@@ -1188,7 +1227,8 @@ export function Werewolf3DView({
         livingGroup,
         headPivot,
         defaultCap,
-        rolePropsGroup,
+        headRolePropsGroup,
+        bodyRolePropsGroup,
         graveGroup,
         ghost,
         speakRingMat,
@@ -1305,16 +1345,19 @@ export function Werewolf3DView({
       if (scene.fog instanceof THREE.Fog) scene.fog.color.lerp(targetBg, 0.045);
       sunLight.intensity += ((nightMode ? 0.28 : 1.55) - sunLight.intensity) * 0.06;
       moonLight.intensity += ((nightMode ? 0.6 : 0.1) - moonLight.intensity) * 0.06;
+      nightFrontRim.intensity += ((nightMode ? 0.45 : 0) - nightFrontRim.intensity) * 0.06;
       hemi.intensity += ((nightMode ? 0.55 : 1.2) - hemi.intensity) * 0.06;
 
       starMat.opacity += ((nightMode ? 0.9 : 0) - starMat.opacity) * 0.05;
       dayBlend += ((nightMode ? 0 : 1) - dayBlend) * 0.045;
-      moonGroup.position.set(7.5 + dayBlend * 3.2, 6.2 - dayBlend * 5.2, -16.5);
-      moonGroup.visible = starMat.opacity > 0.08;
+      const nightVisibility = Math.max(0, 1 - dayBlend * 1.15);
+      moonGroup.position.set(16.0 + dayBlend * 6.0, 23.0 - dayBlend * 10.0, -58);
+      moonMat.opacity = Math.min(1, nightVisibility * 1.15);
+      moonGroup.visible = nightVisibility > 0.03;
       sunOrb.position.set(
-        4.0 + dayBlend * 3.5,
-        1.0 + Math.sin(dayBlend * Math.PI * 0.5) * 5.6,
-        -16.5
+        11.0 + dayBlend * 6.5,
+        11.0 + Math.sin(dayBlend * Math.PI * 0.5) * 12.0,
+        -58
       );
       sunOrbMat.opacity = Math.min(1, dayBlend * 1.15);
       sunOrb.visible = dayBlend > 0.02;
@@ -1322,7 +1365,6 @@ export function Werewolf3DView({
       lanternGlassMat.emissiveIntensity += ((nightMode ? 1.75 : 0.15) - lanternGlassMat.emissiveIntensity) * 0.06;
 
       // Drifting golden fireflies (bright at night, fade out by day)
-      const nightVisibility = Math.max(0, 1 - dayBlend * 1.15);
       const sec = now * 0.001;
       fireflyMat.opacity = nightVisibility * (0.65 + Math.sin(sec * 3.8) * 0.25);
       for (let i = 0; i < fireflies.length; i++) {
@@ -1382,21 +1424,23 @@ export function Werewolf3DView({
         if (!entry) continue;
 
         if (entry.renderedRole !== p.role) {
-          while (entry.rolePropsGroup.children.length > 0) {
-            const c = entry.rolePropsGroup.children.pop()!;
-            disposeSceneResources(c);
-            entry.rolePropsGroup.remove(c);
+          for (const propGrp of [entry.headRolePropsGroup, entry.bodyRolePropsGroup]) {
+            while (propGrp.children.length > 0) {
+              const c = propGrp.children.pop()!;
+              disposeSceneResources(c);
+              propGrp.remove(c);
+            }
           }
           if (p.role) {
             entry.defaultCap.visible = false;
-            populateRoleProps(entry.rolePropsGroup, p.role);
+            populateRoleProps(entry.headRolePropsGroup, entry.bodyRolePropsGroup, p.role);
           } else {
             entry.defaultCap.visible = true;
           }
           entry.renderedRole = p.role;
         }
 
-        const floatProp = entry.rolePropsGroup.getObjectByName('floatingProp');
+        const floatProp = entry.bodyRolePropsGroup.getObjectByName('floatingProp');
         if (floatProp) floatProp.position.y = 0.98 + Math.sin(now * 0.005) * 0.06;
 
         const isSpeaking = Boolean(speakingRef.current[p.playerId] && p.alive);

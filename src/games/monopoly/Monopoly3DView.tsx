@@ -39,6 +39,7 @@ import {
   createMarbleCheckerTexture,
   createSeatProp,
   createSkyDomeMesh,
+  createSkyscraperWindowTexture,
   createTableUnderframe,
 } from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
@@ -166,6 +167,73 @@ function createDeckCardTexture(
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+function createClockFaceTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#FEF9E7';
+  ctx.beginPath();
+  ctx.arc(128, 128, 120, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 14;
+  ctx.stroke();
+
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = i % 3 === 0 ? 7 : 4;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.cos(a) * 84, 128 + Math.sin(a) * 84);
+    ctx.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104);
+    ctx.stroke();
+  }
+  // Hour & minute hands (10:10)
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(128, 128);
+  ctx.lineTo(84, 96);
+  ctx.stroke();
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(128, 128);
+  ctx.lineTo(182, 86);
+  ctx.stroke();
+  ctx.fillStyle = '#B45309';
+  ctx.beginPath();
+  ctx.arc(128, 128, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createHelipadTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(128, 128, 102, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#FEF08A';
+  ctx.font = '900 132px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('H', 128, 134);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -545,13 +613,13 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     scene.fog = new THREE.Fog('#16243D', 34, 92);
 
     const camera = new THREE.PerspectiveCamera(
-      43,
+      45,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       195
     );
-    const defaultCamPos = new THREE.Vector3(0, 14.5, 13.5);
-    const introStartPos = new THREE.Vector3(1.2, 16.6, 15.2);
+    const defaultCamPos = new THREE.Vector3(0, 9.8, 16.2);
+    const introStartPos = new THREE.Vector3(1.1, 11.4, 18.0);
     camera.position.copy(introStartPos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -559,20 +627,36 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     controls.dampingFactor = 0.07;
     controls.maxPolarAngle = Math.PI / 2.22;
     controls.minDistance = 7.5;
-    controls.maxDistance = 26;
-    controls.target.set(0, 0, 0);
+    controls.maxDistance = 20.0;
+    controls.target.set(0, 0.2, -0.8);
 
     let introActive = true;
+    let userOrbited = false;
     const introStartTime = performance.now();
     const cancelIntro = () => {
       introActive = false;
+      userOrbited = true;
     };
     controls.addEventListener('start', cancelIntro);
 
+    const updateCameraFraming = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.15 ? Math.min(64, 45 / Math.pow(Math.max(0.55, aspect), 0.62)) : 45;
+      camera.updateProjectionMatrix();
+      if (!introActive && !userOrbited) {
+        camera.position.copy(defaultCamPos);
+        controls.update();
+      }
+    };
+    updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
+
     resetCamRef.current = () => {
       introActive = false;
+      userOrbited = false;
+      updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCamPos);
-      controls.target.set(0, 0, 0);
+      controls.target.set(0, 0.2, -0.8);
       controls.update();
     };
 
@@ -583,11 +667,11 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 42;
-    keyLight.shadow.camera.left = -9;
-    keyLight.shadow.camera.right = 9;
-    keyLight.shadow.camera.top = 9;
-    keyLight.shadow.camera.bottom = -9;
+    keyLight.shadow.camera.far = 44;
+    keyLight.shadow.camera.left = -10.5;
+    keyLight.shadow.camera.right = 10.5;
+    keyLight.shadow.camera.top = 10.5;
+    keyLight.shadow.camera.bottom = -10.5;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
@@ -616,28 +700,50 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
       })
     );
 
-    // Circular Luxury Marble Penthouse Terrace + low brass rail
+    // Circular Luxury Honed Cream-Travertine Penthouse Terrace + Curb + 28 Brass Stanchions + Brass Rail
+    const terraceR = 18.0;
+    const railR = 17.6;
     const terraceFloor = new THREE.Mesh(
-      new THREE.CylinderGeometry(19.5, 20.2, 0.55, 48),
+      new THREE.CylinderGeometry(terraceR, terraceR + 0.65, 0.55, 48),
       new THREE.MeshStandardMaterial({
-        map: createMarbleCheckerTexture('#EAE3D5', '#1F2937', '#D4AF37', 8),
-        roughness: 0.36,
-        metalness: 0.12,
+        map: createMarbleCheckerTexture('#DFD7C8', '#CFC5B3', '#C6993B', 6),
+        roughness: 0.48,
+        metalness: 0.08,
       })
     );
     terraceFloor.position.y = floorY - 0.275;
     terraceFloor.receiveShadow = true;
     sceneryGroup.add(terraceFloor);
 
+    const curbMat = new THREE.MeshStandardMaterial({ color: '#B8AD9B', roughness: 0.65, metalness: 0.06 });
+    const stoneCurb = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.16, 8, 48), curbMat);
+    stoneCurb.rotation.x = Math.PI / 2;
+    stoneCurb.scale.set(1, 1, 0.55);
+    stoneCurb.position.y = floorY + 0.08;
+    sceneryGroup.add(stoneCurb);
+
     const brassRailMat = new THREE.MeshStandardMaterial({
       color: '#D4AF37',
       roughness: 0.28,
       metalness: 0.82,
     });
-    const terraceRail = new THREE.Mesh(new THREE.TorusGeometry(19.1, 0.09, 8, 48), brassRailMat);
+    const terraceRail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.085, 8, 48), brassRailMat);
     terraceRail.rotation.x = Math.PI / 2;
     terraceRail.position.y = floorY + 0.78;
     sceneryGroup.add(terraceRail);
+
+    const stanchionGeo = new THREE.CylinderGeometry(0.052, 0.064, 0.78, 8);
+    const stanchionCapGeo = new THREE.SphereGeometry(0.075, 8, 8);
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2;
+      const sx = Math.cos(ang) * railR;
+      const sz = Math.sin(ang) * railR;
+      const post = new THREE.Mesh(stanchionGeo, brassRailMat);
+      post.position.set(sx, floorY + 0.39, sz);
+      const cap = new THREE.Mesh(stanchionCapGeo, brassRailMat);
+      cap.position.set(sx, floorY + 0.78, sz);
+      sceneryGroup.add(post, cap);
+    }
 
     // 4 Executive Leather Chairs around the Monopoly table
     for (const [cx, cz, ry] of [
@@ -661,128 +767,280 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     riverWater.position.y = riverY - 0.15;
     sceneryGroup.add(riverWater);
 
-    // Outer 360° Vietnamese Skyline & Landmarks Ring (r = 30..44, strictly outside maxDistance = 26)
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: '#38BDF8',
-      emissive: '#0369A1',
-      emissiveIntensity: 0.32,
-      roughness: 0.18,
-      metalness: 0.65,
+    // Outer 360° Vietnamese Skyline & Landmarks Ring (r = 22.0..26.5, outside maxDistance = 20.0, crowning horizon on load!)
+    const l81WinTex = createSkyscraperWindowTexture(6, 26, '#0C2340', '#FEF08A');
+    const l81GlassMat = new THREE.MeshStandardMaterial({
+      map: l81WinTex,
+      emissiveMap: l81WinTex,
+      emissive: '#93C5FD',
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      metalness: 0.45,
     });
+    const bitexcoWinTex = createSkyscraperWindowTexture(12, 22, '#0B2847', '#FDE68A');
+    const bitexcoGlassMat = new THREE.MeshStandardMaterial({
+      map: bitexcoWinTex,
+      emissiveMap: bitexcoWinTex,
+      emissive: '#7DD3FC',
+      emissiveIntensity: 0.52,
+      roughness: 0.18,
+      metalness: 0.5,
+    });
+    const towerFacadeMats = [
+      (() => {
+        const tex = createSkyscraperWindowTexture(8, 18, '#0F1F38', '#FDE68A');
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: '#FDE68A',
+          emissiveIntensity: 0.42,
+          roughness: 0.3,
+          metalness: 0.38,
+        });
+      })(),
+      (() => {
+        const tex = createSkyscraperWindowTexture(7, 20, '#13263E', '#BAE6FD');
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: '#7DD3FC',
+          emissiveIntensity: 0.44,
+          roughness: 0.28,
+          metalness: 0.42,
+        });
+      })(),
+      (() => {
+        const tex = createSkyscraperWindowTexture(6, 16, '#18253A', '#FCD34D');
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: '#FBBF24',
+          emissiveIntensity: 0.38,
+          roughness: 0.34,
+          metalness: 0.35,
+        });
+      })(),
+    ];
+    const roofDarkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.52, metalness: 0.35 });
     const spireMat = new THREE.MeshBasicMaterial({ color: '#E0F2FE' });
-    const cityBlockMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.55 });
     const windowGoldMat = new THREE.MeshBasicMaterial({ color: '#FDE68A' });
 
-    // 1) Landmark 81 Stepped Glass Spire
+    // 1) Landmark 81 Tiered Bundled Glass Spire (r = 24.1)
     const l81 = new THREE.Group();
-    const l81Heights = [14.5, 11.8, 10.2, 8.6, 7.2];
-    const l81Offsets: Array<[number, number]> = [
-      [0, 0],
-      [-1.1, 0],
-      [1.1, 0],
-      [0, -1.1],
-      [0, 1.1],
+    const l81Tubes: Array<[number, number, number]> = [
+      [0, 0, 14.8],
+      [-1.05, 0, 12.0],
+      [1.05, 0, 11.4],
+      [0, -1.05, 10.6],
+      [0, 1.05, 9.8],
+      [-1.05, 1.05, 8.2],
+      [1.05, -1.05, 7.6],
+      [-1.05, -1.05, 6.8],
+      [1.05, 1.05, 6.4],
     ];
-    l81Heights.forEach((h, i) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.15), glassMat);
-      col.position.set(l81Offsets[i][0], h / 2, l81Offsets[i][1]);
-      l81.add(col);
-    });
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.18, 3.2, 8), spireMat);
-    spire.position.y = 16.0;
-    l81.add(spire);
-    l81.position.set(-10, riverY, -33.5);
+    for (const [tx, tz, th] of l81Tubes) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.04, th, 1.04), [
+        l81GlassMat,
+        l81GlassMat,
+        roofDarkMat,
+        roofDarkMat,
+        l81GlassMat,
+        l81GlassMat,
+      ]);
+      col.position.set(tx, th / 2, tz);
+      const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.12, 1.08), spireMat);
+      crownTrim.position.set(tx, th + 0.04, tz);
+      l81.add(col, crownTrim);
+    }
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, 3.4, 8), spireMat);
+    spire.position.y = 16.5;
+    const spireTip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), windowGoldMat);
+    spireTip.position.y = 18.2;
+    l81.add(spire, spireTip);
+    l81.position.set(-7.6, riverY, -22.8);
     sceneryGroup.add(l81);
 
-    // 2) Bitexco Lotus Tower + Helipad Disc
+    // 2) Bitexco Lotus Tower + Helipad Disc with painted "H" (r = 23.8)
     const bitexco = new THREE.Group();
-    const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.75, 11.5, 14), glassMat);
-    bBody.position.y = 5.75;
-    const helipad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.16, 16), brassRailMat);
-    helipad.position.set(1.4, 8.6, 0);
-    bitexco.add(bBody, helipad);
-    bitexco.position.set(12, riverY, -32.5);
+    const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.72, 11.6, 18), [
+      bitexcoGlassMat,
+      roofDarkMat,
+      roofDarkMat,
+    ]);
+    bBody.position.y = 5.8;
+    const bCrown = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.08, 8, 18), spireMat);
+    bCrown.rotation.x = Math.PI / 2;
+    bCrown.position.y = 11.6;
+    const helipadTopMat = new THREE.MeshStandardMaterial({
+      map: createHelipadTexture(),
+      roughness: 0.35,
+      metalness: 0.25,
+    });
+    const helipad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.18, 20), [
+      brassRailMat,
+      helipadTopMat,
+      brassRailMat,
+    ]);
+    helipad.position.set(1.42, 8.6, 0);
+    const helipadStrut = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.45), roofDarkMat);
+    helipadStrut.position.set(0.95, 8.42, 0);
+    bitexco.add(bBody, bCrown, helipad, helipadStrut);
+    bitexco.position.set(8.4, riverY, -22.3);
     sceneryGroup.add(bitexco);
 
-    // 3) Chợ Bến Thành Heritage Clock Tower
+    // 3) Chợ Bến Thành Heritage Clock Tower with Clock-Face Dial & 3 Arched Portals (r = 23.4)
     const benThanh = new THREE.Group();
-    const marketHall = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 3.6, 4.4),
-      new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.72 })
-    );
-    marketHall.position.y = 1.8;
-    const marketRoof = new THREE.Mesh(
-      new THREE.BoxGeometry(7.6, 0.65, 4.8),
-      new THREE.MeshStandardMaterial({ color: '#9A2E1B', roughness: 0.65 })
-    );
-    marketRoof.position.y = 3.85;
+    const marketWallMat = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.7 });
+    const marketRoofMat = new THREE.MeshStandardMaterial({ color: '#9A2E1B', roughness: 0.65 });
+    const archDarkMat = new THREE.MeshStandardMaterial({ color: '#29170B', roughness: 0.8 });
+    const marketHall = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.5, 4.4), marketWallMat);
+    marketHall.position.y = 1.75;
+    const marketRoof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.62, 4.8), marketRoofMat);
+    marketRoof.position.y = 3.75;
     const clockTower = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 6.2, 1.6),
-      new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.65 })
+      new THREE.BoxGeometry(1.65, 6.2, 1.65),
+      new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.62 })
     );
     clockTower.position.y = 3.1;
-    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), windowGoldMat);
-    clockFace.position.set(-0.82, 4.8, 0);
+    const towerCap = new THREE.Mesh(new THREE.ConeGeometry(1.22, 1.05, 4), marketRoofMat);
+    towerCap.rotation.y = Math.PI / 4;
+    towerCap.position.y = 6.72;
+    const clockFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.58, 20),
+      new THREE.MeshBasicMaterial({ map: createClockFaceTexture() })
+    );
+    clockFace.position.set(-0.84, 4.95, 0);
     clockFace.rotation.y = -Math.PI / 2;
-    benThanh.add(marketHall, marketRoof, clockTower, clockFace);
-    benThanh.position.set(33, riverY, -4);
+    // 3 grand arched entrance portals on the board-facing (-X) facade
+    for (const az of [-1.25, 0, 1.25]) {
+      const archRect = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.82), archDarkMat);
+      archRect.position.set(-3.36, 0.68, az);
+      const archTop = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.14, 14), archDarkMat);
+      archTop.rotation.z = Math.PI / 2;
+      archTop.position.set(-3.36, 1.35, az);
+      benThanh.add(archRect, archTop);
+    }
+    benThanh.add(marketHall, marketRoof, clockTower, towerCap, clockFace);
+    benThanh.position.set(23.1, riverY, -3.6);
     sceneryGroup.add(benThanh);
 
-    // 4) Golden Cable-Stayed Bridge Span
+    // 4) Golden Cable-Stayed Bridge Span with Diagonal Golden Stay Cables (r = 23.4)
     const bridge = new THREE.Group();
-    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 20), cityBlockMat);
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.45, 21.0), roofDarkMat);
     bridgeDeck.position.y = 3.2;
-    bridge.add(bridgeDeck);
+    const deckStrip = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.1, 21.0), windowGoldMat);
+    deckStrip.position.y = 3.44;
+    bridge.add(bridgeDeck, deckStrip);
+
+    const stayCableMat = new THREE.MeshStandardMaterial({
+      color: '#FDE047',
+      emissive: '#CA8A04',
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.65,
+    });
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const addStayCable = (from: THREE.Vector3, to: THREE.Vector3) => {
+      const dir = to.clone().sub(from);
+      const len = dir.length();
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, len, 6), stayCableMat);
+      cable.position.copy(from).addScaledVector(dir, 0.5);
+      cable.quaternion.setFromUnitVectors(upVec, dir.normalize());
+      bridge.add(cable);
+    };
+
     for (const pz of [-5.2, 5.2]) {
-      const pylon = new THREE.Mesh(new THREE.ConeGeometry(0.55, 9.2, 4), brassRailMat);
-      pylon.position.set(0, 4.6, pz);
+      const pylon = new THREE.Mesh(new THREE.ConeGeometry(0.55, 9.6, 4), brassRailMat);
+      pylon.position.set(0, 4.8, pz);
       bridge.add(pylon);
+      // 4 pairs of diagonal golden stay cables fanning out on both sides of each pylon
+      for (const sideDir of [-1, 1]) {
+        for (let k = 1; k <= 4; k++) {
+          const anchorTop = new THREE.Vector3(0, 6.2 + k * 0.72, pz);
+          const anchorDeckL = new THREE.Vector3(-0.78, 3.4, pz + sideDir * (k * 1.25));
+          const anchorDeckR = new THREE.Vector3(0.78, 3.4, pz + sideDir * (k * 1.25));
+          addStayCable(anchorTop, anchorDeckL);
+          addStayCable(anchorTop, anchorDeckR);
+        }
+      }
     }
-    bridge.position.set(-34, riverY, 4);
+    bridge.position.set(-23.2, riverY, -3.2);
     sceneryGroup.add(bridge);
 
-    // 5) Halong Bay Limestone Karsts + Background City Towers
+    // 5) Halong Bay Limestone Karsts (r = 24.5) + 10 Illuminated Glass Skyline Towers (r = 24.0..26.5)
     const karstMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 });
     const lushMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.78 });
     for (let i = 0; i < 6; i++) {
-      const ang = Math.PI * 0.22 + (i / 5) * Math.PI * 0.56;
-      const rx = Math.cos(ang) * 35.5;
-      const rz = Math.sin(ang) * 35.5;
-      const h = 4.2 + (i % 3) * 1.8;
-      const islet = new THREE.Mesh(new THREE.ConeGeometry(2.8, h, 7), karstMat);
+      const ang = Math.PI * 0.18 + (i / 5) * Math.PI * 0.64;
+      const rx = Math.cos(ang) * 24.8;
+      const rz = Math.sin(ang) * 24.8;
+      const h = 3.8 + (i % 3) * 1.6;
+      const islet = new THREE.Mesh(new THREE.ConeGeometry(2.4, h, 7), karstMat);
       islet.position.set(rx, riverY + h / 2, rz);
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), lushMat);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), lushMat);
       crown.scale.set(1.2, 0.55, 1.2);
       crown.position.set(rx, riverY + h * 0.82, rz);
       sceneryGroup.add(islet, crown);
     }
 
-    for (let i = 0; i < 10; i++) {
-      const ang = -Math.PI * 0.92 + (i / 9) * Math.PI * 0.84;
-      const dist = 36 + (i % 2) * 3.5;
-      const th = 5.5 + ((i * 7) % 5) * 1.6;
-      const tw = 1.9 + (i % 3) * 0.55;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), cityBlockMat);
+    const towerAngles = [-2.82, -2.56, -2.3, -1.78, -1.57, -1.36, -0.88, -0.64, -0.4, -0.18];
+    for (let i = 0; i < towerAngles.length; i++) {
+      const ang = towerAngles[i];
+      const dist = 24.4 + (i % 2) * 2.0;
+      const th = 5.6 + ((i * 7) % 5) * 1.55;
+      const tw = 1.85 + (i % 3) * 0.45;
+      const facadeMat = towerFacadeMats[i % towerFacadeMats.length];
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), [
+        facadeMat,
+        facadeMat,
+        roofDarkMat,
+        roofDarkMat,
+        facadeMat,
+        facadeMat,
+      ]);
       tower.position.set(Math.cos(ang) * dist, riverY + th / 2, Math.sin(ang) * dist);
-      const beacon = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.72, 0.25, tw * 0.72), windowGoldMat);
-      beacon.position.set(tower.position.x, riverY + th + 0.14, tower.position.z);
-      sceneryGroup.add(tower, beacon);
+      tower.lookAt(0, riverY + th / 2, 0);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.84, 0.35, tw * 0.84), roofDarkMat);
+      crown.position.set(tower.position.x, riverY + th + 0.18, tower.position.z);
+      crown.rotation.copy(tower.rotation);
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.72, 0.14, tw * 0.72), windowGoldMat);
+      beacon.position.set(tower.position.x, riverY + th + 0.4, tower.position.z);
+      beacon.rotation.copy(tower.rotation);
+      sceneryGroup.add(tower, crown, beacon);
     }
 
-    // Animated River Cruise Boats gliding around the penthouse bay
+    // 3 Upgraded Saigon River Cruise Boats with pointed bows & lit cabin windows
+    const boatHullMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.38 });
+    const boatTrimMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.45 });
+    const boatDeckMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.45 });
+    const boatHullShape = new THREE.Shape();
+    boatHullShape.moveTo(0, 1.35);
+    boatHullShape.quadraticCurveTo(0.46, 0.75, 0.42, -1.05);
+    boatHullShape.lineTo(-0.42, -1.05);
+    boatHullShape.quadraticCurveTo(-0.46, 0.75, 0, 1.35);
+    const boatHullGeo = new THREE.ExtrudeGeometry(boatHullShape, {
+      depth: 0.34,
+      bevelEnabled: false,
+    });
+    boatHullGeo.rotateX(Math.PI / 2);
+
     const boats: Array<{ grp: THREE.Group; radius: number; speed: number; offset: number }> = [];
     for (let i = 0; i < 3; i++) {
       const bGrp = new THREE.Group();
-      const hull = new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.35, 2.2),
-        new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.4 })
-      );
-      hull.position.y = 0.2;
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 1.25), windowGoldMat);
-      cabin.position.y = 0.5;
-      bGrp.add(hull, cabin);
+      const hull = new THREE.Mesh(boatHullGeo, boatHullMat);
+      hull.position.y = 0.34;
+      const cabinBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 1.32), boatDeckMat);
+      cabinBody.position.set(0, 0.5, -0.1);
+      const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 1.15), boatTrimMat);
+      cabinRoof.position.set(0, 0.7, -0.12);
+      // Warm lit cabin window strips along both sides & front bridge
+      const sideWindows = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, 1.12), windowGoldMat);
+      sideWindows.position.set(0, 0.52, -0.1);
+      const bowWindow = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.06), windowGoldMat);
+      bowWindow.position.set(0, 0.54, 0.56);
+      bGrp.add(hull, cabinBody, cabinRoof, sideWindows, bowWindow);
       sceneryGroup.add(bGrp);
-      boats.push({ grp: bGrp, radius: 23.5 + i * 2.1, speed: 0.08 + i * 0.025, offset: i * 2.1 });
+      boats.push({ grp: bGrp, radius: 19.9 + i * 1.15, speed: 0.085 + i * 0.022, offset: i * 2.1 });
     }
     const tableBase = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.48, 13.2), woodMat);
     tableBase.position.y = -0.32;
@@ -911,12 +1169,13 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
             color: '#FFFFFF',
             roughness: 0.3,
             transparent: true,
-            opacity: 0,
+            opacity: 0.96,
           })
         );
         const worldBarPos = tileLocalToWorld(pos, 0, TILE_D / 2 - 0.07);
         bar.position.set(worldBarPos.x, TILE_H / 2 + 0.02, worldBarPos.z);
         bar.rotation.y = pos.rotY;
+        bar.visible = false;
         scene.add(bar);
         ownerBarsRef.current.set(sp.index, bar);
       }
@@ -961,13 +1220,13 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     scene.add(selHighlight);
     selectHighlightRef.current = selHighlight;
 
-    // Clickable 3D Beveled Resin Dice Pair + Pulsing Roll Ring & Floating Prompt Sprite
+    // Clickable 3D Beveled Resin Dice Pair flush on +0.06 felt (size = 0.68 -> center y = 0.40)
     const diceMats = createDieMaterials();
     const d1Mesh = createBeveledDieMesh(0.68, diceMats);
-    d1Mesh.position.set(-2.15, 0.44, 2.05);
+    d1Mesh.position.set(-2.15, 0.4, 2.05);
     d1Mesh.userData = { rollDice: true };
     const d2Mesh = createBeveledDieMesh(0.68, diceMats);
-    d2Mesh.position.set(-1.15, 0.44, 2.55);
+    d2Mesh.position.set(-1.15, 0.4, 2.55);
     d2Mesh.userData = { rollDice: true };
     scene.add(d1Mesh, d2Mesh);
     diceMeshesRef.current = [d1Mesh, d2Mesh];
@@ -1078,8 +1337,7 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      updateCameraFraming(w, h);
       renderer.setSize(w, h);
       renderer.render(scene, camera);
     });
@@ -1283,12 +1541,12 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           const bounce2 = Math.abs(Math.sin(progress * Math.PI * 2 + 0.35)) * decay * 0.92;
           m1.position.set(
             -2.15 + Math.sin(progress * Math.PI * 3) * 0.22 * decay,
-            0.44 + bounce1,
+            0.4 + bounce1,
             2.05 + Math.cos(progress * Math.PI * 2) * 0.16 * decay
           );
           m2.position.set(
             -1.15 - Math.cos(progress * Math.PI * 3) * 0.22 * decay,
-            0.44 + bounce2,
+            0.4 + bounce2,
             2.55 - Math.sin(progress * Math.PI * 2) * 0.16 * decay
           );
           m1.rotation.x += dt * 18;
@@ -1297,10 +1555,10 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           m2.rotation.z += dt * 15;
         } else {
           m1.position.x += (-2.15 - m1.position.x) * 0.22;
-          m1.position.y += (0.44 - m1.position.y) * 0.22;
+          m1.position.y += (0.4 - m1.position.y) * 0.22;
           m1.position.z += (2.05 - m1.position.z) * 0.22;
           m2.position.x += (-1.15 - m2.position.x) * 0.22;
-          m2.position.y += (0.44 - m2.position.y) * 0.22;
+          m2.position.y += (0.4 - m2.position.y) * 0.22;
           m2.position.z += (2.55 - m2.position.z) * 0.22;
           const [rx1, ry1, rz1] = rotationForDieTop(cur.dice[0]);
           const [rx2, ry2, rz2] = rotationForDieTop(cur.dice[1]);
@@ -1366,8 +1624,9 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           const owner = st.players.find((p) => p.seatIndex === prop.ownerSeat);
           mat.color.set(owner?.color ?? '#FFFFFF');
           mat.opacity = prop.mortgaged ? 0.35 : 0.96;
+          bar.visible = true;
         } else {
-          mat.opacity = 0;
+          bar.visible = false;
         }
       }
     }

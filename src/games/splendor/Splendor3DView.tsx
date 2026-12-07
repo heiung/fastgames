@@ -123,7 +123,7 @@ function createGemChipTexture(color: TokenColor): THREE.CanvasTexture {
   const accent = GEM_ACCENT[color];
 
   // Outer ivory/metallic casino rim
-  ctx.fillStyle = color === 'gold' ? '#78350F' : '#F8FAFC';
+  ctx.fillStyle = color === 'gold' ? '#78350F' : color === 'onyx' ? '#CBD5E1' : '#F8FAFC';
   ctx.fillRect(0, 0, 256, 256);
 
   // Radial alternating notches around rim
@@ -134,8 +134,24 @@ function createGemChipTexture(color: TokenColor): THREE.CanvasTexture {
     ctx.moveTo(128, 128);
     ctx.arc(128, 128, 126, start, end);
     ctx.closePath();
-    ctx.fillStyle = i % 2 === 0 ? base : color === 'diamond' ? '#CBD5E1' : '#E2E8F0';
+    ctx.fillStyle =
+      i % 2 === 0
+        ? base
+        : color === 'diamond'
+        ? '#CBD5E1'
+        : color === 'onyx'
+        ? '#E2E8F0'
+        : '#E2E8F0';
     ctx.fill();
+  }
+
+  // Crisp metallic outer edge ring for Onyx visibility
+  if (color === 'onyx') {
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Inner medallion body
@@ -330,6 +346,123 @@ function createDeckTopTexture(tier: 1 | 2 | 3, count: number): THREE.CanvasTextu
   return tex;
 }
 
+function createMarketCardTexture(card: SplendorCard, affordable: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 304;
+  const ctx = canvas.getContext('2d')!;
+
+  const tierPalette: Record<1 | 2 | 3, { bgTop: string; bgBot: string; accent: string; roman: string }> = {
+    1: { bgTop: '#064E3B', bgBot: '#022C22', accent: '#34D399', roman: 'I' },
+    2: { bgTop: '#78350F', bgBot: '#451A03', accent: '#FBBF24', roman: 'II' },
+    3: { bgTop: '#312E81', bgBot: '#1E1B4B', accent: '#818CF8', roman: 'III' },
+  };
+  const pal = tierPalette[card.tier];
+
+  // Rich royal gradient card body
+  const bg = ctx.createLinearGradient(0, 0, 0, 304);
+  bg.addColorStop(0, pal.bgTop);
+  bg.addColorStop(1, pal.bgBot);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 304);
+
+  // Subtle decorative parchment inner panel
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+  ctx.beginPath();
+  ctx.roundRect(14, 90, 228, 198, 14);
+  ctx.fill();
+
+  // Top header ribbon
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(10, 10, 236, 74);
+
+  // Outer frame (gleaming gold when affordable, tier accent otherwise)
+  ctx.strokeStyle = affordable ? '#FACC15' : pal.accent;
+  ctx.lineWidth = affordable ? 14 : 10;
+  ctx.strokeRect(7, 7, 242, 290);
+
+  // Subtle tier watermark
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.font = '900 72px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(pal.roman, 128, 152);
+
+  // VP points (top-left)
+  if (card.points > 0) {
+    ctx.fillStyle = '#FEF08A';
+    ctx.font = '900 56px Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(card.points), 28, 50);
+  } else {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.font = '800 22px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Cấp ${pal.roman}`, 26, 48);
+  }
+
+  // Bonus gem emblem (top-right)
+  ctx.save();
+  ctx.translate(206, 48);
+  ctx.fillStyle = GEM_HEX[card.bonus];
+  ctx.strokeStyle = card.bonus === 'diamond' ? '#334155' : '#FEF3C7';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, -25);
+  ctx.lineTo(23, -6);
+  ctx.lineTo(15, 23);
+  ctx.lineTo(-15, 23);
+  ctx.lineTo(-23, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.34)';
+  ctx.beginPath();
+  ctx.moveTo(0, -25);
+  ctx.lineTo(10, -5);
+  ctx.lineTo(0, 19);
+  ctx.lineTo(-10, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Cost gem circles in clean 2-row bottom layout
+  const costs = GEM_COLORS.filter((c) => card.cost[c] > 0);
+  const cols = Math.min(3, Math.max(1, costs.length));
+  const rowCount = Math.ceil(costs.length / cols);
+  costs.forEach((c, idx) => {
+    const row = Math.floor(idx / cols);
+    const col = idx % cols;
+    const inThisRow = row === rowCount - 1 ? costs.length - row * cols : cols;
+    const spacingX = 66;
+    const startX = 128 - ((inThisRow - 1) * spacingX) / 2;
+    const cx = startX + col * spacingX;
+    const cy = rowCount === 1 ? 236 : row === 0 ? 186 : 246;
+
+    ctx.fillStyle = GEM_HEX[c];
+    ctx.strokeStyle = c === 'diamond' ? '#334155' : c === 'onyx' ? '#E2E8F0' : '#FFFFFF';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = c === 'diamond' ? '#0F172A' : '#FFFFFF';
+    ctx.font = '900 28px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(card.cost[c]), cx, cy + 1);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function Splendor3DView({
   room,
   myPlayerId,
@@ -341,7 +474,8 @@ export function Splendor3DView({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
-  const [marketOpen, setMarketOpen] = useState(true);
+  const [marketOpen, setMarketOpen] = useState(false);
+  const [selectedTableCardId, setSelectedTableCardId] = useState<string | null>(null);
   const [selectedGems, setSelectedGems] = useState<GemColor[]>([]);
   const [takeDoubleColor, setTakeDoubleColor] = useState<GemColor | null>(null);
   const [vpToast, setVpToast] = useState<{ text: string; isNoble: boolean; key: number } | null>(
@@ -363,7 +497,10 @@ export function Splendor3DView({
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
   const chipInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
   const deckInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
+  const cardInteractiveMeshesRef = useRef<THREE.Object3D[]>([]);
   const hoveredKeyRef = useRef<string | null>(null);
+  const selectedTableCardIdRef = useRef<string | null>(selectedTableCardId);
+  selectedTableCardIdRef.current = selectedTableCardId;
   const selectedGemsRef = useRef<GemColor[]>(selectedGems);
   selectedGemsRef.current = selectedGems;
   const takeDoubleColorRef = useRef<GemColor | null>(takeDoubleColor);
@@ -480,6 +617,7 @@ export function Splendor3DView({
   useEffect(() => {
     setSelectedGems([]);
     setTakeDoubleColor(null);
+    setSelectedTableCardId(null);
     setDiscardSelection({ diamond: 0, sapphire: 0, emerald: 0, ruby: 0, onyx: 0, gold: 0 });
   }, [view?.currentSeat, view?.moveCount, view?.pendingDiscard]);
 
@@ -572,14 +710,22 @@ export function Splendor3DView({
     [view, isMyTurn, busy, myPlayer, dispatchAction]
   );
 
+  const handleTableCardClick = useCallback((cardId: string) => {
+    playFlipTickSfx(1);
+    setMarketOpen(false);
+    setSelectedTableCardId((prev) => (prev === cardId ? null : cardId));
+  }, []);
+
   // Latest callbacks ref for Three.js click handler
   const handlersRef = useRef({
     onGemClick: handleGemChipClick,
     onDeckClick: handleBlindReserveTier,
+    onCardClick: handleTableCardClick,
   });
   handlersRef.current = {
     onGemClick: handleGemChipClick,
     onDeckClick: handleBlindReserveTier,
+    onCardClick: handleTableCardClick,
   };
 
   // Initialize Three.js 3D Royal Velvet Tabletop (skipped in 2D mode)
@@ -606,21 +752,27 @@ export function Splendor3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#160F28');
-    scene.fog = new THREE.Fog('#160F28', 25, 62);
+    scene.fog = new THREE.Fog('#160F28', 22, 58);
 
-    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 165);
-    camera.position.set(0, 9.8, 10.6);
+    const camera = new THREE.PerspectiveCamera(45, 16 / 10, 0.1, 165);
+    camera.position.set(0, 6.8, 11.4);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0.3, 0.3);
+    controls.target.set(0, 0.25, -0.25);
     controls.minDistance = 6.5;
-    controls.maxDistance = 19;
-    controls.maxPolarAngle = Math.PI / 2.22;
-    controls.minPolarAngle = 0.32;
+    controls.maxDistance = 14.8;
+    controls.maxPolarAngle = Math.PI / 2.18;
+    controls.minPolarAngle = 0.3;
     controlsRef.current = controls;
+
+    let userOrbited = false;
+    const onStartOrbit = () => {
+      userOrbited = true;
+    };
+    controls.addEventListener('start', onStartOrbit);
 
     // Warm Renaissance jewel-gallery lighting
     const hemi = new THREE.HemisphereLight('#E0E7FF', '#1E1B4B', 0.85);
@@ -685,13 +837,19 @@ export function Splendor3DView({
     velvetTop.receiveShadow = true;
     scene.add(velvetTop);
 
-    // Subtle engraved centerpiece emblem on velvet
+    // Subtle engraved centerpiece emblem on velvet (lifted cleanly above velvet top + depthWrite off)
     const centerRing = new THREE.Mesh(
       new THREE.RingGeometry(2.15, 2.25, 48),
-      new THREE.MeshBasicMaterial({ color: '#F59E0B', transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({
+        color: '#F59E0B',
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
     );
     centerRing.rotation.x = -Math.PI / 2;
-    centerRing.position.y = 0.045;
+    centerRing.position.y = 0.048;
     scene.add(centerRing);
 
     // -------------------------------------------------------------------------
@@ -728,14 +886,14 @@ export function Splendor3DView({
     pedestal.add(pedUpperCollar, pedFootRing);
     sceneryGroup.add(pedestal);
 
-    // Inlaid Cream & Imperial-Purple Marble Floor (r = 34 at Y = -2.55)
-    const marbleTex = createMarbleCheckerTexture('#E8DFD1', '#2B1F42', '#D4AF37', 8);
+    // Refined Royal Honed Porphyry/Slate Marble Floor (r = 34 at Y = -2.55, zero glare)
+    const marbleTex = createMarbleCheckerTexture('#352A4A', '#261D38', '#D4AF37', 6);
     const guildFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(34, 34, 0.2, 64),
       new THREE.MeshStandardMaterial({
         map: marbleTex,
-        roughness: 0.34,
-        metalness: 0.08,
+        roughness: 0.52,
+        metalness: 0.05,
       })
     );
     guildFloor.position.y = FLOOR_Y - 0.1;
@@ -744,8 +902,8 @@ export function Splendor3DView({
 
     // Ornate inlaid brass floor border rings framing the dais and colonnade
     for (const [innerR, outerR] of [
-      [10.8, 11.15],
-      [21.6, 22.0],
+      [10.4, 10.75],
+      [15.8, 16.15],
     ]) {
       const brassInlay = new THREE.Mesh(
         new THREE.RingGeometry(innerR, outerR, 64),
@@ -768,9 +926,9 @@ export function Splendor3DView({
       sceneryGroup.add(stool);
     }
 
-    // Outer Renaissance Guild Hall (r = 22..30, strictly outside maxDistance + 2.5 = 21.5)
-    const colRadius = 25.0;
-    const colHeight = 9.6;
+    // Outer Renaissance Guild Hall (r = 16.5..19.2, framing upper viewport & outside maxDistance = 14.8)
+    const colRadius = 17.6;
+    const colHeight = 9.2;
     const colCount = 8;
     const friezeStoneMat = new THREE.MeshStandardMaterial({ color: '#DCD4C6', roughness: 0.48 });
     const galleryWallMat = new THREE.MeshStandardMaterial({ color: '#201536', roughness: 0.78 });
@@ -805,6 +963,15 @@ export function Splendor3DView({
       side: THREE.DoubleSide,
     });
 
+    // Flat triangular tapestry banner tip geometry in XY plane (zero 45° shear twist!)
+    const bannerW = 2.65;
+    const bannerTipShape = new THREE.Shape();
+    bannerTipShape.moveTo(-bannerW / 2, 0);
+    bannerTipShape.lineTo(bannerW / 2, 0);
+    bannerTipShape.lineTo(0, -1.1);
+    bannerTipShape.closePath();
+    const bannerTipGeo = new THREE.ShapeGeometry(bannerTipShape);
+
     // 8 Fluted Marble Columns + Golden Frieze Arches + Royal Tapestry Banners
     const spanLen = 2 * colRadius * Math.sin(Math.PI / colCount);
     const archRad = spanLen * 0.44;
@@ -828,7 +995,7 @@ export function Splendor3DView({
       archGroup.rotation.y = midAng + Math.PI;
 
       const archRing = new THREE.Mesh(
-        new THREE.TorusGeometry(archRad * 0.5, 0.22, 10, 24, Math.PI),
+        new THREE.TorusGeometry(archRad * 0.5, 0.2, 10, 24, Math.PI),
         goldMat
       );
       archRing.position.y = -0.35;
@@ -853,15 +1020,16 @@ export function Splendor3DView({
       archGroup.add(entablature, goldMold, goldCornice);
       sceneryGroup.add(archGroup);
 
-      // Outer Renaissance hall wall panel + arched stained-glass clerestory window (r = 28.8)
+      // Outer Renaissance hall wall panel + arched stained-glass clerestory window (r = 19.2)
+      const wallRadius = 19.2;
       const wallGroup = new THREE.Group();
       wallGroup.position.set(
-        Math.sin(midAng) * 28.8,
+        Math.sin(midAng) * wallRadius,
         FLOOR_Y,
-        Math.cos(midAng) * 28.8
+        Math.cos(midAng) * wallRadius
       );
       wallGroup.rotation.y = midAng + Math.PI;
-      const wallSpan = 2 * 28.8 * Math.tan(Math.PI / colCount) + 0.4;
+      const wallSpan = 2 * wallRadius * Math.tan(Math.PI / colCount) + 0.4;
       const wallPanel = new THREE.Mesh(
         new THREE.BoxGeometry(wallSpan, colHeight + 3.0, 0.9),
         galleryWallMat
@@ -871,63 +1039,60 @@ export function Splendor3DView({
 
       // Stained-glass lancet window glowing in jewel twilight
       const glassMat = stainedGlassMats[i % stainedGlassMats.length];
-      const windowBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.6, 0.2), glassMat);
-      windowBody.position.set(0, 5.4, 0.48);
+      const windowBody = new THREE.Mesh(new THREE.BoxGeometry(2.9, 4.4, 0.2), glassMat);
+      windowBody.position.set(0, 5.2, 0.48);
       const windowArch = new THREE.Mesh(
-        new THREE.CircleGeometry(1.6, 18, 0, Math.PI),
+        new THREE.CircleGeometry(1.45, 18, 0, Math.PI),
         glassMat
       );
-      windowArch.position.set(0, 7.7, 0.59);
-      const windowMullionV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.2, 0.24), goldMat);
-      windowMullionV.position.set(0, 6.2, 0.52);
-      const windowMullionH = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.24), goldMat);
-      windowMullionH.position.set(0, 5.8, 0.52);
+      windowArch.position.set(0, 7.4, 0.59);
+      const windowMullionV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.9, 0.24), goldMat);
+      windowMullionV.position.set(0, 6.0, 0.52);
+      const windowMullionH = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 0.24), goldMat);
+      windowMullionH.position.set(0, 5.6, 0.52);
       wallGroup.add(windowBody, windowArch, windowMullionV, windowMullionH);
       sceneryGroup.add(wallGroup);
 
-      // Crimson / Imperial-Purple Royal Tapestry Banner hanging between columns (r = 26.8)
+      // Crimson / Imperial-Purple Royal Tapestry Banner hanging cleanly flat between columns (r = 18.2)
       const bannerGroup = new THREE.Group();
       bannerGroup.position.set(
-        Math.sin(midAng) * 26.8,
-        FLOOR_Y + 5.8,
-        Math.cos(midAng) * 26.8
+        Math.sin(midAng) * 18.2,
+        FLOOR_Y + 5.6,
+        Math.cos(midAng) * 18.2
       );
       bannerGroup.rotation.y = midAng + Math.PI;
 
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.8, 10), goldMat);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, bannerW + 0.65, 10), goldMat);
       rod.rotation.z = Math.PI / 2;
-      rod.position.y = 2.65;
+      rod.position.y = 2.6;
       const drapeMat = i % 2 === 0 ? crimsonVelvetMat : royalPurpleVelvetMat;
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(3.1, 5.1, 0.1), drapeMat);
-      const pointTip = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.2, 4), drapeMat);
-      pointTip.rotation.y = Math.PI / 4;
-      pointTip.rotation.x = Math.PI;
-      pointTip.scale.set(1.4, 1, 0.08);
-      pointTip.position.y = -3.15;
-      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), goldMat);
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(bannerW, 4.9, 0.08), drapeMat);
+      const pointTip = new THREE.Mesh(bannerTipGeo, drapeMat);
+      pointTip.position.set(0, -2.45, 0);
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), goldMat);
       crest.scale.set(1, 1.3, 0.18);
-      crest.position.set(0, 0.4, 0.08);
-      const trimTop = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.13), goldMat);
-      trimTop.position.y = 2.45;
-      const trimBot = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.13), goldMat);
-      trimBot.position.y = -2.45;
+      crest.position.set(0, 0.35, 0.08);
+      const trimTop = new THREE.Mesh(new THREE.BoxGeometry(bannerW + 0.1, 0.16, 0.12), goldMat);
+      trimTop.position.y = 2.38;
+      const trimBot = new THREE.Mesh(new THREE.BoxGeometry(bannerW + 0.1, 0.16, 0.12), goldMat);
+      trimBot.position.y = -2.38;
       bannerGroup.add(rod, cloth, pointTip, crest, trimTop, trimBot);
       sceneryGroup.add(bannerGroup);
     }
 
-    // 4 Standing Golden Candelabras (r = 22.8, diagonal angles) with animated candle flames
+    // 4 Standing Golden Candelabras (r = 16.5, diagonal angles) with animated candle flames
     const candleFlames: THREE.Mesh[] = [];
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2 + Math.PI / 4;
       const { group: candGroup, flames } = createStandingCandelabra();
-      candGroup.position.set(Math.sin(ang) * 22.8, FLOOR_Y, Math.cos(ang) * 22.8);
+      candGroup.position.set(Math.sin(ang) * 16.5, FLOOR_Y, Math.cos(ang) * 16.5);
       candGroup.rotation.y = ang + Math.PI;
-      candGroup.scale.setScalar(1.25);
+      candGroup.scale.setScalar(1.15);
       sceneryGroup.add(candGroup);
       candleFlames.push(...flames);
     }
 
-    // 4 Illuminated Jewel Display Pedestals (Ruby, Sapphire, Emerald, Diamond) at r = 22.6
+    // 4 Illuminated Jewel Display Pedestals (Ruby, Sapphire, Emerald, Diamond) at r = 16.6
     const pedestalGems: THREE.Mesh[] = [];
     const displayGemHexes = ['#EF4444', '#3B82F6', '#10B981', '#E2E8F0'];
     const vitrineMat = new THREE.MeshStandardMaterial({
@@ -940,9 +1105,9 @@ export function Splendor3DView({
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2;
       const { group: pedGroup, gem } = createJewelPedestal(displayGemHexes[i]);
-      pedGroup.position.set(Math.sin(ang) * 22.6, FLOOR_Y, Math.cos(ang) * 22.6);
+      pedGroup.position.set(Math.sin(ang) * 16.6, FLOOR_Y, Math.cos(ang) * 16.6);
       pedGroup.rotation.y = ang + Math.PI;
-      pedGroup.scale.setScalar(1.2);
+      pedGroup.scale.setScalar(1.12);
 
       // Museum glass vitrine bell dome & gilded collar around the oversized jewel
       const vitrineRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.05, 8, 20), goldMat);
@@ -982,15 +1147,21 @@ export function Splendor3DView({
       const allInteractables = [
         ...chipInteractiveMeshesRef.current,
         ...deckInteractiveMeshesRef.current,
+        ...cardInteractiveMeshesRef.current,
       ];
       const hits = raycaster.intersectObjects(allInteractables, true);
       if (hits.length === 0) return null;
       let curr: THREE.Object3D | null = hits[0].object;
       while (curr) {
-        if (curr.userData?.kind === 'gemStack' || curr.userData?.kind === 'tierDeck') {
+        if (
+          curr.userData?.kind === 'gemStack' ||
+          curr.userData?.kind === 'tierDeck' ||
+          curr.userData?.kind === 'marketCard'
+        ) {
           return curr.userData as
             | { kind: 'gemStack'; color: TokenColor }
-            | { kind: 'tierDeck'; tier: 1 | 2 | 3 };
+            | { kind: 'tierDeck'; tier: 1 | 2 | 3 }
+            | { kind: 'marketCard'; cardId: string; tier: 1 | 2 | 3 };
         }
         curr = curr.parent;
       }
@@ -1007,7 +1178,9 @@ export function Splendor3DView({
       hoveredKeyRef.current = hit
         ? hit.kind === 'gemStack'
           ? `gem_${hit.color}`
-          : `deck_${hit.tier}`
+          : hit.kind === 'tierDeck'
+          ? `deck_${hit.tier}`
+          : `card_${hit.cardId}`
         : null;
       renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
     };
@@ -1020,6 +1193,8 @@ export function Splendor3DView({
         handlersRef.current.onGemClick(hit.color);
       } else if (hit.kind === 'tierDeck') {
         handlersRef.current.onDeckClick(hit.tier);
+      } else if (hit.kind === 'marketCard') {
+        handlersRef.current.onCardClick(hit.cardId);
       }
     };
 
@@ -1027,14 +1202,20 @@ export function Splendor3DView({
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver immediate sync render
+    // ResizeObserver immediate sync render with portrait aspect scaling
     const resize = () => {
       const w = Math.max(container.clientWidth, 1);
       const h = Math.max(container.clientHeight, 1);
       const aspect = w / h;
+      const pScale = aspect < 1.1 ? Math.min(1.34, 1.1 / Math.max(0.62, aspect)) : 1;
       camera.aspect = aspect;
-      camera.fov = aspect < 1 ? Math.min(66, 42 / Math.pow(aspect, 0.55)) : 42;
+      camera.fov = aspect < 1 ? Math.min(66, 45 / Math.pow(aspect, 0.55)) : 45;
       camera.updateProjectionMatrix();
+      if (!userOrbited) {
+        camera.position.set(0, 6.8 * pScale, 11.4 * pScale);
+        controls.target.set(0, 0.25, aspect < 1 ? -0.1 : -0.25);
+        controls.update();
+      }
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -1076,6 +1257,16 @@ export function Splendor3DView({
         }
       }
 
+      // Smooth hover/selection lift for clickable 3D Development Cards on velvet table
+      const selCardId = selectedTableCardIdRef.current;
+      for (const cardObj of cardInteractiveMeshesRef.current) {
+        const cId = cardObj.userData.cardId as string;
+        const isCardHovered = hoveredKeyRef.current === `card_${cId}`;
+        const isCardSelected = selCardId === cId;
+        const targetY = isCardSelected ? 0.2 : isCardHovered ? 0.14 : 0.05;
+        cardObj.position.y += (targetY - cardObj.position.y) * 0.2;
+      }
+
       // Subtle guild hall ambiance: flickering candelabra flames & slowly rotating display gems
       for (let i = 0; i < candleFlames.length; i++) {
         const f = candleFlames[i];
@@ -1095,6 +1286,7 @@ export function Splendor3DView({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      controls.removeEventListener('start', onStartOrbit);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -1102,6 +1294,7 @@ export function Splendor3DView({
       dynamicGroupRef.current = null;
       chipInteractiveMeshesRef.current = [];
       deckInteractiveMeshesRef.current = [];
+      cardInteractiveMeshesRef.current = [];
       disposeSceneResources(scene);
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -1121,20 +1314,31 @@ export function Splendor3DView({
     group.clear();
     chipInteractiveMeshesRef.current = [];
     deckInteractiveMeshesRef.current = [];
+    cardInteractiveMeshesRef.current = [];
 
-    // 1. Six 3D Gem Chip Stacks arranged along the foreground arc
-    const stackRadius = 3.85;
+    const coasterBrassMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.28,
+      metalness: 0.85,
+    });
+    const onyxPlatinumRimMat = new THREE.MeshStandardMaterial({
+      color: '#CBD5E1',
+      roughness: 0.22,
+      metalness: 0.85,
+    });
+
+    // 1. Six 3D Gem Chip Stacks arranged cleanly along the foreground arc around z ≈ +2.45
     TOKEN_COLORS.forEach((color, idx) => {
       const count = view.bank[color];
-      const angle = ((idx - 2.5) * 0.34) + Math.PI / 2; // centered toward front (+Z)
-      const x = Math.cos(angle) * stackRadius * 1.35;
-      const z = Math.sin(angle) * stackRadius * 0.72 + 1.1;
+      const norm = (idx - 2.5) / 2.5;
+      const x = (idx - 2.5) * 1.48;
+      const z = 2.62 - norm * norm * 0.36;
 
       const stackGroup = new THREE.Group();
       stackGroup.position.set(x, 0, z);
       stackGroup.userData = { kind: 'gemStack', color };
 
-      // Recessed velvet coaster tray
+      // Recessed velvet coaster tray (Onyx gets a gleaming brushed brass rim for high contrast)
       const tray = new THREE.Mesh(
         new THREE.CylinderGeometry(0.68, 0.72, 0.06, 28),
         new THREE.MeshStandardMaterial({
@@ -1146,6 +1350,16 @@ export function Splendor3DView({
       tray.position.y = 0.05;
       tray.receiveShadow = true;
       stackGroup.add(tray);
+
+      if (color === 'onyx') {
+        const brassCoasterRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.69, 0.042, 10, 28),
+          coasterBrassMat
+        );
+        brassCoasterRim.rotation.x = Math.PI / 2;
+        brassCoasterRim.position.y = 0.078;
+        stackGroup.add(brassCoasterRim);
+      }
 
       // Persistent selection halo ring (toggled cleanly inside requestAnimationFrame)
       if (color !== 'gold') {
@@ -1168,9 +1382,9 @@ export function Splendor3DView({
       // Stack individual 3D beveled gem tokens
       const topTex = createGemChipTexture(color);
       const sideMat = new THREE.MeshStandardMaterial({
-        color: GEM_HEX[color],
+        color: color === 'onyx' ? '#334155' : GEM_HEX[color],
         roughness: color === 'gold' ? 0.25 : 0.35,
-        metalness: color === 'gold' ? 0.75 : 0.18,
+        metalness: color === 'gold' ? 0.75 : color === 'onyx' ? 0.42 : 0.18,
       });
       const faceMat = new THREE.MeshStandardMaterial({
         map: topTex,
@@ -1179,17 +1393,25 @@ export function Splendor3DView({
       });
 
       const chipGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.14, 28);
+      const onyxRimGeo = color === 'onyx' ? new THREE.TorusGeometry(0.555, 0.024, 8, 28) : null;
       for (let c = 0; c < count; c++) {
+        const ox = Math.sin(c * 2.1 + idx) * 0.02;
+        const oy = 0.14 + c * 0.145;
+        const oz = Math.cos(c * 1.7 + idx) * 0.02;
         const chip = new THREE.Mesh(chipGeo, [sideMat, faceMat, sideMat]);
-        chip.position.set(
-          Math.sin(c * 2.1 + idx) * 0.02,
-          0.14 + c * 0.145,
-          Math.cos(c * 1.7 + idx) * 0.02
-        );
+        chip.position.set(ox, oy, oz);
         chip.rotation.y = c * 0.45;
         chip.castShadow = true;
         chip.receiveShadow = true;
         stackGroup.add(chip);
+
+        // Crisp silver-platinum chamfered rim on Onyx chips so they pop against dark navy velvet
+        if (onyxRimGeo) {
+          const rim = new THREE.Mesh(onyxRimGeo, onyxPlatinumRimMat);
+          rim.rotation.x = Math.PI / 2;
+          rim.position.set(ox, oy + 0.055, oz);
+          stackGroup.add(rim);
+        }
       }
 
       // Count badge floating in front of stack
@@ -1199,10 +1421,10 @@ export function Splendor3DView({
         count > 0 ? '#F8FAFC' : '#94A3B8'
       );
       const badge = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.38, 0.44),
+        new THREE.PlaneGeometry(1.32, 0.42),
         new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
       );
-      badge.position.set(0, 0.12, 0.92);
+      badge.position.set(0, 0.14, 0.92);
       badge.rotation.x = -Math.PI / 3.2;
       stackGroup.add(badge);
 
@@ -1210,7 +1432,7 @@ export function Splendor3DView({
       chipInteractiveMeshesRef.current.push(stackGroup);
     });
 
-    // 2. Sculpted 3D Noble Tiles on gilded display stands across the back arc
+    // 2. Sculpted 3D Noble Tiles on gilded display stands across the back arc (z = -3.45)
     const nobleCount = view.nobles.length;
     view.nobles.forEach((noble, idx) => {
       const span = 1.65;
@@ -1259,20 +1481,67 @@ export function Splendor3DView({
       group.add(nobleGroup);
     });
 
-    // 3. Three 3D Tier Development Decks on left wing (clickable for blind reserve)
-    ([3, 2, 1] as const).forEach((tier, idx) => {
+    // 3. Twelve Face-Up 3D Development Cards (3 tiers x 4 cards) directly on the velvet table
+    const tierRowZ: Record<1 | 2 | 3, number> = { 3: -1.75, 2: -0.55, 1: 0.65 };
+    const cardGeo = new THREE.BoxGeometry(0.94, 0.045, 1.06);
+    const cardEdgeMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.32,
+      metalness: 0.68,
+    });
+    const currentMyPlayer =
+      (mySeatIndex >= 0 ? view.players[mySeatIndex] : null) ??
+      view.players.find((p) => p.playerId === myPlayerId) ??
+      null;
+
+    ([3, 2, 1] as const).forEach((tier) => {
+      const rowZ = tierRowZ[tier];
+      view.market[tier].forEach((card, slotIdx) => {
+        if (!card) return;
+        const cardX = (slotIdx - 1.5) * 1.18;
+        const affordable = Boolean(currentMyPlayer && canPlayerAffordCard(currentMyPlayer, card));
+        const cardGroup = new THREE.Group();
+        cardGroup.position.set(cardX, 0.05, rowZ);
+        cardGroup.userData = { kind: 'marketCard', cardId: card.id, tier };
+
+        const faceTex = createMarketCardTexture(card, affordable);
+        const topMat = new THREE.MeshStandardMaterial({
+          map: faceTex,
+          roughness: 0.36,
+          metalness: 0.08,
+        });
+        const cardMesh = new THREE.Mesh(cardGeo, [
+          cardEdgeMat,
+          cardEdgeMat,
+          topMat,
+          cardEdgeMat,
+          cardEdgeMat,
+          cardEdgeMat,
+        ]);
+        cardMesh.position.y = 0.0225;
+        cardMesh.castShadow = true;
+        cardMesh.receiveShadow = true;
+        cardGroup.add(cardMesh);
+
+        group.add(cardGroup);
+        cardInteractiveMeshesRef.current.push(cardGroup);
+      });
+    });
+
+    // 4. Three 3D Tier Development Decks on left wing aligned with the 3 card rows (clickable for blind reserve)
+    ([3, 2, 1] as const).forEach((tier) => {
       const deckCount = view.deckCounts[tier];
       const deckGroup = new THREE.Group();
-      deckGroup.position.set(-4.95, 0.04, -1.6 + idx * 1.55);
-      deckGroup.rotation.y = 0.18;
+      deckGroup.position.set(-4.35, 0.04, tierRowZ[tier]);
+      deckGroup.rotation.y = 0.14;
       deckGroup.userData = { kind: 'tierDeck', tier };
 
-      const height = Math.max(0.08, Math.min(0.65, deckCount * 0.018));
+      const height = Math.max(0.08, Math.min(0.62, deckCount * 0.018));
       const topTex = createDeckTopTexture(tier, deckCount);
       const sideMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.7 });
       const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
 
-      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, height, 1.32), [
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, height, 1.12), [
         sideMat,
         sideMat,
         topMat,
@@ -1289,7 +1558,7 @@ export function Splendor3DView({
       deckInteractiveMeshesRef.current.push(deckGroup);
     });
 
-    // 4. Decorative central gemstone centerpiece & player prestige badges on right wing
+    // 5. Player prestige badges on right wing
     view.players.forEach((p, idx) => {
       const badgeTex = createBadgeTexture(
         `${p.name.slice(0, 9)} · ${p.points}đ`,
@@ -1297,20 +1566,23 @@ export function Splendor3DView({
         '#FFFFFF'
       );
       const plaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.9, 0.56),
+        new THREE.PlaneGeometry(1.85, 0.54),
         new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
       );
-      plaque.position.set(4.85, 0.18, -1.65 + idx * 0.95);
+      plaque.position.set(4.55, 0.18, -1.65 + idx * 0.92);
       plaque.rotation.x = -Math.PI / 3.4;
       plaque.rotation.y = -0.22;
       group.add(plaque);
     });
-  }, [view, viewMode, webglFailed]);
+  }, [view, viewMode, webglFailed, myPlayerId, mySeatIndex]);
 
   const resetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 9.8, 10.6);
-    controlsRef.current.target.set(0, 0.3, 0.3);
+    const el = mountRef.current;
+    const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 10;
+    const pScale = aspect < 1.1 ? Math.min(1.34, 1.1 / Math.max(0.62, aspect)) : 1;
+    cameraRef.current.position.set(0, 6.8 * pScale, 11.4 * pScale);
+    controlsRef.current.target.set(0, 0.25, aspect < 1 ? -0.1 : -0.25);
     controlsRef.current.update();
   };
 
@@ -1437,6 +1709,18 @@ export function Splendor3DView({
   };
 
   const effective2D = viewMode === '2d' || webglFailed;
+  const marketCardCount = ([3, 2, 1] as const).reduce(
+    (sum, t) => sum + view.market[t].filter(Boolean).length,
+    0
+  );
+  const selectedTableCard: SplendorCard | null = (() => {
+    if (!selectedTableCardId) return null;
+    for (const t of [3, 2, 1] as const) {
+      const found = view.market[t].find((c) => c?.id === selectedTableCardId);
+      if (found) return found;
+    }
+    return null;
+  })();
 
   return (
     <div className="relative h-[490px] sm:h-[630px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl select-none">
@@ -1625,11 +1909,14 @@ export function Splendor3DView({
             <>
               <button
                 type="button"
-                onClick={() => setMarketOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-slate-100 backdrop-blur-md hover:bg-slate-800"
+                onClick={() => {
+                  setSelectedTableCardId(null);
+                  setMarketOpen((v) => !v);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-gradient-to-r from-amber-500/25 via-purple-600/35 to-violet-600/30 px-2.5 py-1.5 text-xs font-bold text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.32)] backdrop-blur-md transition hover:brightness-115"
               >
-                <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
-                <span>Chợ Thẻ</span>
+                <ShoppingBag className="h-3.5 w-3.5 text-amber-300" />
+                <span>Chợ Thẻ ({marketCardCount})</span>
                 {marketOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </button>
               <button
@@ -1696,6 +1983,102 @@ export function Splendor3DView({
           </div>
         </div>
       )}
+
+      {/* Sleek Compact 3D Card Action Popover (when clicking a face-up 3D card on the velvet table) */}
+      {!effective2D && !marketOpen && selectedTableCard && (() => {
+        const payment = myPlayer
+          ? computeCardPayment(myPlayer, selectedTableCard)
+          : { affordable: false, goldNeeded: 0 };
+        const canBuy = isMyTurn && !view.pendingDiscard && payment.affordable;
+        const canReserve =
+          isMyTurn && !view.pendingDiscard && Boolean(myPlayer && myPlayer.reserved.length < 3);
+        const nonZeroCosts = GEM_COLORS.filter((c) => selectedTableCard.cost[c] > 0);
+        return (
+          <div className="pointer-events-auto absolute bottom-[126px] left-3 right-3 z-20 mx-auto max-w-sm rounded-xl border border-amber-400/50 bg-slate-950/92 p-3 shadow-2xl backdrop-blur-md animate-fg-scale-in">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full border ${GEM_PILL_CLASS[selectedTableCard.bonus]}`}
+                >
+                  <GemIconSvg color={selectedTableCard.bonus} className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-100">
+                    <span className={`rounded border px-1.5 py-0.5 text-[10px] ${TIER_STYLES[selectedTableCard.tier].badge}`}>
+                      {TIER_STYLES[selectedTableCard.tier].label}
+                    </span>
+                    <span className="text-amber-300">
+                      {selectedTableCard.points > 0 ? `+${selectedTableCard.points}đ Uy tín` : 'Thẻ mỏ đá'}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {nonZeroCosts.map((c) => {
+                      const eff = Math.max(0, selectedTableCard.cost[c] - myBonuses[c]);
+                      const have = myPlayer?.tokens[c] ?? 0;
+                      const met = have >= eff;
+                      return (
+                        <span
+                          key={c}
+                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${GEM_PILL_CLASS[c]} ${
+                            eff === 0 ? 'opacity-50 line-through' : met ? 'ring-1 ring-emerald-400/80' : ''
+                          }`}
+                        >
+                          <span>{selectedTableCard.cost[c]}</span>
+                          <span className="text-[9px] opacity-85">{GEM_LABELS[c].split(' ')[0]}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTableCardId(null)}
+                title="Đóng"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-1.5">
+              <Button
+                size="sm"
+                disabled={busy || !canBuy}
+                onClick={() => {
+                  const id = selectedTableCard.id;
+                  setSelectedTableCardId(null);
+                  void dispatchAction({ type: 'BUY_CARD', cardId: id, fromReserved: false });
+                }}
+                className="h-8 flex-1 bg-amber-500 px-2.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+              >
+                Mua thẻ{payment.goldNeeded > 0 ? ` (${payment.goldNeeded} Vàng)` : ''}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !canReserve}
+                onClick={() => {
+                  const id = selectedTableCard.id;
+                  setSelectedTableCardId(null);
+                  void dispatchAction({ type: 'RESERVE_CARD', cardId: id });
+                }}
+                className="h-8 flex-1 border-purple-400/45 bg-purple-950/60 px-2.5 text-xs font-bold text-purple-100 hover:bg-purple-900/70 disabled:opacity-40"
+              >
+                <Bookmark className="mr-1 h-3.5 w-3.5" />
+                Giữ chỗ{view.bank.gold > 0 ? ' (+1 Vàng)' : ''}
+              </Button>
+              <button
+                type="button"
+                onClick={() => setSelectedTableCardId(null)}
+                className="h-8 rounded-lg border border-white/15 bg-slate-900 px-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bottom Interactive Gem Bank + My Hand Dock */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2.5 sm:p-3">
@@ -1765,8 +2148,21 @@ export function Splendor3DView({
               })}
             </div>
 
-            {/* Confirm Gem Take Controls */}
+            {/* Confirm Gem Take Controls + Compact Market Toggle */}
             <div className="flex items-center gap-1.5">
+              {!effective2D && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTableCardId(null);
+                    setMarketOpen((v) => !v);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{marketOpen ? 'Ẩn Chợ Thẻ' : 'Mở Chợ Thẻ'}</span>
+                </button>
+              )}
               {(selectedGems.length > 0 || takeDoubleColor !== null) && (
                 <button
                   type="button"

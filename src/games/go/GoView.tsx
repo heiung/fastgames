@@ -26,12 +26,12 @@ import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
 import {
   createBambooCluster,
   createCeramicTeaTray,
+  createSakuraTree,
   createSeatProp,
   createShojiScreen,
   createSkyDomeMesh,
   createStoneLantern,
   createTatamiTexture,
-  createTetBlossomTree,
 } from '../sceneryBuilders';
 
 function createZenGravelTexture(): THREE.CanvasTexture {
@@ -322,19 +322,27 @@ function Go3DCanvas({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#D8CFC2');
-    scene.fog = new THREE.Fog('#D8CFC2', 26, 66);
+    scene.fog = new THREE.Fog('#D8CFC2', 24, 58);
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 165);
-    const defaultCam = new THREE.Vector3(0, 10.6, 7.6);
-    camera.position.set(0.7, 12.1, 8.8);
+    const initAspect = initW / initH;
+    const camera = new THREE.PerspectiveCamera(
+      initAspect < 1 ? Math.min(68, 45 / Math.pow(initAspect, 0.55)) : 45,
+      initAspect,
+      0.1,
+      165
+    );
+    const defaultCam = new THREE.Vector3(0, 6.2, 11.2);
+    const introStartCam = new THREE.Vector3(0.7, 7.6, 12.6);
+    const defaultTarget = new THREE.Vector3(0, 0.45, -0.65);
+    camera.position.copy(introStartCam);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.2;
     controls.minDistance = 5.4;
-    controls.maxDistance = 19.5;
-    controls.target.set(0, 0.2, 0);
+    controls.maxDistance = 14.8;
+    controls.target.copy(defaultTarget);
 
     let introActive = true;
     const introStart = performance.now();
@@ -346,7 +354,7 @@ function Go3DCanvas({
     resetCamRef.current = () => {
       introActive = false;
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.2, 0);
+      controls.target.copy(defaultTarget);
       controls.update();
     };
 
@@ -383,65 +391,66 @@ function Go3DCanvas({
     sceneryGroup.add(createSkyDomeMesh('#64748B', '#CBD5E1', '#F5E6D3', 82));
 
     const PLATFORM_TOP_Y = -0.63;
+    const TATAMI_SURFACE_Y = -0.616;
     const GARDEN_Y = -1.25;
 
-    // Raised Wooden Engawa & Woven Tatami Platform (16.8 x 0.42 x 14.2 at Y = -0.84)
+    // Widened Raised Wooden Engawa & Woven Tatami Platform (18.6 x 0.42 x 15.4 at Y = -0.84)
     const cedarTex = createWoodTexture('#5C361D', '#321B0D', 3, 29);
     const cedarMat = new THREE.MeshStandardMaterial({
       map: cedarTex,
       roughness: 0.62,
       metalness: 0.04,
     });
-    const engawaDeck = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.42, 14.2), cedarMat);
+    const engawaDeck = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.42, 15.4), cedarMat);
     engawaDeck.position.y = -0.84;
     engawaDeck.receiveShadow = true;
     sceneryGroup.add(engawaDeck);
 
-    // Woven Tatami inset surface on top of the Engawa deck
+    // Woven Tatami inset surface (±8.5 x ±7.0, top surface cleanly at Y = -0.616)
     const tatamiTex = createTatamiTexture(3);
     const tatamiTop = new THREE.Mesh(
-      new THREE.BoxGeometry(15.2, 0.024, 12.6),
+      new THREE.BoxGeometry(17.0, 0.024, 14.0),
       new THREE.MeshStandardMaterial({ map: tatamiTex, roughness: 0.86, metalness: 0.02 })
     );
-    tatamiTop.position.y = PLATFORM_TOP_Y + 0.002;
+    tatamiTop.position.y = TATAMI_SURFACE_Y - 0.012;
     tatamiTop.receiveShadow = true;
     sceneryGroup.add(tatamiTop);
 
-    // Low cedar veranda stilts & stepping beam connecting deck down to gravel
+    // Low cedar veranda stilts connecting deck down to gravel
     const stiltMat = new THREE.MeshStandardMaterial({ color: '#3B2010', roughness: 0.72 });
-    for (const sx of [-7.6, -2.5, 2.5, 7.6]) {
-      for (const sz of [-6.3, 6.3]) {
+    for (const sx of [-8.4, -2.8, 2.8, 8.4]) {
+      for (const sz of [-6.9, 6.9]) {
         const stilt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.42), stiltMat);
         stilt.position.set(sx, -1.14, sz);
         sceneryGroup.add(stilt);
       }
     }
 
-    // Two Indigo Silk Zabuton floor cushions
+    // Two Indigo Silk Zabuton floor cushions seated cleanly on tatamiTop
     for (const zPos of [-5.9, 5.9]) {
       const cushion = createSeatProp('silk-cushion', '#1E3A5F');
-      cushion.position.set(0, PLATFORM_TOP_Y, zPos);
+      cushion.position.set(0, TATAMI_SURFACE_Y, zPos);
       sceneryGroup.add(cushion);
     }
 
-    // Low black cast-iron Tetsubin teapot tray on cedar engawa edge
+    // Low black cast-iron Tetsubin teapot tray seated cleanly on tatamiTop (never straddling engawa edge)
     const teaTray = createCeramicTeaTray('#1E293B', '#D97706');
-    teaTray.position.set(-7.25, PLATFORM_TOP_Y, -2.6);
+    teaTray.position.set(-6.85, TATAMI_SURFACE_Y, -3.4);
     teaTray.rotation.y = 0.22;
     sceneryGroup.add(teaTray);
 
-    // Subtle brass incense burner on opposite engawa corner
+    // Subtle brass incense burner seated cleanly on opposite tatami corner
     const incenseBase = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.28, 0.16, 16),
       new THREE.MeshStandardMaterial({ color: '#27272A', roughness: 0.45, metalness: 0.65 })
     );
-    incenseBase.position.set(7.28, PLATFORM_TOP_Y + 0.08, 2.75);
+    incenseBase.position.set(6.85, TATAMI_SURFACE_Y + 0.08, -3.4);
     const incenseAsh = new THREE.Mesh(
       new THREE.CircleGeometry(0.18, 14),
       new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.9 })
     );
     incenseAsh.rotation.x = -Math.PI / 2;
-    incenseAsh.position.set(7.28, PLATFORM_TOP_Y + 0.165, 2.75);
+    incenseAsh.position.set(6.85, TATAMI_SURFACE_Y + 0.165, -3.4);
     sceneryGroup.add(incenseBase, incenseAsh);
 
     // Surrounding Karesansui Zen Gravel Garden (r = 38 at Y = -1.25)
@@ -455,28 +464,28 @@ function Go3DCanvas({
     gravelGround.receiveShadow = true;
     sceneryGroup.add(gravelGround);
 
-    // Sculpted mossy Zen boulders & concentric rake rings (r = 12..18, low height <= 1.0)
+    // Sculpted mossy Zen boulders & concentric rake rings (lifted +0.018 above gravelGround to eliminate Z-fighting)
     const zenRockMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.92 });
     const zenMossMat = new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.9 });
     const rakeRingMat = new THREE.MeshStandardMaterial({ color: '#D6CCB6', roughness: 0.95 });
     const boulderSpecs: Array<[number, number, number, number]> = [
-      [-13.5, -10.2, 1.35, 0.62],
-      [-11.8, -11.4, 0.82, 0.55],
-      [13.8, -9.8, 1.25, 0.65],
-      [14.4, 9.6, 1.4, 0.58],
-      [-13.2, 10.4, 1.15, 0.64],
-      [0.8, -14.8, 1.3, 0.56],
-      [-2.1, 14.5, 1.1, 0.58],
+      [-12.6, -9.8, 1.32, 0.62],
+      [-11.2, -11.2, 0.8, 0.55],
+      [12.8, -9.6, 1.22, 0.65],
+      [13.0, 9.6, 1.35, 0.58],
+      [-12.4, 10.0, 1.12, 0.64],
+      [1.2, -12.6, 1.25, 0.56],
+      [-2.0, 12.4, 1.08, 0.58],
     ];
     for (const [bx, bz, rad, sy] of boulderSpecs) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), zenRockMat);
       rock.scale.set(1.15, sy, 0.92);
-      rock.position.set(bx, GARDEN_Y + rad * sy * 0.42, bz);
+      rock.position.set(bx, GARDEN_Y + rad * sy * 0.42 + 0.018, bz);
       rock.rotation.y = bx * 0.7 + bz * 0.3;
       sceneryGroup.add(rock);
 
       const moss = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.12, rad * 1.22, 0.08, 16), zenMossMat);
-      moss.position.set(bx, GARDEN_Y + 0.04, bz);
+      moss.position.set(bx, GARDEN_Y + 0.018 + 0.04, bz);
       sceneryGroup.add(moss);
 
       for (const ringMult of [1.55, 2.05]) {
@@ -486,38 +495,38 @@ function Go3DCanvas({
         );
         rakeRing.rotation.x = Math.PI / 2;
         rakeRing.scale.set(1, 1, 0.42);
-        rakeRing.position.set(bx, GARDEN_Y + 0.02, bz);
+        rakeRing.position.set(bx, GARDEN_Y + 0.018 + 0.024, bz);
         sceneryGroup.add(rakeRing);
       }
     }
 
-    // Outer Zen Sanctuary Ring (r = 22.5..31, strictly outside maxDistance = 19.5, castShadow = false)
+    // Outer Zen Sanctuary Ring (r = 16.5..19.5, strictly outside maxDistance = 14.8, castShadow = false)
     // 4 warmly glowing Shoji sliding screens
-    for (const ang of [-2.52, -0.68, 0.68, 2.52]) {
+    for (const ang of [-2.62, -0.68, 0.68, 2.62]) {
       const shoji = createShojiScreen(6.4, 6.2);
-      const r = 23.6;
+      const r = 17.2;
       shoji.position.set(Math.sin(ang) * r, GARDEN_Y, Math.cos(ang) * r);
       shoji.lookAt(0, GARDEN_Y, 0);
       sceneryGroup.add(shoji);
     }
 
-    // 3 blooming pink Sakura trees
+    // 3 blooming pink Japanese Sakura trees (rooted in mossy stone mound, zero porcelain pot)
     const sakuraSpots: Array<[number, number, number]> = [
-      [0, -26.2, 0.2],
-      [25.6, -2.5, -1.1],
-      [-25.8, 1.8, 0.9],
+      [0, -18.2, 0.2],
+      [17.6, -3.2, -1.1],
+      [-17.6, 2.4, 0.9],
     ];
     for (const [sx, sz, rotY] of sakuraSpots) {
-      const tree = createTetBlossomTree('dao', 1.45);
+      const tree = createSakuraTree(0.95);
       tree.position.set(sx, GARDEN_Y, sz);
       tree.rotation.y = rotY;
       sceneryGroup.add(tree);
     }
 
     // 4 carved Tōrō stone lanterns
-    for (const ang of [-1.96, -1.14, 1.14, 1.96]) {
+    for (const ang of [-2.14, -1.14, 1.14, 2.14]) {
       const lantern = createStoneLantern(1.15);
-      const r = 22.9;
+      const r = 16.5;
       lantern.position.set(Math.sin(ang) * r, GARDEN_Y, Math.cos(ang) * r);
       sceneryGroup.add(lantern);
     }
@@ -525,10 +534,10 @@ function Go3DCanvas({
     // 4 swaying green bamboo groves
     const bambooClusters: Array<{ group: THREE.Group; phase: number }> = [];
     const bambooSpecs: Array<[number, number, number]> = [
-      [-2.14, 28.4, 17],
-      [2.14, 28.4, 31],
-      [-0.24, 29.2, 47],
-      [0.24, 29.2, 63],
+      [-2.32, 19.2, 17],
+      [2.32, 19.2, 31],
+      [-0.24, 19.4, 47],
+      [0.24, 19.4, 63],
     ];
     for (let i = 0; i < bambooSpecs.length; i++) {
       const [ang, r, seed] = bambooSpecs[i];
@@ -540,14 +549,14 @@ function Go3DCanvas({
 
     // Low traditional Zen plaster garden perimeter wall with dark tile coping
     const gardenWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(31.2, 31.2, 3.1, 40, 1, true),
+      new THREE.CylinderGeometry(23.2, 23.2, 3.1, 40, 1, true),
       new THREE.MeshStandardMaterial({ color: '#D6CEBF', roughness: 0.9, side: THREE.BackSide })
     );
     gardenWall.position.y = GARDEN_Y + 1.55;
     sceneryGroup.add(gardenWall);
 
     const wallCoping = new THREE.Mesh(
-      new THREE.TorusGeometry(31.05, 0.24, 6, 40),
+      new THREE.TorusGeometry(23.05, 0.24, 6, 40),
       new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.72 })
     );
     wallCoping.rotation.x = Math.PI / 2;
@@ -580,7 +589,7 @@ function Go3DCanvas({
     for (let i = 0; i < 28; i++) {
       const mesh = new THREE.Mesh(petalGeo, i % 2 === 0 ? petalMatA : petalMatB);
       const baseAngle = (i / 28) * Math.PI * 2 + (i % 5) * 0.23;
-      const radius = 9.2 + ((i * 3.7) % 13.5);
+      const radius = 8.4 + ((i * 3.1) % 10.5);
       const y = -0.5 + ((i * 1.9) % 10.5);
       mesh.position.set(Math.cos(baseAngle) * radius, y, Math.sin(baseAngle) * radius);
       sceneryGroup.add(mesh);
@@ -648,39 +657,94 @@ function Go3DCanvas({
       scene.add(foot);
     }
 
-    // Decorative wooden Go bowls (Goke) beside the Goban
+    // Right-side-up wooden Go bowls (Goke) + futa lids resting cleanly on tatamiTop (Y = -0.616)
     const bowlMat = new THREE.MeshStandardMaterial({
-      map: createWoodTexture('#5E3619', '#311A09', 1, 51),
+      map: createWoodTexture('#6B3E1E', '#381E0B', 1, 51),
       roughness: 0.32,
       metalness: 0.08,
+      side: THREE.DoubleSide,
     });
-    const makeGokeBowl = (xPos: number, stoneHex: string, stoneRough: number) => {
+    const bowlLidMat = new THREE.MeshStandardMaterial({
+      map: createWoodTexture('#5E3619', '#311A09', 1, 53),
+      roughness: 0.34,
+      metalness: 0.08,
+    });
+    const makeGokeBowl = (xPos: number, zPos: number, stoneHex: string, stoneRough: number) => {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.88, 24, 16, 0, Math.PI * 2, 0.35, Math.PI * 0.65), bowlMat);
-      body.scale.set(1, 0.72, 1);
-      body.position.y = 0.06;
+
+      // Turned wooden foot base flush on tatamiTop (local y = 0 -> world Y = -0.616)
+      const footBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.06, 20), bowlLidMat);
+      footBase.position.y = 0.03;
+      footBase.receiveShadow = true;
+      grp.add(footBase);
+
+      // Right-side-up open-top Goke bowl (theta 0.42*PI..PI -> open mouth at TOP!)
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.82, 24, 16, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58),
+        bowlMat
+      );
+      body.scale.set(1, 0.62, 1);
+      body.position.y = 0.51;
       body.castShadow = true;
       body.receiveShadow = true;
       grp.add(body);
 
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 12, 24), bowlMat);
+      // Turned wooden open lip rim (world Y ≈ +0.02)
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.795, 0.042, 12, 28), bowlLidMat);
       rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.52;
+      rim.position.y = 0.636;
       grp.add(rim);
 
+      // Glossy Go stone mound nestled visibly inside open rim (world Y ≈ -0.05..+0.05)
+      const moundStoneMat = new THREE.MeshStandardMaterial({
+        color: stoneHex,
+        roughness: stoneRough,
+        metalness: 0.08,
+      });
       const mound = new THREE.Mesh(
-        new THREE.SphereGeometry(0.56, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
-        new THREE.MeshStandardMaterial({ color: stoneHex, roughness: stoneRough, metalness: 0.06 })
+        new THREE.SphereGeometry(0.74, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
+        moundStoneMat
       );
-      mound.scale.set(1, 0.35, 1);
-      mound.position.y = 0.45;
+      mound.scale.set(1, 0.22, 1);
+      mound.position.y = 0.52;
       grp.add(mound);
 
-      grp.position.set(xPos, -GOBAN_HEIGHT / 2 - 0.25, xPos < 0 ? 1.8 : -1.8);
-      scene.add(grp);
+      // Individual glossy bi-convex Go stones piled gently on top of the mound
+      const looseGeo = new THREE.SphereGeometry(0.165, 14, 10);
+      looseGeo.scale(1, 0.46, 1);
+      const stoneOffsets: Array<[number, number, number]> = [
+        [0, 0.65, 0],
+        [0.24, 0.62, 0.14],
+        [-0.25, 0.61, 0.12],
+        [0.14, 0.61, -0.26],
+        [-0.2, 0.60, -0.2],
+        [0.34, 0.58, -0.1],
+        [-0.36, 0.57, -0.05],
+      ];
+      for (const [ox, oy, oz] of stoneOffsets) {
+        const stMesh = new THREE.Mesh(looseGeo, moundStoneMat);
+        stMesh.position.set(ox, oy, oz);
+        grp.add(stMesh);
+      }
+
+      // Turned wooden Goke lid (futa) resting upside-down beside the bowl inside ±8.5 tatami
+      const lidOffsetX = xPos < 0 ? -1.46 : 1.46;
+      const lidDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.66, 0.08, 24), bowlLidMat);
+      lidDisc.position.set(lidOffsetX, 0.04, -0.32);
+      lidDisc.receiveShadow = true;
+      const lidRim = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.036, 10, 24), bowlLidMat);
+      lidRim.rotation.x = Math.PI / 2;
+      lidRim.position.set(lidOffsetX, 0.08, -0.32);
+      const lidInnerLip = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.025, 8, 24), bowlLidMat);
+      lidInnerLip.rotation.x = Math.PI / 2;
+      lidInnerLip.position.set(lidOffsetX, 0.095, -0.32);
+      grp.add(lidDisc, lidRim, lidInnerLip);
+
+      grp.position.set(xPos, TATAMI_SURFACE_Y, zPos);
+      sceneryGroup.add(grp);
     };
-    makeGokeBowl(-BOARD_WORLD_SPAN / 2 - 1.38, '#171A21', 0.58);
-    makeGokeBowl(BOARD_WORLD_SPAN / 2 + 1.38, '#F6F4EC', 0.18);
+    makeGokeBowl(-BOARD_WORLD_SPAN / 2 - 1.42, 1.8, '#171A21', 0.42);
+    makeGokeBowl(BOARD_WORLD_SPAN / 2 + 1.42, -1.8, '#F6F4EC', 0.16);
 
     // Calculate stone dimensions from grid spacing
     const gridMargin = BOARD_WORLD_SPAN * 0.082;
@@ -850,7 +914,7 @@ function Go3DCanvas({
         const h = Math.max(1, Math.floor(entry.contentRect.height));
         const aspect = w / h;
         camera.aspect = aspect;
-        camera.fov = aspect < 1 ? Math.min(68, 40 / Math.pow(aspect, 0.55)) : 40;
+        camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = '100%';
@@ -874,7 +938,7 @@ function Go3DCanvas({
       if (introActive) {
         const t = Math.min(1, (now - introStart) / 650);
         const eased = 1 - Math.pow(1 - t, 3);
-        camera.position.lerpVectors(new THREE.Vector3(0.7, 12.1, 8.8), defaultCam, eased);
+        camera.position.lerpVectors(introStartCam, defaultCam, eased);
         if (t >= 1) introActive = false;
       }
 
@@ -1303,7 +1367,7 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
                 type="button"
                 disabled={!isMyTurn}
                 onClick={() => void dispatchAction({ type: 'PASS' })}
-                className="inline-flex items-center gap-1 rounded-xl border border-amber-400/40 bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 backdrop-blur-md transition hover:bg-amber-500/35 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-amber-400/50 bg-slate-950/88 px-2.5 py-1.5 text-xs font-semibold text-amber-300 backdrop-blur-md transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 title="Bỏ lượt (Pass)"
               >
                 <SkipForward className="h-3.5 w-3.5" />
@@ -1312,7 +1376,7 @@ export function GoView({ room, mySeatIndex, onAction, onRematch }: StandardGameV
               <button
                 type="button"
                 onClick={() => void dispatchAction({ type: 'RESIGN' })}
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-400/35 bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-200 backdrop-blur-md transition hover:bg-rose-500/30 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-400/50 bg-slate-950/88 px-2.5 py-1.5 text-xs font-semibold text-rose-300 backdrop-blur-md transition hover:bg-slate-900 cursor-pointer"
                 title="Xin thua"
               >
                 <Flag className="h-3.5 w-3.5" />

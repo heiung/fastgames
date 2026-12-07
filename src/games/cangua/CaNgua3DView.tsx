@@ -283,14 +283,57 @@ function createSculptedHorseMesh(colorHex: string): THREE.Group {
   return group;
 }
 
+function createCoupletTexture(lines: string[]): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#B91C1C';
+  ctx.fillRect(0, 0, 128, 512);
+
+  // Inner gold calligraphic frame
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, 108, 492);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 18, 92, 476);
+
+  ctx.fillStyle = '#FEF08A';
+  ctx.font = '900 44px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const step = 420 / Math.max(1, lines.length);
+  lines.forEach((word, i) => {
+    ctx.fillText(word, 64, 58 + i * step + step * 0.42);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function getStableSlotWorldXZ(colorIndex: number, horseId: number): { x: number; z: number } {
+  const stable = getStableCoords(colorIndex)[horseId];
+  const centerGx = Math.sign(stable.gx) * 4.5;
+  const centerGz = Math.sign(stable.gz) * 4.5;
+  const offX = Math.sign(stable.gx - centerGx) * 0.68;
+  const offZ = Math.sign(stable.gz - centerGz) * 0.68;
+  return {
+    x: centerGx * TILE_SCALE + offX,
+    z: centerGz * TILE_SCALE + offZ,
+  };
+}
+
 function getHorseTargetTransform(
   player: CaNguaPlayer,
   relPos: number,
   horseId: number
 ): { pos: THREE.Vector3; rotY: number } {
   if (relPos === -1) {
-    const stable = getStableCoords(player.colorIndex)[horseId];
-    const pos = new THREE.Vector3(stable.gx * TILE_SCALE, 0.17, stable.gz * TILE_SCALE);
+    const slot = getStableSlotWorldXZ(player.colorIndex, horseId);
+    const pos = new THREE.Vector3(slot.x, 0.2, slot.z);
     return { pos, rotY: Math.atan2(-pos.x, -pos.z) };
   }
   if (relPos >= 0 && relPos <= 55) {
@@ -418,13 +461,13 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     scene.fog = new THREE.Fog('#F2D7AD', 34, 82);
 
     const camera = new THREE.PerspectiveCamera(
-      43,
+      45,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       185
     );
-    const defaultCamPos = new THREE.Vector3(0, 14.5, 12.2);
-    const introStartPos = new THREE.Vector3(1.1, 16.5, 14.0);
+    const defaultCamPos = new THREE.Vector3(0, 10.2, 15.8);
+    const introStartPos = new THREE.Vector3(1.1, 11.8, 17.5);
     camera.position.copy(introStartPos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -432,20 +475,36 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.22;
     controls.minDistance = 7.5;
-    controls.maxDistance = 26;
-    controls.target.set(0, 0.2, 0);
+    controls.maxDistance = 19.2;
+    controls.target.set(0, 0.25, -0.6);
 
     let introActive = true;
+    let userOrbited = false;
     const introStartTime = performance.now();
     const cancelIntro = () => {
       introActive = false;
+      userOrbited = true;
     };
     controls.addEventListener('start', cancelIntro);
 
+    const updateCameraFraming = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.15 ? Math.min(64, 45 / Math.pow(Math.max(0.55, aspect), 0.62)) : 45;
+      camera.updateProjectionMatrix();
+      if (!introActive && !userOrbited) {
+        camera.position.copy(defaultCamPos);
+        controls.update();
+      }
+    };
+    updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
+
     resetCamRef.current = () => {
       introActive = false;
+      userOrbited = false;
+      updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCamPos);
-      controls.target.set(0, 0.2, 0);
+      controls.target.set(0, 0.25, -0.6);
       controls.update();
     };
 
@@ -455,11 +514,11 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 40;
-    sun.shadow.camera.left = -9;
-    sun.shadow.camera.right = 9;
-    sun.shadow.camera.top = 9;
-    sun.shadow.camera.bottom = -9;
+    sun.shadow.camera.far = 42;
+    sun.shadow.camera.left = -12;
+    sun.shadow.camera.right = 12;
+    sun.shadow.camera.top = 12;
+    sun.shadow.camera.bottom = -12;
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
@@ -494,11 +553,11 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       })
     );
 
-    // Patterned Vietnamese Indochine encaustic tile courtyard floor (Gạch bông)
+    // Patterned Vietnamese Indochine encaustic tile courtyard floor (Gạch bông, realistic tile scale)
     const courtyardFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(46, 46, 0.36, 48),
       new THREE.MeshStandardMaterial({
-        map: createEncausticTileTexture(11),
+        map: createEncausticTileTexture(26),
         roughness: 0.82,
       })
     );
@@ -519,29 +578,52 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       sceneryGroup.add(cush);
     }
 
-    // Low corner Tết props on side stands outside ±7.4 (Bánh Chưng xanh & Khay Mứt Tết)
-    const standTopY = -0.85;
+    // 3 Tết side stands cleanly outside sapTop (±8.2): Bánh Chưng xanh, Bộ Trà Tết & Khay Mứt Tết
+    const standTopY = floorY + 1.5;
     for (const [sx, sz, isBanhChung] of [
-      [-9.1, -8.8, true],
-      [9.1, 8.8, false],
+      [-9.8, -9.0, true],
+      [9.8, 9.0, false],
     ] as const) {
       const stand = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.88, 1.5, 16), woodMat);
       stand.position.set(sx, floorY + 0.75, sz);
       sceneryGroup.add(stand);
 
       if (isBanhChung) {
-        const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.65 });
-        const tieMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.5 });
-        const cake = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.95), leafMat);
-        cake.position.set(sx, standTopY + 0.17, sz);
-        cake.rotation.y = 0.25;
-        const tie1 = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.36, 0.08), tieMat);
-        tie1.position.copy(cake.position);
-        tie1.rotation.y = 0.25;
-        const tie2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.98), tieMat);
-        tie2.position.copy(cake.position);
-        tie2.rotation.y = 0.25;
-        sceneryGroup.add(cake, tie1, tie2);
+        const banhGrp = new THREE.Group();
+        const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.62 });
+        const latGiangMat = new THREE.MeshStandardMaterial({ color: '#FEF3C7', roughness: 0.55 });
+        const sealRedMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.42 });
+        const sealGoldMat = new THREE.MeshStandardMaterial({
+          color: '#FACC15',
+          roughness: 0.35,
+          metalness: 0.45,
+        });
+
+        const cake = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.34, 0.96), leafMat);
+        cake.position.y = 0.17;
+        banhGrp.add(cake);
+
+        // 4 criss-cross ivory bamboo lạt giang strips
+        for (const off of [-0.22, 0.22]) {
+          const stripX = new THREE.Mesh(new THREE.BoxGeometry(0.985, 0.36, 0.045), latGiangMat);
+          stripX.position.set(0, 0.17, off);
+          const stripZ = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.36, 0.985), latGiangMat);
+          stripZ.position.set(off, 0.17, 0);
+          banhGrp.add(stripX, stripZ);
+        }
+
+        // Traditional red Tết diamond paper seal on top
+        const sealBorder = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 0.28), sealGoldMat);
+        sealBorder.position.y = 0.353;
+        sealBorder.rotation.y = Math.PI / 4;
+        const seal = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.014, 0.24), sealRedMat);
+        seal.position.y = 0.356;
+        seal.rotation.y = Math.PI / 4;
+        banhGrp.add(sealBorder, seal);
+
+        banhGrp.position.set(sx, standTopY, sz);
+        banhGrp.rotation.y = 0.25;
+        sceneryGroup.add(banhGrp);
       } else {
         const mutBox = new THREE.Mesh(
           new THREE.CylinderGeometry(0.68, 0.62, 0.22, 8),
@@ -556,38 +638,56 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         sceneryGroup.add(mutBox, knob);
       }
     }
-    const teaSet = createCeramicTeaTray('#F8FAFC', '#DC2626');
-    teaSet.position.set(8.8, floorY + 1.5, -8.8);
     const teaStand = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.88, 1.5, 16), woodMat);
-    teaStand.position.set(8.8, floorY + 0.75, -8.8);
+    teaStand.position.set(9.8, floorY + 0.75, -9.0);
+    const teaSet = createCeramicTeaTray('#F8FAFC', '#DC2626');
+    teaSet.position.set(9.8, standTopY, -9.0);
     sceneryGroup.add(teaStand, teaSet);
 
-    // Outer Festive Tết Veranda Ring (r >= 29, strictly outside controls.maxDistance = 26)
+    // Outer Festive Tết Veranda Ring (cleanly outside controls.maxDistance = 19.2, framing upper screen on load)
     const veranda = createDinhLangPavilion();
-    veranda.group.scale.setScalar(1.35);
-    veranda.group.position.set(0, floorY, -31.5);
+    veranda.group.scale.setScalar(1.22);
+    veranda.group.position.set(0, floorY, -21.5);
     sceneryGroup.add(veranda.group);
 
-    // Red Tết Couplets (Câu đối đỏ) flanking ancestral house porch
-    const coupletMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.4 });
+    // Calligraphic Red Tết Couplets (Câu đối đỏ) flanking ancestral house porch at Z = -19.0
     const goldFrameMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.35, metalness: 0.5 });
-    for (const cx of [-7.8, 7.8]) {
-      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.85, 4.2, 0.14), coupletMat);
-      banner.position.set(cx, floorY + 4.1, -28.4);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 4.35, 0.1), goldFrameMat);
-      trim.position.set(cx, floorY + 4.1, -28.45);
+    const coupletLeftMat = new THREE.MeshStandardMaterial({
+      map: createCoupletTexture(['AN', 'KHANG', 'THỊNH', 'VƯỢNG']),
+      roughness: 0.42,
+    });
+    const coupletRightMat = new THREE.MeshStandardMaterial({
+      map: createCoupletTexture(['VẠN', 'SỰ', 'NHƯ', 'Ý']),
+      roughness: 0.42,
+    });
+    const coupletBackMat = new THREE.MeshStandardMaterial({ color: '#991B1B', roughness: 0.5 });
+    for (const [cx, frontMat] of [
+      [-6.4, coupletLeftMat],
+      [6.4, coupletRightMat],
+    ] as const) {
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.88, 4.1, 0.14), [
+        coupletBackMat,
+        coupletBackMat,
+        coupletBackMat,
+        coupletBackMat,
+        frontMat,
+        coupletBackMat,
+      ]);
+      banner.position.set(cx, floorY + 4.0, -19.0);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(1.02, 4.26, 0.09), goldFrameMat);
+      trim.position.set(cx, floorY + 4.0, -19.05);
       sceneryGroup.add(trim, banner);
     }
 
-    // Alternating Hoa Mai (yellow) & Hoa Đào (pink) blossom trees around the courtyard
+    // Alternating Hoa Mai (yellow) & Hoa Đào (pink) multi-branching blossom trees (r = 20.8..22.8)
     const blossomSpecs: Array<[number, number, 'mai' | 'dao', number]> = [
-      [-23, -18, 'dao', 1.6],
-      [23, -18, 'mai', 1.6],
-      [-29, 2, 'mai', 1.45],
-      [29, 2, 'dao', 1.45],
-      [-20, 22, 'dao', 1.5],
-      [20, 22, 'mai', 1.5],
-      [0, 30, 'mai', 1.65],
+      [-15.8, -14.2, 'dao', 1.45],
+      [15.8, -14.2, 'mai', 1.45],
+      [-21.2, 2.0, 'mai', 1.38],
+      [21.2, 2.0, 'dao', 1.38],
+      [-15.4, 15.6, 'dao', 1.4],
+      [15.4, 15.6, 'mai', 1.4],
+      [0, 22.4, 'mai', 1.45],
     ];
     for (const [bx, bz, kind, sc] of blossomSpecs) {
       const tree = createTetBlossomTree(kind, sc);
@@ -595,16 +695,16 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       sceneryGroup.add(tree);
     }
 
-    // Perimeter festive silk lantern posts & gently drifting spring petals
+    // Perimeter festive silk lantern posts (r = 20.5) & gently drifting spring petals
     const tetLanterns: THREE.Group[] = [...veranda.lanterns];
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const lx = Math.cos(ang) * 29.5;
-      const lz = Math.sin(ang) * 29.5;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.2, 8), woodMat);
-      post.position.set(lx, floorY + 3.6, lz);
-      const lan = createHoiAnLantern(i % 2 === 0 ? '#DC2626' : '#F59E0B', 1.25);
-      lan.position.set(lx * 0.95, floorY + 6.3, lz * 0.95);
+      const lx = Math.cos(ang) * 20.5;
+      const lz = Math.sin(ang) * 20.5;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.0, 8), woodMat);
+      post.position.set(lx, floorY + 3.5, lz);
+      const lan = createHoiAnLantern(i % 2 === 0 ? '#DC2626' : '#F59E0B', 1.2);
+      lan.position.set(lx * 0.94, floorY + 6.1, lz * 0.94);
       sceneryGroup.add(post, lan);
       tetLanterns.push(lan);
     }
@@ -665,7 +765,8 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     for (const pad of stablePads) {
       const cx = pad.x * TILE_SCALE;
       const cz = pad.z * TILE_SCALE;
-      const padW = 4.15;
+      // 3.16m pad spans [2.38, 5.54], clearing both inner (2.14) and outer (5.78) track medallions by 24cm
+      const padW = 3.16;
       const colMat = new THREE.MeshStandardMaterial({ color: colorOrder[pad.colorIndex], roughness: 0.45, metalness: 0.08 });
       const innerPadMat = new THREE.MeshStandardMaterial({ color: lightPadOrder[pad.colorIndex], roughness: 0.6 });
 
@@ -707,11 +808,12 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         scene.add(rail);
       }
 
-      for (const sc of getStableCoords(pad.colorIndex)) {
+      for (let horseId = 0; horseId < 4; horseId++) {
+        const slot = getStableSlotWorldXZ(pad.colorIndex, horseId);
         const ringOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.39, 0.04, 24), colMat);
-        ringOuter.position.set(sc.gx * TILE_SCALE, 0.17, sc.gz * TILE_SCALE);
+        ringOuter.position.set(slot.x, 0.17, slot.z);
         const slotInner = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.045, 24), whiteMat);
-        slotInner.position.set(sc.gx * TILE_SCALE, 0.173, sc.gz * TILE_SCALE);
+        slotInner.position.set(slot.x, 0.173, slot.z);
         scene.add(ringOuter, slotInner);
       }
     }
@@ -787,24 +889,24 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     const velvetTex = createFeltTexture('#991B1B', '#7F1D1D', 1);
     const velvetMat = new THREE.MeshStandardMaterial({ map: velvetTex, roughness: 0.9 });
 
-    const pedestalStem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.98, 8), porcelainMat);
+    const pedestalStem = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.98, 8), porcelainMat);
     pedestalStem.position.y = 0.49;
     pedestalStem.castShadow = true;
     pedestalStem.receiveShadow = true;
-    const dishBody = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.42, 0.16, 8), porcelainMat);
+    const dishBody = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.38, 0.16, 8), porcelainMat);
     dishBody.position.y = 1.03;
     dishBody.castShadow = true;
     dishBody.receiveShadow = true;
-    const dishRim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 10, 8), goldRimMat);
+    const dishRim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.04, 10, 8), goldRimMat);
     dishRim.rotation.x = Math.PI / 2;
     dishRim.rotation.z = Math.PI / 8;
     dishRim.position.y = 1.12;
-    const velvetPad = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.03, 8), velvetMat);
-    velvetPad.position.y = 1.105;
+    const velvetPad = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.03, 8), velvetMat);
+    velvetPad.position.y = 1.115;
     velvetPad.receiveShadow = true;
 
     const bowlHitbox = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.88, 0.88, 1.5, 12),
+      new THREE.CylinderGeometry(0.76, 0.76, 1.5, 12),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     bowlHitbox.position.y = 1.05;
@@ -817,7 +919,7 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
 
     // Pulsing Golden Roll Cue + Floating Sprite above Central Dice Bowl
     const bowlRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.72, 0.88, 32),
+      new THREE.RingGeometry(0.58, 0.72, 32),
       new THREE.MeshBasicMaterial({
         color: '#FACC15',
         side: THREE.DoubleSide,
@@ -841,11 +943,11 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     bowlCueRef.current = { ring: bowlRing, sprite: rollPromptSprite };
 
     const diceMats = createDieMaterials();
-    const d1Mesh = createBeveledDieMesh(0.36, diceMats);
-    d1Mesh.position.set(-0.21, 1.31, 0.04);
+    const d1Mesh = createBeveledDieMesh(0.34, diceMats);
+    d1Mesh.position.set(-0.18, 1.3, 0.03);
     d1Mesh.userData = { rollBowl: true };
-    const d2Mesh = createBeveledDieMesh(0.36, diceMats);
-    d2Mesh.position.set(0.21, 1.31, -0.04);
+    const d2Mesh = createBeveledDieMesh(0.34, diceMats);
+    d2Mesh.position.set(0.18, 1.3, -0.03);
     d2Mesh.userData = { rollBowl: true };
     scene.add(d1Mesh, d2Mesh);
     diceMeshesRef.current = [d1Mesh, d2Mesh];
@@ -954,8 +1056,7 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      updateCameraFraming(w, h);
       renderer.setSize(w, h);
       renderer.render(scene, camera);
     });
@@ -1218,14 +1319,14 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
           bowlGroup.rotation.x = Math.cos(now * 0.048) * 0.045 * decay;
 
           m1.position.set(
-            -0.21 + Math.sin(now * 0.03) * 0.07 * decay,
-            1.31 + bounce,
-            0.04 + Math.cos(now * 0.035) * 0.06 * decay
+            -0.18 + Math.sin(now * 0.03) * 0.06 * decay,
+            1.3 + bounce,
+            0.03 + Math.cos(now * 0.035) * 0.05 * decay
           );
           m2.position.set(
-            0.21 + Math.cos(now * 0.032) * 0.07 * decay,
-            1.31 + bounce * 0.88,
-            -0.04 + Math.sin(now * 0.028) * 0.06 * decay
+            0.18 + Math.cos(now * 0.032) * 0.06 * decay,
+            1.3 + bounce * 0.88,
+            -0.03 + Math.sin(now * 0.028) * 0.05 * decay
           );
           m1.rotation.x += dt * 18;
           m1.rotation.y += dt * 14;
@@ -1234,12 +1335,12 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
         } else {
           bowlGroup.rotation.z += (0 - bowlGroup.rotation.z) * 0.2;
           bowlGroup.rotation.x += (0 - bowlGroup.rotation.x) * 0.2;
-          m1.position.x += (-0.21 - m1.position.x) * 0.22;
-          m1.position.y += (1.31 - m1.position.y) * 0.22;
-          m1.position.z += (0.04 - m1.position.z) * 0.22;
-          m2.position.x += (0.21 - m2.position.x) * 0.22;
-          m2.position.y += (1.31 - m2.position.y) * 0.22;
-          m2.position.z += (-0.04 - m2.position.z) * 0.22;
+          m1.position.x += (-0.18 - m1.position.x) * 0.22;
+          m1.position.y += (1.3 - m1.position.y) * 0.22;
+          m1.position.z += (0.03 - m1.position.z) * 0.22;
+          m2.position.x += (0.18 - m2.position.x) * 0.22;
+          m2.position.y += (1.3 - m2.position.y) * 0.22;
+          m2.position.z += (-0.03 - m2.position.z) * 0.22;
           const [rx1, ry1, rz1] = rotationForDieTop(cur.dice[0]);
           const [rx2, ry2, rz2] = rotationForDieTop(cur.dice[1]);
           m1.rotation.x += (rx1 - m1.rotation.x) * 0.22;

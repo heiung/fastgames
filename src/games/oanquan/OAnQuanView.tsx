@@ -48,8 +48,8 @@ import {
 const PIT_PITCH_X = 1.24;
 const ROW_OFFSET_Z = 0.78;
 const QUAN_OFFSET_X = 3.55;
-const DECK_Y = 0.2;
-const WELL_FLOOR_Y = 0.14;
+const DECK_Y = 0.21;
+const WELL_FLOOR_Y = 0.12;
 
 const PEBBLE_COLORS = [0xd6d3d1, 0xa8a29e, 0xe7e5e4, 0xcbd5e1, 0xd4c3a3, 0x94a3b8];
 
@@ -209,6 +209,8 @@ function OAnQuan3DCanvas({
     pebbleGeo: THREE.BufferGeometry;
     pebbleMats: THREE.MeshStandardMaterial[];
     quanGeo: THREE.BufferGeometry;
+    bezelGeo: THREE.TorusGeometry;
+    bezelMat: THREE.MeshStandardMaterial;
     jadeMat: THREE.MeshStandardMaterial;
     amberMat: THREE.MeshStandardMaterial;
     pathRingGeo: THREE.RingGeometry;
@@ -246,14 +248,14 @@ function OAnQuan3DCanvas({
     scene.fog = new THREE.Fog('#E8D5B5', 22, 64);
 
     const camera = new THREE.PerspectiveCamera(
-      40,
+      44,
       (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480),
       0.1,
       165
     );
     const zSign = flipView ? -1 : 1;
-    const defaultCam = new THREE.Vector3(0, 7.6, 5.4 * zSign);
-    const introStartCam = new THREE.Vector3(0.6 * zSign, 9.6, 6.8 * zSign);
+    const defaultCam = new THREE.Vector3(0, 4.15, 8.55 * zSign);
+    const introStartCam = new THREE.Vector3(0.6 * zSign, 5.4, 9.8 * zSign);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -262,8 +264,8 @@ function OAnQuan3DCanvas({
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minPolarAngle = 0.14;
     controls.minDistance = 4.8;
-    controls.maxDistance = 16.2;
-    controls.target.set(0, 0.1, 0);
+    controls.maxDistance = 17.5;
+    controls.target.set(0, 0.55, -0.55 * zSign);
 
     let introActive = true;
     let userOrbited = false;
@@ -276,11 +278,11 @@ function OAnQuan3DCanvas({
 
     const updateCameraFraming = (w: number, h: number) => {
       const aspect = w / Math.max(1, h);
-      const pScale = aspect < 1.22 ? Math.min(1.56, 1.22 / Math.max(0.64, aspect)) : 1;
-      defaultCam.set(0, 7.6 * pScale, 5.4 * pScale * zSign);
-      introStartCam.set(0.6 * zSign, 9.6 * pScale, 6.8 * pScale * zSign);
+      const pScale = aspect < 1.25 ? Math.min(1.62, 1.18 / Math.max(0.58, aspect)) : 1;
+      defaultCam.set(0, 4.15 * pScale, 8.55 * pScale * zSign);
+      introStartCam.set(0.6 * zSign, 5.4 * pScale, 9.8 * pScale * zSign);
       camera.aspect = aspect;
-      camera.fov = aspect < 1.22 ? Math.min(58, 40 / Math.pow(aspect, 0.72)) : 40;
+      camera.fov = aspect < 1.25 ? Math.min(62, 46 / Math.pow(Math.max(0.55, aspect), 0.72)) : 46;
       camera.updateProjectionMatrix();
       if (!introActive && !userOrbited) {
         camera.position.copy(defaultCam);
@@ -295,7 +297,7 @@ function OAnQuan3DCanvas({
       userOrbited = false;
       updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.1, 0);
+      controls.target.set(0, 0.55, -0.55 * zSign);
       controls.update();
     };
 
@@ -338,60 +340,60 @@ function OAnQuan3DCanvas({
     courtyardFloor.receiveShadow = true;
     sceneryGroup.add(courtyardFloor);
 
-    // Traditional Woven Sedge Mat with crimson borders (Chiếu cói hoa văn đỏ)
+    // Traditional Woven Sedge Mat with crimson borders (Chiếu cói hoa văn đỏ) — spans Y in [-0.29, -0.25]
     const sedgeTex = createSedgeMatTexture();
     const sedgeMat = new THREE.Mesh(
-      new THREE.BoxGeometry(13.2, 0.06, 7.2),
+      new THREE.BoxGeometry(12.2, 0.04, 6.6),
       new THREE.MeshStandardMaterial({ map: sedgeTex, roughness: 0.86 })
     );
-    sedgeMat.position.y = -0.265;
+    sedgeMat.position.y = -0.27;
     sedgeMat.receiveShadow = true;
     sceneryGroup.add(sedgeMat);
 
-    // Low tabletop / mat folk props strictly outside board clearance (X: ±5.28, Z: ±2.03)
+    // Low tabletop / mat folk props resting flush on sedge mat (Y = -0.25) inside desktop & mobile frames
     const teaTray = createCeramicTeaTray('#F1F5F9', '#1D4ED8');
-    teaTray.position.set(-5.85, -0.235, -2.55);
+    teaTray.position.set(-4.85, -0.25, -2.35);
     teaTray.rotation.y = 0.35;
     sceneryGroup.add(teaTray);
 
     const nonLa = createConicalHat(0.95);
-    nonLa.position.set(5.95, -0.235, 2.55);
+    nonLa.position.set(4.85, -0.25, 2.15);
     nonLa.rotation.y = -0.5;
     sceneryGroup.add(nonLa);
 
-    // Low village wooden stools on both player sides
-    for (const sz of [-4.25, 4.25]) {
-      const stool = createSeatProp('wood-stool');
-      stool.scale.set(0.9, 0.55, 0.9);
-      stool.position.set(0, -0.29, sz);
-      sceneryGroup.add(stool);
+    // Woven rush floor cushions (đệm cói tròn) on both player sides
+    for (const sz of [-3.65, 3.65]) {
+      const cushion = createSeatProp('rush-cushion');
+      cushion.position.set(0, -0.29, sz);
+      sceneryGroup.add(cushion);
     }
 
-    // Outer Village Ring (r >= 17.8, strictly outside controls.maxDistance = 15)
+    // Outer Village Ring (r >= 14.8, cleanly outside controls.maxDistance = 13.0)
     const dinh = createDinhLangPavilion();
-    dinh.group.position.set(0, -0.29, -20.8);
+    dinh.group.scale.setScalar(0.68);
+    dinh.group.position.set(0, -0.29, -14.8);
     sceneryGroup.add(dinh.group);
 
     const gate = createVillageGate();
-    gate.position.set(0, -0.29, 21.8);
+    gate.position.set(0, -0.29, 15.6);
     sceneryGroup.add(gate);
 
     const banyan = createBanyanTree();
-    banyan.position.set(-18.5, -0.29, -8.5);
+    banyan.position.set(-13.2, -0.29, -9.2);
     sceneryGroup.add(banyan);
 
     const well = createBrickVillageWell();
-    well.position.set(17.8, -0.29, -7.8);
+    well.position.set(13.0, -0.29, -8.8);
     sceneryGroup.add(well);
 
     const bambooGroves: Array<{ grp: THREE.Group; phase: number }> = [];
     const bambooCoords: Array<[number, number, number, number]> = [
-      [-16.5, 9.5, 7.2, 11],
-      [-21.0, 1.5, 8.2, 23],
-      [-13.5, 16.5, 6.8, 37],
-      [16.5, 9.5, 7.4, 41],
-      [21.2, 2.0, 8.0, 53],
-      [13.8, 16.2, 6.8, 67],
+      [-11.5, -10.8, 7.2, 11],
+      [11.5, -10.8, 7.4, 23],
+      [-14.6, 2.5, 8.0, 37],
+      [14.6, 2.5, 8.2, 41],
+      [-11.2, 11.2, 6.8, 53],
+      [11.2, 11.2, 7.0, 67],
     ];
     for (let i = 0; i < bambooCoords.length; i++) {
       const [bx, bz, bh, seed] = bambooCoords[i];
@@ -447,7 +449,7 @@ function OAnQuan3DCanvas({
       metalness: 0.72,
     });
 
-    // Stadium outer frame using ExtrudeGeometry
+    // Stadium outer frame using ExtrudeGeometry — spans Y in [-0.25, +0.16] (bottom flush on sedge mat, rim below innerDeck)
     const outerHalfW = 3.25;
     const outerR = 1.98;
     const outerShape = new THREE.Shape();
@@ -458,47 +460,86 @@ function OAnQuan3DCanvas({
     outerShape.absarc(-outerHalfW, 0, outerR, Math.PI / 2, (Math.PI * 3) / 2, false);
 
     const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
-      depth: 0.38,
+      depth: 0.34,
       bevelEnabled: true,
-      bevelThickness: 0.05,
-      bevelSize: 0.05,
+      bevelThickness: 0.035,
+      bevelSize: 0.04,
       bevelSegments: 3,
       curveSegments: 32,
     });
     outerGeo.rotateX(Math.PI / 2);
     const outerBoard = new THREE.Mesh(outerGeo, rosewoodMat);
-    outerBoard.position.y = DECK_Y - 0.02;
+    outerBoard.position.y = 0.125;
     outerBoard.castShadow = true;
     outerBoard.receiveShadow = true;
     scene.add(outerBoard);
 
-    // Inner honey-bamboo deck
+    // Solid dark carved well floor slab exposed inside all 12 recessed pits (top Y = WELL_FLOOR_Y = 0.12)
     const innerHalfW = 3.05;
     const innerR = 1.62;
-    const innerShape = new THREE.Shape();
-    innerShape.moveTo(-innerHalfW, -innerR);
-    innerShape.lineTo(innerHalfW, -innerR);
-    innerShape.absarc(innerHalfW, 0, innerR, -Math.PI / 2, Math.PI / 2, false);
-    innerShape.lineTo(-innerHalfW, innerR);
-    innerShape.absarc(-innerHalfW, 0, innerR, Math.PI / 2, (Math.PI * 3) / 2, false);
+    const buildInnerStadiumShape = () => {
+      const s = new THREE.Shape();
+      s.moveTo(-innerHalfW, -innerR);
+      s.lineTo(innerHalfW, -innerR);
+      s.absarc(innerHalfW, 0, innerR, -Math.PI / 2, Math.PI / 2, false);
+      s.lineTo(-innerHalfW, innerR);
+      s.absarc(-innerHalfW, 0, innerR, Math.PI / 2, (Math.PI * 3) / 2, false);
+      return s;
+    };
+
+    const wellFloorGeo = new THREE.ExtrudeGeometry(buildInnerStadiumShape(), {
+      depth: 0.04,
+      bevelEnabled: false,
+      curveSegments: 32,
+    });
+    wellFloorGeo.rotateX(Math.PI / 2);
+    const wellFloor = new THREE.Mesh(wellFloorGeo, wellMat);
+    wellFloor.position.y = WELL_FLOOR_Y;
+    wellFloor.receiveShadow = true;
+    scene.add(wellFloor);
+
+    // Inner honey-bamboo deck WITH 12 true recessed cutouts (10 circular Dân pits + 2 semicircular Quan basins)
+    // Spans Y in [0.12, 0.21]; under rotateX(+PI/2), shape (x, y) -> world (x, -z, +y) so shape Y = +pz maps to world Z = +pz.
+    const innerShape = buildInnerStadiumShape();
+    for (let idx = 0; idx < 12; idx++) {
+      if (idx === 5 || idx === 11) continue;
+      const [px, pz] = pitCenter3D(idx);
+      const danHole = new THREE.Path();
+      danHole.absarc(px, pz, 0.45, 0, Math.PI * 2, true);
+      innerShape.holes.push(danHole);
+    }
+
+    // Right Quan basin hole (Pit 5, x >= +3.08, radius 1.32)
+    const quanHoleRight = new THREE.Path();
+    quanHoleRight.moveTo(3.08, 1.32);
+    quanHoleRight.absarc(3.08, 0, 1.32, Math.PI / 2, -Math.PI / 2, true);
+    quanHoleRight.closePath();
+    innerShape.holes.push(quanHoleRight);
+
+    // Left Quan basin hole (Pit 11, x <= -3.08, radius 1.32)
+    const quanHoleLeft = new THREE.Path();
+    quanHoleLeft.moveTo(-3.08, -1.32);
+    quanHoleLeft.absarc(-3.08, 0, 1.32, -Math.PI / 2, Math.PI / 2, true);
+    quanHoleLeft.closePath();
+    innerShape.holes.push(quanHoleLeft);
 
     const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
-      depth: 0.08,
+      depth: 0.09,
       bevelEnabled: false,
       curveSegments: 32,
     });
     innerGeo.rotateX(Math.PI / 2);
     const innerDeck = new THREE.Mesh(innerGeo, bambooMat);
-    innerDeck.position.y = DECK_Y + 0.01;
+    innerDeck.position.y = DECK_Y;
     innerDeck.receiveShadow = true;
     scene.add(innerDeck);
 
-    // Center divider ridge between Seat 0 and Seat 1 rows
+    // Center divider ridge between Seat 0 and Seat 1 rows (Y = 0.228, h = 0.055 -> bottom 0.2005)
     const centerBar = new THREE.Mesh(
-      new RoundedBoxGeometry(6.16, 0.07, 0.1, 2, 0.02),
+      new RoundedBoxGeometry(6.16, 0.055, 0.1, 2, 0.018),
       rosewoodMat
     );
-    centerBar.position.set(0, DECK_Y + 0.02, 0);
+    centerBar.position.set(0, 0.228, 0);
     centerBar.castShadow = true;
     scene.add(centerBar);
 
@@ -506,18 +547,17 @@ function OAnQuan3DCanvas({
     for (let i = 0; i <= 5; i++) {
       const x = (i - 2.5) * PIT_PITCH_X;
       const divBar = new THREE.Mesh(
-        new RoundedBoxGeometry(0.08, 0.07, 3.16, 2, 0.02),
+        new RoundedBoxGeometry(0.08, 0.055, 3.16, 2, 0.018),
         i === 0 || i === 5 ? brassRimMat : rosewoodMat
       );
-      divBar.position.set(x, DECK_Y + 0.02, 0);
+      divBar.position.set(x, 0.228, 0);
       divBar.castShadow = true;
       scene.add(divBar);
     }
 
-    // 10 Recessed Dan wells + clickable hitboxes
+    // 10 Brass pit rims & clickable hitboxes framing the 9cm-deep recessed Dan wells
     const hitMeshes: THREE.Mesh[] = [];
-    const danWellGeo = new THREE.CylinderGeometry(0.47, 0.42, 0.08, 28);
-    const danRimGeo = new THREE.TorusGeometry(0.47, 0.022, 8, 28);
+    const danRimGeo = new THREE.TorusGeometry(0.455, 0.022, 8, 28);
     const hitGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.12, 24);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -525,14 +565,9 @@ function OAnQuan3DCanvas({
       if (idx === 5 || idx === 11) continue;
       const [px, pz] = pitCenter3D(idx);
 
-      const well = new THREE.Mesh(danWellGeo, wellMat);
-      well.position.set(px, WELL_FLOOR_Y + 0.04, pz);
-      well.receiveShadow = true;
-      scene.add(well);
-
       const rim = new THREE.Mesh(danRimGeo, brassRimMat);
       rim.rotation.x = Math.PI / 2;
-      rim.position.set(px, DECK_Y + 0.015, pz);
+      rim.position.set(px, 0.213, pz);
       scene.add(rim);
 
       const hit = new THREE.Mesh(hitGeo, hitMat);
@@ -541,32 +576,6 @@ function OAnQuan3DCanvas({
       scene.add(hit);
       hitMeshes.push(hit);
     }
-
-    // 2 Semicircular Quan recessed basins (Pit 5 Right, Pit 11 Left)
-    const buildQuanBasin = (side: 1 | -1) => {
-      const qShape = new THREE.Shape();
-      if (side === 1) {
-        qShape.moveTo(0, -1.36);
-        qShape.absarc(0, 0, 1.36, -Math.PI / 2, Math.PI / 2, false);
-        qShape.closePath();
-      } else {
-        qShape.moveTo(0, 1.36);
-        qShape.absarc(0, 0, 1.36, Math.PI / 2, (Math.PI * 3) / 2, false);
-        qShape.closePath();
-      }
-      const qGeo = new THREE.ExtrudeGeometry(qShape, {
-        depth: 0.06,
-        bevelEnabled: false,
-        curveSegments: 28,
-      });
-      qGeo.rotateX(Math.PI / 2);
-      const mesh = new THREE.Mesh(qGeo, wellMat);
-      mesh.position.set(side * 3.12, DECK_Y + 0.012, 0);
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-    };
-    buildQuanBasin(1);
-    buildQuanBasin(-1);
 
     // Selection & hover rings
     const selectRing = new THREE.Mesh(
@@ -579,7 +588,7 @@ function OAnQuan3DCanvas({
       })
     );
     selectRing.rotation.x = -Math.PI / 2;
-    selectRing.position.y = DECK_Y + 0.025;
+    selectRing.position.y = 0.226;
     selectRing.visible = false;
     scene.add(selectRing);
     selectRingRef.current = selectRing;
@@ -596,7 +605,7 @@ function OAnQuan3DCanvas({
       })
     );
     hoverRing.rotation.x = -Math.PI / 2;
-    hoverRing.position.y = DECK_Y + 0.022;
+    hoverRing.position.y = 0.222;
     hoverRing.visible = false;
     scene.add(hoverRing);
     hoverRingRef.current = hoverRing;
@@ -627,7 +636,7 @@ function OAnQuan3DCanvas({
       })
     );
     activeRing.rotation.x = -Math.PI / 2;
-    activeRing.position.y = DECK_Y + 0.032;
+    activeRing.position.y = 0.231;
     activeRing.visible = false;
     scene.add(activeRing);
     activeRingRef.current = activeRing;
@@ -690,6 +699,14 @@ function OAnQuan3DCanvas({
           })
       ),
       quanGeo,
+      bezelGeo: new THREE.TorusGeometry(0.28, 0.035, 8, 20),
+      bezelMat: new THREE.MeshStandardMaterial({
+        color: '#F59E0B',
+        emissive: '#92400E',
+        emissiveIntensity: 0.18,
+        roughness: 0.28,
+        metalness: 0.78,
+      }),
       jadeMat: new THREE.MeshStandardMaterial({
         color: '#10B981',
         emissive: '#065F46',
@@ -754,7 +771,7 @@ function OAnQuan3DCanvas({
       const idx = getPitFromEvent(e);
       if (idx !== null && isOwnSelectablePit(idx)) {
         const [px, pz] = pitCenter3D(idx);
-        hoverRing.position.set(px, DECK_Y + 0.022, pz);
+        hoverRing.position.set(px, 0.222, pz);
         hoverRing.visible = true;
         renderer.domElement.style.cursor = 'pointer';
       } else {
@@ -955,38 +972,48 @@ function OAnQuan3DCanvas({
       const pitStoneGroup = new THREE.Group();
       stonesGroup.add(pitStoneGroup);
 
-      // Render Quan Mandarin gemstone
+      // Render Quan Mandarin gemstone seated on a decorative gold lotus bezel ring
       if (pit.quan > 0) {
+        const qx = cx + (idx === 5 ? 0.16 : -0.16);
+        const bezel = new THREE.Mesh(shared.bezelGeo, shared.bezelMat);
+        bezel.rotation.x = Math.PI / 2;
+        bezel.position.set(qx, WELL_FLOOR_Y + 0.04, cz);
+        bezel.receiveShadow = true;
+        pitStoneGroup.add(bezel);
+
         const qMesh = new THREE.Mesh(
           shared.quanGeo,
           idx === 11 ? shared.jadeMat : shared.amberMat
         );
-        qMesh.position.set(cx + (idx === 5 ? 0.16 : -0.16), WELL_FLOOR_Y + 0.3, cz);
+        qMesh.position.set(qx, WELL_FLOOR_Y + 0.24, cz);
         qMesh.rotation.set(0.18, idx * 0.7, 0.12);
         qMesh.castShadow = true;
         qMesh.receiveShadow = true;
         pitStoneGroup.add(qMesh);
       }
 
-      // Render smooth river pebbles deterministically in neat layered clusters
+      // Render smooth river pebbles deterministically resting on the carved well floor
       const visibleDan = Math.min(pit.dan, 24);
       for (let i = 0; i < visibleDan; i++) {
         const layer = Math.floor(i / 7);
         const slotInLayer = i % 7;
-        const maxR = isQuan ? 0.56 : 0.27;
+        const maxR = isQuan ? 0.52 : 0.26;
         const angle = slotInLayer * 2.39996 + idx * 1.13 + layer * 0.9;
         const r =
           slotInLayer === 0 && layer === 0 && !isQuan
             ? 0.03
             : Math.min(maxR, (0.14 + (slotInLayer / 7) * maxR) * (layer > 0 ? 0.78 : 1));
 
-        const ox = isQuan ? (idx === 5 ? -0.06 : 0.06) + Math.cos(angle) * r * 0.72 : Math.cos(angle) * r;
-        const oz = isQuan ? Math.sin(angle) * r * 1.35 : Math.sin(angle) * r;
-        const py = WELL_FLOOR_Y + 0.14 + layer * 0.11;
+        const ox = isQuan ? (idx === 5 ? -0.04 : 0.04) + Math.cos(angle) * r * 0.68 : Math.cos(angle) * r;
+        const oz = isQuan ? Math.sin(angle) * r * 1.3 : Math.sin(angle) * r;
+        let px = cx + ox;
+        if (idx === 5) px = Math.max(3.24, px);
+        else if (idx === 11) px = Math.min(-3.24, px);
+        const py = WELL_FLOOR_Y + 0.08 + layer * 0.1;
 
         const mat = shared.pebbleMats[(idx * 5 + i) % shared.pebbleMats.length];
         const pebble = new THREE.Mesh(shared.pebbleGeo, mat);
-        pebble.position.set(cx + ox, py, cz + oz);
+        pebble.position.set(px, py, cz + oz);
         pebble.rotation.set((i % 3) * 0.25, angle, ((i + idx) % 4) * 0.2);
         pebble.castShadow = true;
         pebble.receiveShadow = true;
@@ -1000,7 +1027,7 @@ function OAnQuan3DCanvas({
         });
       }
 
-      // Numeric count badge sprite positioned on pit rim
+      // Numeric count badge sprite positioned on pit rim (offset outward on Quan so Mandarin gem stays 100% visible)
       const badgeTex = createCountBadgeTexture(
         pit.dan,
         pit.quan,
@@ -1013,17 +1040,18 @@ function OAnQuan3DCanvas({
         depthTest: false,
       });
       const sprite = new THREE.Sprite(spriteMat);
-      const badgeZ = isQuan ? 0 : idx <= 4 ? cz + 0.62 : cz - 0.62;
-      const badgeX = isQuan ? cx + (idx === 5 ? 0.35 : -0.35) : cx;
-      sprite.position.set(badgeX, DECK_Y + 0.42, badgeZ);
-      sprite.scale.set(0.68, 0.34, 1);
+      const badgeZ = isQuan ? 0 : idx <= 4 ? cz + 0.72 : cz - 0.72;
+      const badgeX = isQuan ? cx + (idx === 5 ? 0.66 : -0.66) : cx;
+      const badgeY = isQuan ? 0.56 : DECK_Y + 0.24;
+      sprite.position.set(badgeX, badgeY, badgeZ);
+      sprite.scale.set(0.62, 0.31, 1);
       badgesGroup.add(sprite);
 
       // Highlight pits along lastMove path
       if (!isQuan && pathIndexMap.has(idx)) {
         const ring = new THREE.Mesh(shared.pathRingGeo, shared.pathRingMat);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(cx, DECK_Y + 0.018, cz);
+        ring.position.set(cx, 0.218, cz);
         pathGroup.add(ring);
       }
     }
@@ -1032,7 +1060,7 @@ function OAnQuan3DCanvas({
     if (selectRingRef.current) {
       if (selectedPit !== null) {
         const [sx, sz] = pitCenter3D(selectedPit);
-        selectRingRef.current.position.set(sx, DECK_Y + 0.025, sz);
+        selectRingRef.current.position.set(sx, 0.226, sz);
         selectRingRef.current.visible = true;
       } else {
         selectRingRef.current.visible = false;
@@ -1104,7 +1132,7 @@ function OAnQuan3DCanvas({
         handGroup.add(lblSprite);
 
         // Active pit rim ring color
-        activeRing.position.set(ax, DECK_Y + 0.032, az);
+        activeRing.position.set(ax, 0.231, az);
         const ringMat = activeRing.material as THREE.MeshStandardMaterial;
         if (activeStep.kind === 'CAPTURE') {
           ringMat.color.set('#F97316');

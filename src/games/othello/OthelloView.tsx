@@ -171,11 +171,11 @@ function createOthelloGridTexture(): THREE.CanvasTexture {
   canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  // Rich tournament emerald baize gradient
+  // Rich tournament emerald baize gradient (brightened corners for clear disc contrast)
   const grad = ctx.createRadialGradient(S / 2, S / 2, 60, S / 2, S / 2, S * 0.72);
-  grad.addColorStop(0, '#127D54');
-  grad.addColorStop(0.65, '#0D6644');
-  grad.addColorStop(1, '#084730');
+  grad.addColorStop(0, '#148459');
+  grad.addColorStop(0.65, '#116F4A');
+  grad.addColorStop(1, '#0F5C3E');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, S, S);
 
@@ -317,16 +317,18 @@ function Othello3DCanvas({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0D1D19');
-    scene.fog = new THREE.Fog('#0D1D19', 20, 52);
+    scene.fog = new THREE.Fog('#0D1D19', 18, 46);
 
+    const initAspect = (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480);
     const camera = new THREE.PerspectiveCamera(
-      40,
-      (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480),
+      initAspect < 1 ? Math.min(68, 44 / Math.pow(initAspect, 0.55)) : 44,
+      initAspect,
       0.1,
       160
     );
-    const defaultCam = new THREE.Vector3(0, 8.6, 5.4);
-    const introStartCam = new THREE.Vector3(0.7, 10.6, 6.8);
+    const defaultCam = new THREE.Vector3(0, 5.6, 8.6);
+    const introStartCam = new THREE.Vector3(0.7, 7.0, 10.2);
+    const defaultTarget = new THREE.Vector3(0, 0.15, -0.35);
     camera.position.copy(introStartCam);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -336,8 +338,8 @@ function Othello3DCanvas({
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minPolarAngle = 0.12;
     controls.minDistance = 5.0;
-    controls.maxDistance = 15.5;
-    controls.target.set(0, 0.1, 0);
+    controls.maxDistance = 12.8;
+    controls.target.copy(defaultTarget);
 
     let introActive = true;
     const introStart = performance.now();
@@ -349,12 +351,12 @@ function Othello3DCanvas({
     resetCamRef.current = () => {
       introActive = false;
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.1, 0);
+      controls.target.copy(defaultTarget);
       controls.update();
     };
 
-    // Studio Lighting
-    const hemi = new THREE.HemisphereLight('#F8FAFC', '#1E293B', 0.85);
+    // Studio & Chandelier Lighting
+    const hemi = new THREE.HemisphereLight('#FFFBEB', '#1E293B', 0.92);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.45);
@@ -371,9 +373,13 @@ function Othello3DCanvas({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.45);
+    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.5);
     fillLight.position.set(-6, 7, -5);
     scene.add(fillLight);
+
+    const chandelierLight = new THREE.PointLight('#FEF3C7', 1.2, 24, 1.4);
+    chandelierLight.position.set(0, 6.8, 1.2);
+    scene.add(chandelierLight);
 
     // =========================================================================
     // Victorian Emerald Parlor Salon (Câu Lạc Bộ Quý Tộc)
@@ -382,12 +388,12 @@ function Othello3DCanvas({
     scene.add(sceneryGroup);
 
     // Deep emerald salon sky dome (disposed cleanly with scene)
-    sceneryGroup.add(createSkyDomeMesh('#071310', '#102822', '#18352D', 72));
+    sceneryGroup.add(createSkyDomeMesh('#091915', '#13312A', '#1E4339', 72));
 
     const FLOOR_Y = -2.35;
 
-    // Dark herringbone parquet floor & emerald/gold medallion carpet
-    const parquetTex = createParquetTexture('#3B2214', '#211109', 9);
+    // Warm herringbone parquet floor & emerald/gold medallion carpet
+    const parquetTex = createParquetTexture('#5C3822', '#3D2314', 9);
     const floorMesh = new THREE.Mesh(
       new THREE.CircleGeometry(30, 56),
       new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.62, metalness: 0.05 })
@@ -513,18 +519,18 @@ function Othello3DCanvas({
     cupGrp.position.set(4.85, -0.24, -1.22);
     sceneryGroup.add(cupGrp);
 
-    // Outer Victorian Salon Ring (r = 18.5..25, strictly outside maxDistance = 15.5, castShadow = false)
-    const dadoMat = new THREE.MeshStandardMaterial({ color: '#2C180E', roughness: 0.56 });
-    const emeraldWallMat = new THREE.MeshStandardMaterial({ color: '#0A3329', roughness: 0.78 });
+    // Outer Victorian Salon Ring (r = 14.6..16.0, strictly outside maxDistance = 12.8, castShadow = false)
+    const dadoMat = new THREE.MeshStandardMaterial({ color: '#3E2214', roughness: 0.52 });
+    const emeraldWallMat = new THREE.MeshStandardMaterial({ color: '#104336', roughness: 0.76 });
     const sconceBulbMat = new THREE.MeshStandardMaterial({
       color: '#FEF3C7',
       emissive: '#F59E0B',
-      emissiveIntensity: 1.35,
+      emissiveIntensity: 1.4,
       roughness: 0.25,
     });
 
     const wallSegments = 12;
-    const salonR = 22.0;
+    const salonR = 16.0;
     const segW = 2 * salonR * Math.tan(Math.PI / wallSegments) + 0.25;
     const paintingTextures = [0, 1, 2].map((v) => createParlorPaintingTexture(v));
 
@@ -553,10 +559,10 @@ function Othello3DCanvas({
       // Gilded framed paintings on alternating walls (skip north clock wall i === 6)
       if (i % 2 === 1) {
         const pTex = paintingTextures[i % paintingTextures.length];
-        const frameOuter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.1, 0.18), salonBrassMat);
+        const frameOuter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.9, 0.18), salonBrassMat);
         frameOuter.position.set(0, 5.85, 0.16);
         const canvasMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.9, 3.6),
+          new THREE.PlaneGeometry(2.7, 3.4),
           new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.55 })
         );
         canvasMesh.position.set(0, 5.85, 0.26);
@@ -579,40 +585,110 @@ function Othello3DCanvas({
       sceneryGroup.add(seg);
     }
 
-    // 4 Potted Victorian Parlor Palms in brass-trimmed urns
+    // 4 Potted Victorian Parlor Palms with graceful arched 3-segment curved fronds in brass-banded planters
     const urnMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.35, metalness: 0.3 });
-    const palmMat = new THREE.MeshStandardMaterial({
+    const soilMat = new THREE.MeshStandardMaterial({ color: '#2B1B12', roughness: 0.95 });
+    const palmStemMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.7 });
+    const palmBladeMat = new THREE.MeshStandardMaterial({
       color: '#15803D',
-      roughness: 0.62,
+      roughness: 0.56,
       side: THREE.DoubleSide,
     });
-    const palmAngles = [0.55, 2.55, -2.55, -0.55];
+    const palmTipMat = new THREE.MeshStandardMaterial({
+      color: '#16A34A',
+      roughness: 0.52,
+      side: THREE.DoubleSide,
+    });
+
+    // Tapered lancet palm frond blade shape for arched multi-segment fronds
+    const makeBladeGeo = (width: number, length: number): THREE.ShapeGeometry => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0);
+      sh.quadraticCurveTo(width * 0.65, length * 0.38, 0, length);
+      sh.quadraticCurveTo(-width * 0.65, length * 0.38, 0, 0);
+      return new THREE.ShapeGeometry(sh, 8);
+    };
+    const frondSegGeos = [
+      makeBladeGeo(0.38, 0.92),
+      makeBladeGeo(0.46, 1.02),
+      makeBladeGeo(0.32, 0.88),
+    ];
+
+    const palmAngles = [0.55, 2.52, -2.52, -0.55];
     for (const ang of palmAngles) {
       const pGrp = new THREE.Group();
       const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 1.35, 16), urnMat);
       urn.position.y = 0.675;
-      const urnBand = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.055, 8, 16), salonBrassMat);
-      urnBand.rotation.x = Math.PI / 2;
-      urnBand.position.y = 1.25;
-      pGrp.add(urn, urnBand);
+      const urnBandTop = new THREE.Mesh(new THREE.TorusGeometry(0.67, 0.052, 8, 20), salonBrassMat);
+      urnBandTop.rotation.x = Math.PI / 2;
+      urnBandTop.position.y = 1.24;
+      const urnBandLow = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.036, 8, 20), salonBrassMat);
+      urnBandLow.rotation.x = Math.PI / 2;
+      urnBandLow.position.y = 0.48;
+      const soil = new THREE.Mesh(new THREE.CircleGeometry(0.63, 16), soilMat);
+      soil.rotation.x = -Math.PI / 2;
+      soil.position.y = 1.33;
+      pGrp.add(urn, urnBandTop, urnBandLow, soil);
 
-      for (let f = 0; f < 9; f++) {
-        const fa = (f / 9) * Math.PI * 2;
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.35, 5), palmMat);
-        frond.scale.set(0.95, 1, 0.16);
-        frond.position.set(Math.cos(fa) * 0.75, 2.15 + (f % 3) * 0.28, Math.sin(fa) * 0.75);
-        frond.rotation.z = -Math.cos(fa) * 0.72;
-        frond.rotation.x = Math.sin(fa) * 0.72;
-        pGrp.add(frond);
+      // 3 slender central cane stems rising from soil
+      const stemSpecs: Array<[number, number, number, number]> = [
+        [0, 0, 1.25, 0],
+        [0.14, 0.09, 1.05, 0.14],
+        [-0.12, -0.1, 0.95, -0.12],
+      ];
+      for (const [sx, sz, sh, tilt] of stemSpecs) {
+        const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.068, sh, 8), palmStemMat);
+        cane.position.set(sx, 1.3 + sh * 0.5, sz);
+        cane.rotation.z = tilt;
+        pGrp.add(cane);
       }
-      const r = 19.4;
+
+      // 10 graceful arching palm fronds (3 curved blade segments each)
+      for (let f = 0; f < 10; f++) {
+        const fa = (f / 10) * Math.PI * 2 + (f % 2) * 0.12;
+        const tier = f % 3;
+        const frondPivot = new THREE.Group();
+        frondPivot.position.set(Math.cos(fa) * 0.08, 1.95 + tier * 0.28, Math.sin(fa) * 0.08);
+        frondPivot.rotation.y = -fa + Math.PI / 2;
+
+        // Slender petiole stalk + 3 progressively curving blade segments
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.032, 0.65, 6), palmStemMat);
+        stalk.position.y = 0.3;
+        stalk.rotation.x = 0.24;
+        frondPivot.add(stalk);
+
+        const seg1 = new THREE.Group();
+        seg1.position.set(0, 0.58, 0.14);
+        seg1.rotation.x = 0.42 + tier * 0.06;
+        const blade1 = new THREE.Mesh(frondSegGeos[0], palmBladeMat);
+        seg1.add(blade1);
+
+        const seg2 = new THREE.Group();
+        seg2.position.set(0, 0.82, 0);
+        seg2.rotation.x = 0.46;
+        const blade2 = new THREE.Mesh(frondSegGeos[1], palmBladeMat);
+        seg2.add(blade2);
+
+        const seg3 = new THREE.Group();
+        seg3.position.set(0, 0.90, 0);
+        seg3.rotation.x = 0.52;
+        const blade3 = new THREE.Mesh(frondSegGeos[2], palmTipMat);
+        seg3.add(blade3);
+
+        seg2.add(seg3);
+        seg1.add(seg2);
+        frondPivot.add(seg1);
+        pGrp.add(frondPivot);
+      }
+
+      const r = 14.6;
       pGrp.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       sceneryGroup.add(pGrp);
     }
 
     // Tall Victorian Grandfather Clock with swinging brass pendulum at north wall
     const gfClock = new THREE.Group();
-    const clockCabinetMat = new THREE.MeshStandardMaterial({ color: '#3C1E0F', roughness: 0.42 });
+    const clockCabinetMat = new THREE.MeshStandardMaterial({ color: '#472412', roughness: 0.42 });
     const clockBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 1.15), clockCabinetMat);
     clockBase.position.y = 0.675;
     const clockWaist = new THREE.Mesh(new THREE.BoxGeometry(1.58, 3.85, 0.95), clockCabinetMat);
@@ -651,7 +727,7 @@ function Othello3DCanvas({
     pendulumPivot.add(pendRod, pendBob);
     gfClock.add(pendulumPivot);
 
-    gfClock.position.set(0, FLOOR_Y, -19.8);
+    gfClock.position.set(0, FLOOR_Y, -14.8);
     sceneryGroup.add(gfClock);
 
     // Walnut outer board frame
@@ -671,7 +747,7 @@ function Othello3DCanvas({
     frameBase.receiveShadow = true;
     scene.add(frameBase);
 
-    // Subtle brass inlay border around emerald playing field
+    // Subtle brass inlay border seated flush onto frameBase (y = 0.125 -> bottom 0.105 embedded in +0.115 frame top, zero air gap)
     const brassMat = new THREE.MeshStandardMaterial({
       color: '#D4AF37',
       roughness: 0.3,
@@ -686,7 +762,7 @@ function Othello3DCanvas({
     ];
     for (const [bx, bz, bw, bd] of inlayBars) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.04, bd), brassMat);
-      bar.position.set(bx, DECK_Y + 0.005, bz);
+      bar.position.set(bx, 0.125, bz);
       scene.add(bar);
     }
 
@@ -868,7 +944,7 @@ function Othello3DCanvas({
       if (w > 0 && h > 0) {
         const aspect = w / h;
         camera.aspect = aspect;
-        camera.fov = aspect < 1 ? Math.min(68, 40 / Math.pow(aspect, 0.55)) : 40;
+        camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = '100%';

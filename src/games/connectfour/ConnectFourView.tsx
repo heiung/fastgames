@@ -141,18 +141,19 @@ function ConnectFour3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#1E293B');
-    scene.fog = new THREE.Fog('#1E293B', 24, 58);
+    scene.background = new THREE.Color('#E6DDD0');
+    scene.fog = new THREE.Fog('#D9CFC0', 22, 56);
 
+    const initAspect = (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480);
     const camera = new THREE.PerspectiveCamera(
-      40,
-      (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480),
+      initAspect < 1 ? Math.min(68, 43 / Math.pow(initAspect, 0.55)) : 43,
+      initAspect,
       0.1,
       160
     );
-    const targetY = FRAME_BOTTOM_Y + FRAME_HEIGHT * 0.5;
-    const defaultCam = new THREE.Vector3(0, targetY + 0.55, 11.4);
-    const introStartCam = new THREE.Vector3(1.2, targetY + 1.6, 13.4);
+    const defaultTarget = new THREE.Vector3(0, 3.35, 0);
+    const defaultCam = new THREE.Vector3(0, 4.25, 13.0);
+    const introStartCam = new THREE.Vector3(1.1, 5.2, 14.6);
     camera.position.copy(introStartCam);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -162,8 +163,8 @@ function ConnectFour3DCanvas({
     controls.maxPolarAngle = Math.PI / 1.95;
     controls.minPolarAngle = 0.35;
     controls.minDistance = 7.4;
-    controls.maxDistance = 17.5;
-    controls.target.set(0, targetY, 0);
+    controls.maxDistance = 15.8;
+    controls.target.copy(defaultTarget);
 
     let introActive = true;
     const introStart = performance.now();
@@ -175,12 +176,12 @@ function ConnectFour3DCanvas({
     resetCamRef.current = () => {
       introActive = false;
       camera.position.copy(defaultCam);
-      controls.target.set(0, targetY, 0);
+      controls.target.copy(defaultTarget);
       controls.update();
     };
 
-    // Studio Lighting
-    const hemi = new THREE.HemisphereLight('#F8FAFC', '#1E293B', 0.9);
+    // Warm Sunlit Family Playroom Lighting
+    const hemi = new THREE.HemisphereLight('#FFFDF7', '#B69B7D', 1.05);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.45);
@@ -197,7 +198,7 @@ function ConnectFour3DCanvas({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const backLight = new THREE.DirectionalLight('#93C5FD', 0.65);
+    const backLight = new THREE.DirectionalLight('#FDE68A', 0.6);
     backLight.position.set(-5, 6, -8);
     scene.add(backLight);
 
@@ -207,8 +208,8 @@ function ConnectFour3DCanvas({
     const sceneryGroup = new THREE.Group();
     scene.add(sceneryGroup);
 
-    // Warm cozy evening-loft sky dome (disposed cleanly with scene)
-    sceneryGroup.add(createSkyDomeMesh('#1E293B', '#334155', '#475569', 74));
+    // Warm sunlit family loft sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#B8C7D9', '#E6DDD0', '#F1EAE0', 74));
 
     const FLOOR_Y = -2.25;
 
@@ -233,7 +234,7 @@ function ConnectFour3DCanvas({
     rugMesh.receiveShadow = true;
     sceneryGroup.add(rugMesh);
 
-    // Light-Oak Scandinavian Coffee Table (12.6 x 0.34 x 8.2 at Y = -0.18) with tapered legs
+    // Light-Oak Scandinavian Coffee Table (top surface flush at Y = 0.000 with basePlinth bottom)
     const lightOakTex = createWoodTexture('#D6B284', '#B58955', 2, 91);
     const lightOakMat = new THREE.MeshStandardMaterial({
       map: lightOakTex,
@@ -244,12 +245,12 @@ function ConnectFour3DCanvas({
       new RoundedBoxGeometry(12.6, 0.34, 8.2, 3, 0.08),
       lightOakMat
     );
-    coffeeTableTop.position.y = -0.18;
+    coffeeTableTop.position.y = -0.17;
     coffeeTableTop.receiveShadow = true;
     sceneryGroup.add(coffeeTableTop);
 
     const underApron = new THREE.Mesh(new THREE.BoxGeometry(11.1, 0.22, 6.7), lightOakMat);
-    underApron.position.y = -0.44;
+    underApron.position.y = -0.43;
     sceneryGroup.add(underApron);
 
     // 4 splayed tapered Scandinavian oak legs reaching floor Y = -2.25
@@ -264,28 +265,28 @@ function ConnectFour3DCanvas({
       }
     }
 
-    // Spare neat stacks of Red & Yellow discs on coffee table corners
+    // Spare neat stacks of Red & Yellow discs seated flush at Y = 0.000 on coffee table corners
     const spareDiscGeo = new THREE.CylinderGeometry(DISC_RADIUS * 0.96, DISC_RADIUS * 0.96, DISC_THICKNESS, 28);
     const spareRedMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.26, metalness: 0.14 });
     const spareYellowMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.22, metalness: 0.44 });
 
     for (let i = 0; i < 5; i++) {
       const rDisc = new THREE.Mesh(spareDiscGeo, spareRedMat);
-      rDisc.position.set(-5.2 + (i % 2) * 0.025, 0.07 + i * (DISC_THICKNESS + 0.005), -2.4 + (i % 3) * 0.015);
+      rDisc.position.set(-5.2 + (i % 2) * 0.025, 0.08 + i * (DISC_THICKNESS + 0.005), -2.4 + (i % 3) * 0.015);
       sceneryGroup.add(rDisc);
 
       const yDisc = new THREE.Mesh(spareDiscGeo, spareYellowMat);
-      yDisc.position.set(5.2 - (i % 2) * 0.025, 0.07 + i * (DISC_THICKNESS + 0.005), 2.4 - (i % 3) * 0.015);
+      yDisc.position.set(5.2 - (i % 2) * 0.025, 0.08 + i * (DISC_THICKNESS + 0.005), 2.4 - (i % 3) * 0.015);
       sceneryGroup.add(yDisc);
     }
     // Single extra disc resting beside each stack
     const rLoose = new THREE.Mesh(spareDiscGeo, spareRedMat);
-    rLoose.position.set(-4.3, 0.07, -2.55);
+    rLoose.position.set(-4.3, 0.08, -2.55);
     const yLoose = new THREE.Mesh(spareDiscGeo, spareYellowMat);
-    yLoose.position.set(4.3, 0.07, 2.52);
+    yLoose.position.set(4.3, 0.08, 2.52);
     sceneryGroup.add(rLoose, yLoose);
 
-    // Ceramic mug on wooden coaster on coffee table corner
+    // Ceramic mug on wooden coaster flush on coffee table (Y = 0.000)
     const mugGrp = new THREE.Group();
     const coaster = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.44, 0.04, 20),
@@ -315,36 +316,44 @@ function ConnectFour3DCanvas({
     cocoa.rotation.x = -Math.PI / 2;
     cocoa.position.y = 0.57;
     mugGrp.add(coaster, mugBody, mugStripe, mugHandle, cocoa);
-    mugGrp.position.set(5.05, -0.01, -2.35);
+    mugGrp.position.set(5.05, 0, -2.35);
     mugGrp.rotation.y = -0.5;
     sceneryGroup.add(mugGrp);
 
-    // 2 Plush Floor Poufs at (±6.8, -2.25, 3.8)
+    // 2 Plush Floor Poufs seated flush ON TOP of rugMesh at (±6.2, -2.22, -2.6) inside camera frustum
     const redPouf = createSeatProp('pouf', '#DC2626');
-    redPouf.position.set(-6.8, FLOOR_Y, 3.8);
+    redPouf.position.set(-6.2, FLOOR_Y + 0.03, -2.6);
     sceneryGroup.add(redPouf);
 
     const bluePouf = createSeatProp('pouf', '#2563EB');
-    bluePouf.position.set(6.8, FLOOR_Y, 3.8);
+    bluePouf.position.set(6.2, FLOOR_Y + 0.03, -2.6);
     sceneryGroup.add(bluePouf);
 
-    // Outer Playroom Ring (r = 20.5..27, strictly outside maxDistance = 17.5, castShadow = false)
+    // Outer Playroom Ring (r = 16.5..18.5, strictly outside maxDistance = 15.8, castShadow = false)
     const loftWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(26.6, 26.6, 14.2, 40, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, side: THREE.BackSide })
+      new THREE.CylinderGeometry(18.5, 18.5, 14.2, 40, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#E6DDD0', roughness: 0.86, side: THREE.BackSide })
     );
     loftWall.position.y = FLOOR_Y + 7.1;
     sceneryGroup.add(loftWall);
 
+    // Warm sandstone lower plaster dado band
+    const sandstoneDado = new THREE.Mesh(
+      new THREE.CylinderGeometry(18.38, 18.38, 2.8, 40, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#C9BBA6', roughness: 0.82, side: THREE.BackSide })
+    );
+    sandstoneDado.position.y = FLOOR_Y + 1.4;
+    sceneryGroup.add(sandstoneDado);
+
     const baseboard = new THREE.Mesh(
-      new THREE.TorusGeometry(26.3, 0.28, 6, 40),
+      new THREE.TorusGeometry(18.25, 0.24, 6, 40),
       lightOakMat
     );
     baseboard.rotation.x = Math.PI / 2;
-    baseboard.position.y = FLOOR_Y + 0.28;
+    baseboard.position.y = FLOOR_Y + 0.24;
     sceneryGroup.add(baseboard);
 
-    // Wooden cube shelves filled with colorful board-game boxes & toy blocks
+    // Wooden birch cube shelves filled with colorful board-game boxes & toy blocks
     const birchMat = new THREE.MeshStandardMaterial({ color: '#DEC29B', roughness: 0.55 });
     const boxColors = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899', '#06B6D4'];
     const boxMats = boxColors.map(
@@ -421,64 +430,103 @@ function ConnectFour3DCanvas({
       return sGrp;
     };
 
-    const shelfAngles = [-2.55, -0.78, 0.78, 2.55];
+    // Birch cube shelves placed cleanly inside frustum (x ≈ ±6.8 on rear arc, r = 17.4)
+    const shelfAngles = [-2.74, -0.65, 0.65, 2.74];
     shelfAngles.forEach((ang, i) => {
       const shelf = buildCubeShelf(i * 2);
-      const r = 21.8;
+      const r = 17.4;
       shelf.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       shelf.lookAt(0, FLOOR_Y, 0);
       sceneryGroup.add(shelf);
     });
 
-    // Potted green Monstera plants around the playroom perimeter
+    // Potted green Monstera plants with sculpted split-lobed heart-shaped leaves on arched stems
     const potMat = new THREE.MeshStandardMaterial({ color: '#D97757', roughness: 0.78 });
     const soilMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.95 });
     const leafMat = new THREE.MeshStandardMaterial({
-      color: '#16A34A',
-      roughness: 0.55,
+      color: '#15803D',
+      roughness: 0.52,
       side: THREE.DoubleSide,
     });
-    const stemMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.65 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.65 });
+
+    // Sculpted split-lobed heart-shaped Monstera deliciosa leaf ShapeGeometry
+    const monsteraShape = new THREE.Shape();
+    monsteraShape.moveTo(0, 0);
+    // Right basal heart lobe -> lower fenestration split -> mid lobe -> upper split -> pointed tip
+    monsteraShape.bezierCurveTo(0.26, -0.14, 0.64, 0.02, 0.66, 0.32);
+    monsteraShape.lineTo(0.32, 0.44);
+    monsteraShape.lineTo(0.70, 0.56);
+    monsteraShape.bezierCurveTo(0.74, 0.74, 0.66, 0.92, 0.56, 1.02);
+    monsteraShape.lineTo(0.28, 1.02);
+    monsteraShape.lineTo(0.48, 1.18);
+    monsteraShape.bezierCurveTo(0.36, 1.38, 0.16, 1.52, 0, 1.62);
+    // Left mirrored side
+    monsteraShape.bezierCurveTo(-0.16, 1.52, -0.36, 1.38, -0.48, 1.18);
+    monsteraShape.lineTo(-0.28, 1.02);
+    monsteraShape.lineTo(-0.56, 1.02);
+    monsteraShape.bezierCurveTo(-0.66, 0.92, -0.74, 0.74, -0.70, 0.56);
+    monsteraShape.lineTo(-0.32, 0.44);
+    monsteraShape.lineTo(-0.66, 0.32);
+    monsteraShape.bezierCurveTo(-0.64, 0.02, -0.26, -0.14, 0, 0);
+    const monsteraLeafGeo = new THREE.ShapeGeometry(monsteraShape, 10);
+
     const buildMonstera = (): THREE.Group => {
       const pGrp = new THREE.Group();
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.62, 1.35, 16), potMat);
       pot.position.y = 0.675;
+      const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.06, 8, 20), potMat);
+      potRim.rotation.x = Math.PI / 2;
+      potRim.position.y = 1.32;
       const soil = new THREE.Mesh(new THREE.CircleGeometry(0.78, 16), soilMat);
       soil.rotation.x = -Math.PI / 2;
       soil.position.y = 1.32;
-      pGrp.add(pot, soil);
+      pGrp.add(pot, potRim, soil);
 
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const stemH = 1.45 + (i % 3) * 0.48;
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, stemH, 6), stemMat);
-        stem.position.set(Math.cos(a) * 0.38, 1.25 + stemH * 0.45, Math.sin(a) * 0.38);
-        stem.rotation.z = -Math.cos(a) * 0.42;
-        stem.rotation.x = Math.sin(a) * 0.42;
+        const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.15;
+        const stemH = 1.55 + (i % 3) * 0.48;
+        const reach = 0.72 + (i % 3) * 0.22;
+        const stemPivot = new THREE.Group();
+        stemPivot.position.set(0, 1.28, 0);
+        stemPivot.rotation.y = -a + Math.PI / 2;
 
-        const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.68, 7), leafMat);
-        leaf.scale.set(1.15, 0.88, 1);
-        leaf.position.set(Math.cos(a) * 0.88, 1.35 + stemH * 0.85, Math.sin(a) * 0.88);
-        leaf.rotation.set(-Math.PI / 2 + 0.42, a, 0.25);
-        pGrp.add(stem, leaf);
+        // Arched curved stem
+        const stemCurve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, stemH * 0.72, reach * 0.38),
+          new THREE.Vector3(0, stemH, reach)
+        );
+        const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 8, 0.036, 6, false), stemMat);
+        stemPivot.add(stem);
+
+        // Sculpted split-lobed heart leaf tilted outward from stem tip
+        const leaf = new THREE.Mesh(monsteraLeafGeo, leafMat);
+        const sc = 0.76 + (i % 3) * 0.12;
+        leaf.scale.setScalar(sc);
+        leaf.position.set(0, stemH, reach);
+        leaf.rotation.set(0.92 + (i % 2) * 0.18, 0, (i % 2 === 0 ? 1 : -1) * 0.1);
+        stemPivot.add(leaf);
+        pGrp.add(stemPivot);
       }
       return pGrp;
     };
 
-    for (const ang of [-1.95, -1.22, 1.22, 1.95]) {
+    // 2 front-facing Monsteras inside frustum (x ≈ ±10.6, r = 16.6) + 2 rear Monsteras
+    for (const ang of [-2.44, -1.18, 1.18, 2.44]) {
       const plant = buildMonstera();
-      const r = 21.2;
+      const r = 16.6;
       plant.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       sceneryGroup.add(plant);
     }
 
-    // Warm framed loft windows along the perimeter walls
-    const loftFrameMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.48 });
+    // Warm sunlit loft windows along the perimeter walls (r = 18.2)
+    const loftFrameMat = new THREE.MeshStandardMaterial({ color: '#4A3728', roughness: 0.5 });
     const loftGlassMat = new THREE.MeshStandardMaterial({
-      color: '#FDE68A',
-      emissive: '#F59E0B',
-      emissiveIntensity: 0.42,
-      roughness: 0.32,
+      color: '#FEF9C3',
+      emissive: '#FDE68A',
+      emissiveIntensity: 0.52,
+      roughness: 0.28,
     });
     for (const ang of [Math.PI, -Math.PI / 2, Math.PI / 2, 0]) {
       const wGrp = new THREE.Group();
@@ -495,24 +543,24 @@ function ConnectFour3DCanvas({
         bar.position.set(0, my, 0.04);
         wGrp.add(bar);
       }
-      const r = 25.4;
+      const r = 18.2;
       wGrp.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       wGrp.lookAt(0, FLOOR_Y, 0);
       sceneryGroup.add(wGrp);
     }
 
-    // Warm glowing overhead festoon string-light arc (Y = 9.5..11.2) gently twinkling in animate
+    // Warm glowing overhead festoon string-light arc (Y = 8.9..10.4) gently twinkling in animate
     const festoonBulbs: Array<{ mat: THREE.MeshStandardMaterial; phase: number }> = [];
-    const festoonWireMat = new THREE.MeshBasicMaterial({ color: '#1E293B' });
-    const bulbGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    const festoonWireMat = new THREE.MeshBasicMaterial({ color: '#4A3728' });
+    const bulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
     const festoonCount = 24;
-    const festoonR = 21.4;
+    const festoonR = 17.0;
     const festoonPts: THREE.Vector3[] = [];
     for (let i = 0; i <= festoonCount; i++) {
       const ang = (i / festoonCount) * Math.PI * 2;
-      // 4 gentle catenary swags dipping between Y = 9.5 and Y = 11.2
+      // 4 gentle catenary swags dipping between Y = 8.9 and Y = 10.4
       const swag = Math.abs(Math.sin(ang * 2));
-      const y = 9.5 + swag * 1.7;
+      const y = 8.9 + swag * 1.5;
       festoonPts.push(new THREE.Vector3(Math.sin(ang) * festoonR, y, Math.cos(ang) * festoonR));
       if (i < festoonCount) {
         const bMat = new THREE.MeshStandardMaterial({
@@ -522,7 +570,7 @@ function ConnectFour3DCanvas({
           roughness: 0.2,
         });
         const bulb = new THREE.Mesh(bulbGeo, bMat);
-        bulb.position.set(Math.sin(ang) * festoonR, y - 0.2, Math.cos(ang) * festoonR);
+        bulb.position.set(Math.sin(ang) * festoonR, y - 0.18, Math.cos(ang) * festoonR);
         sceneryGroup.add(bulb);
         festoonBulbs.push({ mat: bMat, phase: i * 0.72 });
       }
@@ -683,7 +731,7 @@ function ConnectFour3DCanvas({
     const discGeo = new THREE.CylinderGeometry(DISC_RADIUS, DISC_RADIUS, DISC_THICKNESS, 36);
     discGeo.rotateX(Math.PI / 2);
 
-    const innerRingGeo = new THREE.TorusGeometry(DISC_RADIUS * 0.68, 0.022, 10, 32);
+    const innerRingGeo = new THREE.TorusGeometry(DISC_RADIUS * 0.68, 0.016, 10, 32);
 
     const redMat = new THREE.MeshStandardMaterial({
       color: '#DC2626',
@@ -746,9 +794,9 @@ function ConnectFour3DCanvas({
     lastMoveGroup.add(lastFrontRim, lastBackRim);
     lastMoveGroup.visible = false;
 
-    // Floating ghost preview disc above hovered column
+    // Floating ghost preview disc above hovered column (lowered to +0.40 so never clipped by top edge / HUD)
     const ghostDisc = new THREE.Mesh(discGeo, ghostRedMat);
-    ghostDisc.position.set(0, FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.65, 0);
+    ghostDisc.position.set(0, FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.40, 0);
     ghostDisc.visible = false;
     scene.add(ghostDisc);
     ghostDiscRef.current = ghostDisc;
@@ -837,7 +885,7 @@ function ConnectFour3DCanvas({
       if (w > 0 && h > 0) {
         const aspect = w / h;
         camera.aspect = aspect;
-        camera.fov = aspect < 1 ? Math.min(68, 40 / Math.pow(aspect, 0.55)) : 40;
+        camera.fov = aspect < 1 ? Math.min(68, 43 / Math.pow(aspect, 0.55)) : 43;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = '100%';
@@ -877,9 +925,9 @@ function ConnectFour3DCanvas({
         entry.mesh.position.y = anim.startY + (anim.targetY - anim.startY) * p;
       });
 
-      // Gentle float on hover preview disc
+      // Gentle float on hover preview disc (centered at +0.40, clear of top HUD)
       if (ghostDisc.visible) {
-        ghostDisc.position.y = FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.62 + Math.sin(now * 0.0065) * 0.08;
+        ghostDisc.position.y = FRAME_BOTTOM_Y + FRAME_HEIGHT + 0.40 + Math.sin(now * 0.0065) * 0.05;
       }
 
       // Sync golden rim ring with last-dropped disc (hide while mid-drop so it lights up on arrival)
@@ -981,9 +1029,9 @@ function ConnectFour3DCanvas({
       body.receiveShadow = true;
 
       const frontRim = new THREE.Mesh(shared.innerRingGeo, mat);
-      frontRim.position.z = DISC_THICKNESS * 0.5;
+      frontRim.position.z = 0.072;
       const backRim = new THREE.Mesh(shared.innerRingGeo, mat);
-      backRim.position.z = -DISC_THICKNESS * 0.5;
+      backRim.position.z = -0.072;
 
       discGroup.add(body, frontRim, backRim);
       const shouldAnimate = !isInitialMount && moveCount > 0;

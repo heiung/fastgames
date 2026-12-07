@@ -260,12 +260,12 @@ export function Chess2DView({ room, mySeatIndex, onAction, onRematch }: Props) {
   }, [st.capturedByWhite, st.capturedByBlack]);
 
   return (
-    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#0E1626] shadow-xl">
+    <div className="relative h-[470px] sm:h-[620px] w-full overflow-hidden rounded-2xl border border-[#1e293b] bg-[#1B130E] shadow-xl">
       {/* FULL-SCREEN INTERACTIVE BOARD (3D Staunton OR 2D Classic) */}
       {viewMode === '3d' ? (
         <Suspense
           fallback={
-            <div className="flex h-full w-full items-center justify-center bg-[#0E1626] text-xs text-white">
+            <div className="flex h-full w-full items-center justify-center bg-[#1B130E] text-xs text-white">
               Đang khởi tạo bàn Cờ Vua 3D Staunton...
             </div>
           }

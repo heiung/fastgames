@@ -60,9 +60,14 @@ function buildTrenchcoatAgent(colorHex: string, name: string): {
   const group = new THREE.Group();
 
   const coatMat = new THREE.MeshStandardMaterial({
-    color: '#2B2F3A',
-    roughness: 0.78,
-    metalness: 0.06,
+    color: '#475569',
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const lapelMat = new THREE.MeshStandardMaterial({
+    color: '#64748B',
+    roughness: 0.62,
+    metalness: 0.1,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: colorHex || '#38BDF8',
@@ -74,8 +79,8 @@ function buildTrenchcoatAgent(colorHex: string, name: string): {
     roughness: 0.7,
   });
   const hatMat = new THREE.MeshStandardMaterial({
-    color: '#181B22',
-    roughness: 0.65,
+    color: '#27303F',
+    roughness: 0.6,
   });
 
   // Base pedestal ring (highlights active questioner / accused / selected)
@@ -113,13 +118,20 @@ function buildTrenchcoatAgent(colorHex: string, name: string): {
   torso.castShadow = true;
   group.add(torso);
 
-  // Raised noir collar
+  // Raised noir collar & sharp lighter lapels
   const collar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.31, 0.22, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5),
-    coatMat
+    lapelMat
   );
   collar.position.y = 1.08;
   group.add(collar);
+
+  for (const sx of [-1, 1]) {
+    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.07), lapelMat);
+    lapel.position.set(sx * 0.12, 0.82, 0.32);
+    lapel.rotation.z = sx * 0.22;
+    group.add(lapel);
+  }
 
   // Colored agent tie / scarf lapel
   const tie = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.08), accentMat);
@@ -350,8 +362,8 @@ export function Spyfall3DView({
 
   const resetCamera = useCallback(() => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 9.6, 11.4);
-    controlsRef.current.target.set(0, 0.9, 0);
+    cameraRef.current.position.set(0, 6.2, 11.8);
+    controlsRef.current.target.set(0, 1.25, -0.8);
     controlsRef.current.update();
   }, []);
 
@@ -387,27 +399,27 @@ export function Spyfall3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#090E1A');
-    scene.fog = new THREE.Fog('#090E1A', 22, 56);
+    scene.fog = new THREE.Fog('#090E1A', 26, 62);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
-    camera.position.set(0, 9.6, 11.4);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 165);
+    camera.position.set(0, 6.2, 11.8);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0.9, 0);
+    controls.target.set(0, 1.25, -0.8);
     controls.minDistance = 6.5;
-    controls.maxDistance = 19;
+    controls.maxDistance = 13.8;
     controls.maxPolarAngle = Math.PI / 2.15;
     controls.minPolarAngle = 0.25;
     controls.update();
     controlsRef.current = controls;
 
-    // Noir room lighting
-    const hemi = new THREE.HemisphereLight('#94A3B8', '#0F172A', 0.55);
+    // Noir room lighting (boosted hemi 0.85 so un-spotlighted agents keep crisp noir silhouettes)
+    const hemi = new THREE.HemisphereLight('#CBD5E1', '#1E293B', 0.85);
     scene.add(hemi);
 
     const rimBlue = new THREE.DirectionalLight('#38BDF8', 0.55);
@@ -477,8 +489,8 @@ export function Spyfall3DView({
     beamCone.position.set(0, 5.2, 0);
     scene.add(beamCone);
 
-    // Room floor (widened to r = 32 with dark walnut herringbone parquet)
-    const parquetTex = createParquetTexture('#2A1E17', '#17100C', 9);
+    // Room floor (warm walnut herringbone parquet, r = 32)
+    const parquetTex = createParquetTexture('#4E3320', '#352012', 9);
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(32, 64),
       new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.78, metalness: 0.06 })
@@ -494,10 +506,10 @@ export function Spyfall3DView({
     // Moody noir sky dome
     sceneryGroup.add(createSkyDomeMesh('#050811', '#0D1528', '#17223B', 82));
 
-    // Vintage Crimson Oriental Rug beneath round table & agents (r = 6.3 at Y = 0.008)
+    // Vintage Crimson Oriental Rug beneath round table & agents (r = 6.4 at Y = 0.008)
     const rugTex = createOrientalRugTexture('#6B1818', '#CA8A04', '#0F172A');
     const orientalRug = new THREE.Mesh(
-      new THREE.CircleGeometry(6.3, 64),
+      new THREE.CircleGeometry(6.4, 64),
       new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92 })
     );
     orientalRug.rotation.x = -Math.PI / 2;
@@ -505,21 +517,21 @@ export function Spyfall3DView({
     orientalRug.receiveShadow = true;
     sceneryGroup.add(orientalRug);
 
-    // Outer Noir Office (r = 21.5..28, strictly outside maxDistance = 19, castShadow = false)
+    // Outer Noir Office (r = 15.2..16.8, strictly outside maxDistance = 13.8, castShadow = false)
     const noirWallMat = new THREE.MeshStandardMaterial({
-      color: '#171E2E',
-      roughness: 0.88,
+      color: '#20293D',
+      roughness: 0.86,
       side: THREE.BackSide,
     });
     const wainscotMat = new THREE.MeshStandardMaterial({
-      color: '#2A1A10',
-      roughness: 0.62,
+      color: '#3E2618',
+      roughness: 0.6,
       side: THREE.BackSide,
     });
-    const officeWoodMat = new THREE.MeshStandardMaterial({ color: '#3B2314', roughness: 0.56 });
+    const officeWoodMat = new THREE.MeshStandardMaterial({ color: '#4F301C', roughness: 0.54 });
     const steelFileMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.45,
+      color: '#3B4A60',
+      roughness: 0.44,
       metalness: 0.62,
     });
     const noirBrassMat = new THREE.MeshStandardMaterial({
@@ -528,69 +540,69 @@ export function Spyfall3DView({
       metalness: 0.78,
     });
 
-    // Cylindrical safe-house upper plaster wall + wooden wainscoting lower band (r = 24.4)
+    // Cylindrical safe-house upper plaster wall + wooden wainscoting lower band (r = 16.8)
     const upperWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(24.4, 24.4, 10.4, 20, 1, true),
+      new THREE.CylinderGeometry(16.8, 16.8, 9.6, 24, 1, true),
       noirWallMat
     );
-    upperWall.position.y = 7.4;
+    upperWall.position.y = 7.0;
     const lowerWainscot = new THREE.Mesh(
-      new THREE.CylinderGeometry(24.25, 24.25, 2.4, 20, 1, true),
+      new THREE.CylinderGeometry(16.68, 16.68, 2.3, 24, 1, true),
       wainscotMat
     );
-    lowerWainscot.position.y = 1.2;
+    lowerWainscot.position.y = 1.15;
     sceneryGroup.add(upperWall, lowerWainscot);
 
-    // Structural pilasters around the office wall
+    // Structural pilasters around the office wall (r = 16.45)
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2 + Math.PI / 10;
-      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.95, 12.6, 0.85), officeWoodMat);
-      pilaster.position.set(Math.cos(ang) * 23.9, 6.3, Math.sin(ang) * 23.9);
-      pilaster.lookAt(0, 6.3, 0);
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.85, 11.8, 0.75), officeWoodMat);
+      pilaster.position.set(Math.cos(ang) * 16.45, 5.9, Math.sin(ang) * 16.45);
+      pilaster.lookAt(0, 5.9, 0);
       sceneryGroup.add(pilaster);
     }
 
-    // Tall Backlit Venetian-Blind Noir Windows (center rear + left & right walls)
+    // Tall Backlit Venetian-Blind Noir Windows (r = 15.8..16.4, center rear + left & right walls)
     const blindGlowMat = new THREE.MeshStandardMaterial({
       color: '#93C5FD',
       emissive: '#38BDF8',
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.9,
       roughness: 0.3,
     });
     const blindSlatMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.7 });
     const windowCoords: Array<[number, number, number]> = [
-      [0, 5.2, -23.3],
-      [-22.6, 5.2, -6.0],
-      [22.6, 5.2, -6.0],
+      [0, 4.4, -16.1],
+      [-15.4, 4.4, -4.4],
+      [15.4, 4.4, -4.4],
     ];
     for (const [wx, wy, wz] of windowCoords) {
       const win = new THREE.Group();
       win.position.set(wx, wy, wz);
       win.lookAt(0, wy, 0);
 
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(4.9, 7.2, 0.36), officeWoodMat);
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 6.6), blindGlowMat);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 6.4, 0.34), officeWoodMat);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.85, 5.85), blindGlowMat);
       pane.position.z = 0.2;
       win.add(frame, pane);
 
       // Horizontal venetian blind slats casting iconic noir stripes
-      for (let s = 0; s < 14; s++) {
-        const slat = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 0.16), blindSlatMat);
-        slat.position.set(0, -3.0 + s * 0.46, 0.28);
+      for (let s = 0; s < 13; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.13, 0.15), blindSlatMat);
+        slat.position.set(0, -2.65 + s * 0.44, 0.27);
         slat.rotation.x = 0.35;
         win.add(slat);
       }
       sceneryGroup.add(win);
     }
 
-    // Conspiracy Evidence Pinboard (cork board with pinned paper notes & red yarn lines)
+    // Conspiracy Evidence Pinboard at (-6.2, 3.0, -15.2)
     const pinboard = new THREE.Group();
-    pinboard.position.set(-8.6, 3.8, -21.2);
-    pinboard.lookAt(0, 3.8, 0);
+    pinboard.position.set(-6.2, 3.0, -15.2);
+    pinboard.lookAt(0, 3.0, 0);
 
-    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(6.0, 3.8, 0.24), officeWoodMat);
-    const corkMat = new THREE.MeshStandardMaterial({ color: '#8C5B32', roughness: 0.92 });
-    const corkBack = new THREE.Mesh(new THREE.BoxGeometry(5.55, 3.35, 0.28), corkMat);
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 0.24), officeWoodMat);
+    const corkMat = new THREE.MeshStandardMaterial({ color: '#9C683B', roughness: 0.9 });
+    const corkBack = new THREE.Mesh(new THREE.BoxGeometry(5.18, 3.18, 0.28), corkMat);
     pinboard.add(boardFrame, corkBack);
 
     const noteMat = new THREE.MeshStandardMaterial({ color: '#FEF3C7', roughness: 0.85 });
@@ -601,15 +613,15 @@ export function Spyfall3DView({
       emissiveIntensity: 0.45,
     });
     const noteCoords: Array<[number, number, number, number]> = [
-      [-2.05, 0.95, 0.86, 0.64],
-      [-0.85, 1.05, 0.72, 0.88],
-      [0.45, 0.92, 0.92, 0.62],
-      [1.85, 0.98, 0.76, 0.82],
-      [-1.75, -0.15, 0.78, 0.72],
-      [-0.15, 0.02, 1.02, 0.76],
-      [1.45, -0.12, 0.82, 0.68],
-      [-1.1, -1.05, 0.94, 0.62],
-      [0.85, -1.02, 0.84, 0.64],
+      [-1.9, 0.9, 0.82, 0.6],
+      [-0.8, 0.98, 0.68, 0.82],
+      [0.42, 0.88, 0.86, 0.58],
+      [1.72, 0.92, 0.72, 0.78],
+      [-1.62, -0.14, 0.74, 0.68],
+      [-0.14, 0.02, 0.96, 0.72],
+      [1.36, -0.1, 0.78, 0.64],
+      [-1.02, -0.98, 0.88, 0.58],
+      [0.8, -0.95, 0.8, 0.6],
     ];
     noteCoords.forEach(([nx, ny, nw, nh], idx) => {
       const card = new THREE.Mesh(
@@ -653,32 +665,32 @@ export function Spyfall3DView({
     pinboard.add(yarnLines);
     sceneryGroup.add(pinboard);
 
-    // Reel-to-Reel Wiretap Recorder on a Vintage Detective Desk (8.6, 0, -20.6)
+    // Reel-to-Reel Wiretap Recorder on a Vintage Detective Desk at (6.4, 0, -14.8)
     const wiretapDesk = new THREE.Group();
-    wiretapDesk.position.set(8.6, 0, -20.6);
+    wiretapDesk.position.set(6.4, 0, -14.8);
     wiretapDesk.lookAt(0, 0, 0);
 
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 2.2), officeWoodMat);
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.2, 2.1), officeWoodMat);
     deskTop.position.y = 2.05;
     wiretapDesk.add(deskTop);
-    for (const dx of [-1.65, 1.65]) {
-      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.0, 1.95), officeWoodMat);
+    for (const dx of [-1.55, 1.55]) {
+      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.0, 1.85), officeWoodMat);
       pedestal.position.set(dx, 1.0, 0);
       wiretapDesk.add(pedestal);
     }
 
     // Brushed-steel reel-to-reel wiretap chassis atop desk
-    const deckChassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.05, 1.15), steelFileMat);
+    const deckChassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.05, 1.1), steelFileMat);
     deckChassis.position.set(-0.25, 2.68, 0);
     const vuMeter = new THREE.Mesh(
       new THREE.BoxGeometry(0.75, 0.24, 0.08),
       new THREE.MeshStandardMaterial({
         color: '#FEF08A',
         emissive: '#F59E0B',
-        emissiveIntensity: 0.9,
+        emissiveIntensity: 0.95,
       })
     );
-    vuMeter.position.set(-0.25, 2.52, 0.58);
+    vuMeter.position.set(-0.25, 2.52, 0.56);
     wiretapDesk.add(deckChassis, vuMeter);
 
     // Spinning wiretap tape reels
@@ -691,7 +703,7 @@ export function Spyfall3DView({
     const tapeBlackMat = new THREE.MeshStandardMaterial({ color: '#09090B', roughness: 0.55 });
     for (const rx of [-0.82, 0.32]) {
       const reel = new THREE.Group();
-      reel.position.set(rx, 3.02, 0.64);
+      reel.position.set(rx, 3.02, 0.62);
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.07, 18), chromeMat);
       wheel.rotation.x = Math.PI / 2;
       const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.09, 14), tapeBlackMat);
@@ -704,22 +716,22 @@ export function Spyfall3DView({
 
     // Vintage desk microphone beside wiretap recorder
     const micBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 12), steelFileMat);
-    micBase.position.set(1.42, 2.19, 0.25);
+    micBase.position.set(1.38, 2.19, 0.25);
     const micStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 8), chromeMat);
-    micStem.position.set(1.42, 2.44, 0.25);
+    micStem.position.set(1.38, 2.44, 0.25);
     const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), chromeMat);
-    micHead.position.set(1.42, 2.72, 0.25);
+    micHead.position.set(1.38, 2.72, 0.25);
     wiretapDesk.add(micBase, micStem, micHead);
     sceneryGroup.add(wiretapDesk);
 
-    // Tall metal filing cabinets flanking the safe-house (r = 22.4..23.2)
+    // Tall metal filing cabinets flanking the safe-house (r = 15.8..16.2)
     const fileCabinets: Array<[number, number]> = [
-      [-16.8, -15.4],
-      [-15.4, -16.8],
-      [15.4, -16.8],
-      [16.8, -15.4],
-      [-21.8, 5.2],
-      [21.8, 5.2],
+      [10.4, -12.0],
+      [11.7, -10.7],
+      [-14.6, 5.4],
+      [14.6, 5.4],
+      [-11.2, 11.4],
+      [11.2, 11.4],
     ];
     for (const [fx, fz] of fileCabinets) {
       const cab = new THREE.Group();
@@ -736,9 +748,9 @@ export function Spyfall3DView({
       sceneryGroup.add(cab);
     }
 
-    // Vintage Coat Stand with Noir Fedora Silhouette (-13.6, 0, -17.8)
+    // Vintage Coat Stand with Noir Fedora Silhouette at (-9.8, 0, -12.6)
     const coatStand = new THREE.Group();
-    coatStand.position.set(-13.6, 0, -17.8);
+    coatStand.position.set(-9.8, 0, -12.6);
     const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.1, 10), officeWoodMat);
     standPole.position.y = 2.55;
     coatStand.add(standPole);
@@ -752,11 +764,11 @@ export function Spyfall3DView({
     }
     const drapedCoat = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.62, 2.7, 12),
-      new THREE.MeshStandardMaterial({ color: '#1E2430', roughness: 0.85 })
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 })
     );
     drapedCoat.position.set(0.18, 2.7, 0.08);
     drapedCoat.rotation.z = -0.06;
-    const fedoraMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.7 });
+    const fedoraMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.65 });
     const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.06, 18), fedoraMat);
     hatBrim.position.set(0, 5.15, 0);
     hatBrim.rotation.z = 0.18;
@@ -836,11 +848,11 @@ export function Spyfall3DView({
       built.hitMesh.userData = { playerId: p.playerId };
       scene.add(built.group);
 
-      // Low-back leather swivel chair tucked cleanly behind each agent (backrest <= 1.15)
-      const seat = createSeatProp('swivel-chair', '#3B2314');
-      seat.position.set(Math.cos(angle) * 5.15, 0, Math.sin(angle) * 5.15);
+      // Low-back leather swivel chair placed at r = 5.58 (seats r in [5.16, 6.00], cleanly behind trenchcoat 5.06 & rings)
+      const seat = createSeatProp('swivel-chair', '#4A2C1A');
+      seat.position.set(Math.cos(angle) * 5.58, 0, Math.sin(angle) * 5.58);
       seat.lookAt(0, 0, 0);
-      seat.scale.set(0.92, 0.82, 0.92);
+      seat.scale.set(0.9, 0.82, 0.9);
       sceneryGroup.add(seat);
 
       hitTargets.push(built.hitMesh);
@@ -909,11 +921,13 @@ export function Spyfall3DView({
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver immediate render
+    // ResizeObserver immediate render with portrait FOV scaling
     const resize = () => {
       const w = Math.max(container.clientWidth, 280);
       const h = Math.max(container.clientHeight, 280);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';

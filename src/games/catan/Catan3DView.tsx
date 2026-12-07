@@ -184,6 +184,74 @@ function createNumberDiscTexture(num: number): THREE.CanvasTexture {
   return tex;
 }
 
+function createOceanRippleTexture(repeat = 10): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Sunlit Mediterranean azure base
+  ctx.fillStyle = '#0284C7';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft seamless caustic cells & deeper azure swells
+  for (let i = 0; i < 42; i++) {
+    const a = (i * 137.5 * Math.PI) / 180;
+    const cx = ((Math.sin(a * 1.7 + i) * 0.5 + 0.5) * 512) % 512;
+    const cy = ((Math.cos(a * 1.3 + i * 2) * 0.5 + 0.5) * 512) % 512;
+    const rx = 38 + (i % 5) * 14;
+    const ry = 18 + (i % 4) * 9;
+    const isLight = i % 2 === 0;
+    for (const ox of [-512, 0, 512]) {
+      for (const oy of [-512, 0, 512]) {
+        const px = cx + ox;
+        const py = cy + oy;
+        if (px < -rx || px > 512 + rx || py < -ry || py > 512 + ry) continue;
+        const grad = ctx.createRadialGradient(px, py, 2, px, py, rx);
+        if (isLight) {
+          grad.addColorStop(0, 'rgba(186, 230, 253, 0.24)');
+          grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.12)');
+          grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(3, 105, 161, 0.28)');
+          grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+        }
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(0.28);
+        ctx.scale(1, ry / rx);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Subtle sunlit wave crest ripples
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
+  ctx.lineWidth = 2.5;
+  for (let row = 0; row < 16; row++) {
+    const baseY = row * 32 + 12;
+    ctx.beginPath();
+    for (let x = 0; x <= 512; x += 16) {
+      const y = baseY + Math.sin((x / 512) * Math.PI * 4 + row * 1.1) * 5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createTerrainProps(terrain: CatanTerrain, hexId: number): THREE.Group {
   const g = new THREE.Group();
   const seed = hexId * 37 + 11;
@@ -223,10 +291,11 @@ function createTerrainProps(terrain: CatanTerrain, hexId: number): THREE.Group {
   } else if (terrain === 'ore') {
     const rockMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.85, flatShading: true });
     const snowMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.65 });
+    // Inner edges strictly >= 0.467 from center (zero clipping of r = 0.42 number disc)
     const peaks: Array<[number, number, number, number]> = [
-      [-0.58, -0.35, 0.42, 0.72],
-      [0.54, -0.22, 0.36, 0.62],
-      [0.05, 0.64, 0.34, 0.52],
+      [-0.68, -0.44, 0.30, 0.72],
+      [0.70, -0.26, 0.28, 0.62],
+      [0.06, 0.76, 0.28, 0.54],
     ];
     peaks.forEach(([px, pz, rad, h]) => {
       const peak = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 5), rockMat);
@@ -243,20 +312,21 @@ function createTerrainProps(terrain: CatanTerrain, hexId: number): THREE.Group {
   } else if (terrain === 'brick') {
     const clayMat = new THREE.MeshStandardMaterial({ color: '#C2410C', roughness: 0.85 });
     const brickMat = new THREE.MeshStandardMaterial({ color: '#9A3412', roughness: 0.8 });
+    // Inner edges strictly >= 0.498 from center (zero clipping of r = 0.42 number disc)
     const hills: Array<[number, number, number]> = [
-      [-0.58, -0.32, 0.34],
-      [0.55, 0.38, 0.32],
-      [0.42, -0.52, 0.24],
+      [-0.68, -0.40, 0.26],
+      [0.66, 0.46, 0.25],
+      [0.48, -0.62, 0.22],
     ];
     hills.forEach(([hx, hz, r]) => {
       const mound = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), clayMat);
       mound.position.set(hx, 0, hz);
-      mound.scale.set(1.2, 0.72, 1);
+      mound.scale.set(1.12, 0.72, 1);
       mound.castShadow = true;
       g.add(mound);
     });
-    const stack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.16), brickMat);
-    stack.position.set(-0.48, 0.07, 0.48);
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.16), brickMat);
+    stack.position.set(-0.56, 0.07, 0.58);
     stack.rotation.y = 0.4;
     stack.castShadow = true;
     g.add(stack);
@@ -371,7 +441,7 @@ function createRobberMesh(): THREE.Group {
   const mat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.32, metalness: 0.35 });
   const ringMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.4, metalness: 0.2 });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 16), mat);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.23, 0.12, 16), mat);
   base.position.y = 0.06;
   base.castShadow = true;
   g.add(base);
@@ -764,19 +834,19 @@ export function Catan3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#38BDF8');
-    scene.fog = new THREE.Fog('#BAE6FD', 38, 96);
+    scene.fog = new THREE.Fog('#BAE6FD', 32, 86);
 
-    const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.1, 200);
-    camera.position.set(0, 12.8, 12.4);
+    const camera = new THREE.PerspectiveCamera(46, 16 / 10, 0.1, 200);
+    camera.position.set(0, 8.8, 14.2);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0, 0.4);
+    controls.target.set(0, 0.15, -0.1);
     controls.minDistance = 7.5;
-    controls.maxDistance = 24;
-    controls.maxPolarAngle = Math.PI / 2.25;
+    controls.maxDistance = 19.2;
+    controls.maxPolarAngle = Math.PI / 2.22;
     controls.minPolarAngle = 0.25;
     controlsRef.current = controls;
 
@@ -806,13 +876,15 @@ export function Catan3DView({
     rim.position.set(-10, 6, -10);
     scene.add(rim);
 
-    // Wide shimmering sunlit sea plane (r = 62)
+    // Wide shimmering sunlit sea plane with procedural caustic/ripple texture (r = 62, top at Y = -0.150)
+    const oceanTex = createOceanRippleTexture(10);
     const ocean = new THREE.Mesh(
       new THREE.CylinderGeometry(62, 62, 0.4, 64),
       new THREE.MeshStandardMaterial({
-        color: '#0284C7',
-        roughness: 0.22,
-        metalness: 0.22,
+        map: oceanTex,
+        color: '#E0F2FE',
+        roughness: 0.26,
+        metalness: 0.18,
       })
     );
     ocean.position.y = -0.35;
@@ -877,27 +949,27 @@ export function Catan3DView({
     });
     const compassGroup = new THREE.Group();
     compassGroup.position.y = -0.132;
-    const compassOuter = new THREE.Mesh(new THREE.RingGeometry(22.7, 23.05, 80), compassMat);
+    const compassOuter = new THREE.Mesh(new THREE.RingGeometry(16.9, 17.2, 80), compassMat);
     compassOuter.rotation.x = -Math.PI / 2;
-    const compassInner = new THREE.Mesh(new THREE.RingGeometry(22.15, 22.3, 80), compassMat);
+    const compassInner = new THREE.Mesh(new THREE.RingGeometry(16.4, 16.52, 80), compassMat);
     compassInner.rotation.x = -Math.PI / 2;
     compassGroup.add(compassOuter, compassInner);
     for (let i = 0; i < 16; i++) {
       const ang = (i / 16) * Math.PI * 2;
       const isCardinal = i % 4 === 0;
       const isIntercardinal = i % 2 === 0;
-      const tickLen = isCardinal ? 1.85 : isIntercardinal ? 1.15 : 0.55;
-      const tickW = isCardinal ? 0.36 : 0.18;
+      const tickLen = isCardinal ? 1.45 : isIntercardinal ? 0.92 : 0.45;
+      const tickW = isCardinal ? 0.3 : 0.15;
       const tick = new THREE.Mesh(new THREE.PlaneGeometry(tickW, tickLen), compassMat);
       tick.rotation.x = -Math.PI / 2;
       tick.rotation.z = -ang;
-      const tr = 23.05 + tickLen * 0.52;
+      const tr = 17.2 + tickLen * 0.52;
       tick.position.set(Math.sin(ang) * tr, 0.002, Math.cos(ang) * tr);
       compassGroup.add(tick);
     }
     sceneryGroup.add(compassGroup);
 
-    // Mid-sea trade lanes (r = 13.5 and r = 14.9, cleanly clearing island & dice tray at (6.9, 4.6))
+    // Mid-sea trade lanes (r = 10.6 and r = 11.8, cleanly clearing island & dice pontoon at (6.9, 4.6))
     const caravelConfigs: Array<{
       mesh: THREE.Group;
       radius: number;
@@ -907,7 +979,7 @@ export function Catan3DView({
     }> = [];
 
     const redCaravel = createSailingCaravel('#DC2626');
-    redCaravel.scale.setScalar(0.82);
+    redCaravel.scale.setScalar(0.84);
     const redWake = new THREE.Mesh(
       new THREE.RingGeometry(0.65, 0.95, 20),
       new THREE.MeshBasicMaterial({
@@ -924,14 +996,14 @@ export function Catan3DView({
     sceneryGroup.add(redCaravel);
     caravelConfigs.push({
       mesh: redCaravel,
-      radius: 13.5,
-      speed: 0.085,
-      phase: -2.1,
+      radius: 10.6,
+      speed: 0.095,
+      phase: -2.25,
       bobPhase: 0,
     });
 
     const blueCaravel = createSailingCaravel('#2563EB');
-    blueCaravel.scale.setScalar(0.86);
+    blueCaravel.scale.setScalar(0.88);
     const blueWake = new THREE.Mesh(
       new THREE.RingGeometry(0.68, 1.0, 20),
       new THREE.MeshBasicMaterial({
@@ -948,24 +1020,24 @@ export function Catan3DView({
     sceneryGroup.add(blueCaravel);
     caravelConfigs.push({
       mesh: blueCaravel,
-      radius: 14.9,
-      speed: -0.072,
-      phase: 1.15,
+      radius: 11.8,
+      speed: -0.078,
+      phase: -0.78,
       bobPhase: 2.1,
     });
 
-    // Outer Archipelago Horizon (r = 27.5..42, strictly outside maxDistance + 2.5 = 26.5)
-    // 1. Coastal Lighthouse perched on a rocky promontory at (-24, -0.25, -20) (r = 31.2)
+    // Outer Archipelago Horizon (r = 21.0..24.0, strictly outside maxDistance = 19.2 & visible on load!)
+    // 1. Coastal Lighthouse perched on a rocky promontory at (-16.5, -0.25, -14.5) (r = 21.97)
     const { group: lighthouseGroup, beamGroup: lighthouseBeam } = createCoastalLighthouse();
-    lighthouseGroup.position.set(-24, -0.25, -20);
-    lighthouseGroup.scale.setScalar(1.18);
+    lighthouseGroup.position.set(-16.5, -0.25, -14.5);
+    lighthouseGroup.scale.setScalar(1.08);
     const lhShelf = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.4, 4.4, 0.9, 12),
+      new THREE.CylinderGeometry(3.2, 4.1, 0.9, 12),
       new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9, flatShading: true })
     );
     lhShelf.position.y = 0.25;
     const lhSurf = new THREE.Mesh(
-      new THREE.RingGeometry(4.2, 4.85, 24),
+      new THREE.RingGeometry(4.0, 4.65, 24),
       new THREE.MeshBasicMaterial({
         color: '#E0F2FE',
         transparent: true,
@@ -979,7 +1051,7 @@ export function Catan3DView({
     lighthouseGroup.add(lhShelf, lhSurf);
     sceneryGroup.add(lighthouseGroup);
 
-    // 2. Four sculpted coastal emerald/volcanic sea-stack islets (r = 33..36)
+    // 2. Four sculpted multi-tiered rocky crag islets with grounded coastal pines (r = 21.0..24.0)
     const volcanicRockMat = new THREE.MeshStandardMaterial({
       color: '#475569',
       roughness: 0.9,
@@ -1001,7 +1073,9 @@ export function Catan3DView({
       flatShading: true,
     });
     const sandShoreMat = new THREE.MeshStandardMaterial({ color: '#E9D5A1', roughness: 0.9 });
+    const pineTrunkMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.9 });
     const pineLeafMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.8 });
+    const pineLeafHiMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.78 });
     const isletFoamMat = new THREE.MeshBasicMaterial({
       color: '#E0F2FE',
       transparent: true,
@@ -1018,10 +1092,10 @@ export function Catan3DView({
       volcanic: boolean;
       rotY: number;
     }> = [
-      { x: 26, z: -22, baseR: 5.4, peakH: 6.4, volcanic: true, rotY: 0.5 },
-      { x: 28, z: 19, baseR: 5.8, peakH: 4.5, volcanic: false, rotY: 1.9 },
-      { x: -26, z: 21, baseR: 4.8, peakH: 6.8, volcanic: true, rotY: 3.4 },
-      { x: 4, z: -35, baseR: 6.4, peakH: 7.6, volcanic: false, rotY: 4.8 },
+      { x: 16.5, z: -15.5, baseR: 4.6, peakH: 4.9, volcanic: true, rotY: 0.5 },
+      { x: 2.0, z: -23.5, baseR: 5.2, peakH: 5.4, volcanic: false, rotY: 4.8 },
+      { x: 18.5, z: 12.5, baseR: 4.5, peakH: 3.8, volcanic: false, rotY: 1.9 },
+      { x: -18.5, z: 12.0, baseR: 4.3, peakH: 4.8, volcanic: true, rotY: 3.4 },
     ];
 
     for (const spec of isletSpecs) {
@@ -1043,46 +1117,73 @@ export function Catan3DView({
       shoal.position.y = 0.35;
       islet.add(surf, shoal);
 
-      // Main terraced emerald or volcanic basalt crag
-      const mainPeak = new THREE.Mesh(
-        new THREE.ConeGeometry(spec.baseR * 0.72, spec.peakH, 7),
-        spec.volcanic ? darkBasaltMat : volcanicRockMat
+      // Multi-tiered sculpted rocky crags (DodecahedronGeometry instead of sharp cones)
+      const cragMat = spec.volcanic ? darkBasaltMat : volcanicRockMat;
+      const baseCrag = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(spec.baseR * 0.62, 1),
+        cragMat
       );
-      mainPeak.position.set(0, spec.peakH * 0.48, 0);
-      const sideCrag = new THREE.Mesh(
-        new THREE.ConeGeometry(spec.baseR * 0.44, spec.peakH * 0.65, 6),
+      baseCrag.scale.set(1.15, 0.68, 1.02);
+      baseCrag.position.set(-spec.baseR * 0.08, spec.peakH * 0.28, -spec.baseR * 0.06);
+
+      const midCrag = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(spec.baseR * 0.44, 0),
         volcanicRockMat
       );
-      sideCrag.position.set(spec.baseR * 0.42, spec.peakH * 0.3, spec.baseR * 0.18);
-      islet.add(mainPeak, sideCrag);
+      midCrag.scale.set(1.05, 0.95, 0.92);
+      midCrag.position.set(spec.baseR * 0.28, spec.peakH * 0.46, spec.baseR * 0.14);
+      midCrag.rotation.set(0.25, 0.7, -0.18);
 
-      // Emerald turf terrace & lush coastal pines
+      const summitCrag = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(spec.baseR * 0.32, 0),
+        cragMat
+      );
+      summitCrag.scale.set(0.95, 1.18, 0.88);
+      summitCrag.position.set(-spec.baseR * 0.06, spec.peakH * 0.66, -spec.baseR * 0.04);
+      summitCrag.rotation.set(-0.15, 1.2, 0.2);
+      islet.add(baseCrag, midCrag, summitCrag);
+
+      // Emerald turf terrace resting smoothly across the lower shoulder
       const turf = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(spec.baseR * 0.52, 1),
+        new THREE.DodecahedronGeometry(spec.baseR * 0.54, 1),
         spec.volcanic ? emeraldGrassMat : brightMeadowMat
       );
-      turf.scale.set(1.25, 0.42, 1.15);
-      turf.position.set(-spec.baseR * 0.16, 1.25, spec.baseR * 0.22);
+      turf.scale.set(1.28, 0.42, 1.18);
+      turf.position.set(0, 1.05, 0);
       islet.add(turf);
 
+      // Grounded coastal pines with brown wooden trunks rooted firmly into the turf
       for (let tIdx = 0; tIdx < 4; tIdx++) {
-        const ta = (tIdx / 4) * Math.PI * 2 + 0.4;
-        const tree = new THREE.Mesh(
-          new THREE.ConeGeometry(0.55 + (tIdx % 2) * 0.15, 1.7 + (tIdx % 2) * 0.4, 6),
+        const ta = (tIdx / 4) * Math.PI * 2 + 0.45;
+        const tx = Math.cos(ta) * spec.baseR * 0.44;
+        const tz = Math.sin(ta) * spec.baseR * 0.44;
+        const scaleH = 1 + (tIdx % 2) * 0.2;
+
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.16, 0.76 * scaleH, 6),
+          pineTrunkMat
+        );
+        trunk.position.set(tx, 1.18 + 0.22 * scaleH, tz);
+
+        const lowerCrown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.56 + (tIdx % 2) * 0.12, 1.35 * scaleH, 6),
           pineLeafMat
         );
-        tree.position.set(
-          Math.cos(ta) * spec.baseR * 0.46,
-          1.75,
-          Math.sin(ta) * spec.baseR * 0.46
+        lowerCrown.position.set(tx, 1.65 + 0.55 * scaleH, tz);
+
+        const upperCrown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.38 + (tIdx % 2) * 0.08, 1.05 * scaleH, 6),
+          pineLeafHiMat
         );
-        islet.add(tree);
+        upperCrown.position.set(tx, 2.25 + 0.72 * scaleH, tz);
+
+        islet.add(trunk, lowerCrown, upperCrown);
       }
 
       sceneryGroup.add(islet);
     }
 
-    // 3. Five fluffy low-poly clouds drifting slowly high overhead (Y = 14..18)
+    // 3. Five fluffy low-poly clouds drifting slowly across the upper sky (Y = 6.2..8.2, r = 19..24)
     const cloudConfigs: Array<{
       mesh: THREE.Group;
       radius: number;
@@ -1091,11 +1192,11 @@ export function Catan3DView({
       speed: number;
     }> = [];
     const cloudDefs: Array<[number, number, number, number, number]> = [
-      [34, 15.2, 0.4, 0.016, 2.1],
-      [40, 16.8, 1.7, 0.012, 2.5],
-      [31, 14.5, 2.9, 0.019, 1.8],
-      [43, 17.6, 4.3, 0.011, 2.7],
-      [36, 15.8, 5.5, 0.015, 2.0],
+      [19.5, 6.4, -2.4, 0.016, 1.55],
+      [22.5, 7.6, -1.65, 0.012, 1.85],
+      [20.0, 6.8, -0.85, 0.018, 1.45],
+      [23.8, 8.1, 1.2, 0.011, 1.9],
+      [21.2, 7.1, 3.6, 0.014, 1.6],
     ];
     for (const [radius, height, angle, speed, scale] of cloudDefs) {
       const cloud = createLowPolyCloud(scale);
@@ -1104,7 +1205,7 @@ export function Catan3DView({
       cloudConfigs.push({ mesh: cloud, radius, height, angle, speed });
     }
 
-    // 4. Six circling white seagull V-wings high over the sea
+    // 4. Six circling white seagull V-wings soaring over the archipelago (Y = 5.0..6.8, r = 13.5..17.5)
     const gullMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', side: THREE.DoubleSide });
     const gullWingGeo = new THREE.BoxGeometry(0.52, 0.04, 0.16);
     const seagullConfigs: Array<{
@@ -1129,8 +1230,8 @@ export function Catan3DView({
         group: gull,
         leftWing,
         rightWing,
-        radius: 17.5 + (i % 3) * 4.2,
-        height: 9.8 + (i % 3) * 1.4,
+        radius: 13.5 + (i % 3) * 2.0,
+        height: 5.0 + (i % 3) * 0.9,
         speed: (i % 2 === 0 ? 1 : -1) * (0.22 + i * 0.02),
         phase: (i / 6) * Math.PI * 2,
       });
@@ -1138,19 +1239,71 @@ export function Catan3DView({
 
     scene.add(sceneryGroup);
 
-    // Wooden dice tray floating to bottom-right of island (clickable when canRoll)
+    // Grounded wooden pontoon dice tray to bottom-right of island (clickable when canRoll)
     const woodTex = createWoodTexture('#78350F', '#451A03', 1, 31);
+    const trayWoodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.5 });
+    const trayRimMat = new THREE.MeshStandardMaterial({ color: '#5C240E', roughness: 0.48 });
+    const pontoonMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.72 });
     const trayGroup = new THREE.Group();
-    trayGroup.position.set(6.9, 0.02, 4.6);
+    trayGroup.position.set(6.9, -0.02, 4.6);
     trayGroup.rotation.y = -0.35;
     trayGroup.userData = { kind: 'diceTray', id: 0 };
-    const trayBase = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.16, 1.45),
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.5 })
-    );
+
+    const trayBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 1.45), trayWoodMat);
     trayBase.receiveShadow = true;
     trayBase.castShadow = true;
     trayGroup.add(trayBase);
+
+    // 4 raised wooden tray rim walls (h = 0.24) framing the dice rolling surface
+    const rimNSGeo = new THREE.BoxGeometry(2.4, 0.24, 0.1);
+    for (const sz of [-0.725, 0.725]) {
+      const rimWall = new THREE.Mesh(rimNSGeo, trayRimMat);
+      rimWall.position.set(0, 0.12, sz);
+      rimWall.castShadow = true;
+      rimWall.receiveShadow = true;
+      trayGroup.add(rimWall);
+    }
+    const rimEWGeo = new THREE.BoxGeometry(0.1, 0.24, 1.35);
+    for (const sx of [-1.15, 1.15]) {
+      const rimWall = new THREE.Mesh(rimEWGeo, trayRimMat);
+      rimWall.position.set(sx, 0.12, 0);
+      rimWall.castShadow = true;
+      rimWall.receiveShadow = true;
+      trayGroup.add(rimWall);
+    }
+
+    // 4 wooden pontoon pilings extending down into the ocean (world Y <= -0.25) + 2 float logs
+    const pilingGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.34, 10);
+    for (const sx of [-0.95, 0.95]) {
+      for (const sz of [-0.55, 0.55]) {
+        const piling = new THREE.Mesh(pilingGeo, pontoonMat);
+        piling.position.set(sx, -0.18, sz);
+        trayGroup.add(piling);
+      }
+    }
+    const pontoonLogGeo = new THREE.CylinderGeometry(0.085, 0.085, 2.38, 10);
+    for (const sz of [-0.56, 0.56]) {
+      const log = new THREE.Mesh(pontoonLogGeo, pontoonMat);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(0, -0.12, sz);
+      trayGroup.add(log);
+    }
+
+    // Subtle white foam wake ring on the water surface (world Y = -0.138 -> local y = -0.118)
+    const trayWakeRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.32, 1.62, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    trayWakeRing.rotation.x = -Math.PI / 2;
+    trayWakeRing.scale.set(1.16, 0.84, 1);
+    trayWakeRing.position.y = -0.118;
+    trayGroup.add(trayWakeRing);
 
     const trayHitbox = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 1.1, 1.8),
@@ -1160,16 +1313,17 @@ export function Catan3DView({
     trayGroup.add(trayHitbox);
 
     const trayCueRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.18, 1.38, 32),
+      new THREE.RingGeometry(1.44, 1.68, 32),
       new THREE.MeshBasicMaterial({
         color: '#FACC15',
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
+        depthWrite: false,
       })
     );
     trayCueRing.rotation.x = -Math.PI / 2;
-    trayCueRing.position.y = 0.11;
+    trayCueRing.position.y = -0.07;
     trayGroup.add(trayCueRing);
     diceTrayCueRef.current = trayCueRing;
 
@@ -1251,11 +1405,11 @@ export function Catan3DView({
       const aspect = w / h;
       const pScale = aspect < 1.15 ? Math.min(1.36, 1.15 / Math.max(0.64, aspect)) : 1;
       camera.aspect = aspect;
-      camera.fov = aspect < 1.15 ? Math.min(58, 44 / Math.pow(aspect, 0.62)) : 44;
+      camera.fov = aspect < 1.15 ? Math.min(60, 46 / Math.pow(aspect, 0.62)) : 46;
       camera.updateProjectionMatrix();
       if (!userOrbited) {
-        camera.position.set(0, 12.8 * pScale, 12.4 * pScale);
-        controls.target.set(0, 0, aspect < 1 ? 0.55 : 0.4);
+        camera.position.set(0, 8.8 * pScale, 14.2 * pScale);
+        controls.target.set(0, 0.15, aspect < 1 ? 0.15 : -0.1);
         controls.update();
       }
       renderer.setSize(w, h, false);
@@ -1275,7 +1429,8 @@ export function Catan3DView({
       const t = clock.getElapsedTime();
       controls.update();
 
-      // Gentle ocean foam & concentric wave pulses
+      // Gentle ocean caustic drift, foam & concentric wave pulses
+      oceanTex.offset.set(t * 0.008, t * 0.005);
       foamRing.scale.setScalar(1 + Math.sin(t * 1.4) * 0.015);
       waveRing1.scale.setScalar(1 + Math.sin(t * 1.15 + 0.8) * 0.022);
       waveRing1Mat.opacity = 0.16 + Math.sin(t * 1.15 + 0.8) * 0.06;
@@ -1459,12 +1614,12 @@ export function Catan3DView({
       const hexGroup = new THREE.Group();
       hexGroup.position.set(hex.x, 0, hex.z);
 
-      // Sandy coastline bevel under hex
+      // Sandy coastline bevel under hex (bottom = -0.165 < ocean -0.150, zero coplanar Z-fight)
       const coast = new THREE.Mesh(
         new THREE.CylinderGeometry(CATAN_HEX_RADIUS * 0.99, CATAN_HEX_RADIUS * 1.04, 0.22, 6),
         borderMat
       );
-      coast.position.y = -0.04;
+      coast.position.y = -0.055;
       coast.receiveShadow = true;
       hexGroup.add(coast);
 
@@ -1487,7 +1642,7 @@ export function Catan3DView({
       props.position.y = 0.18;
       hexGroup.add(props);
 
-      // Crisp CanvasTexture Number Disc on non-desert hexes
+      // Crisp CanvasTexture Number Disc on non-desert hexes (bottom = +0.185 > tile +0.180, zero Z-fight)
       if (hex.numberToken !== null) {
         const discTex = createNumberDiscTexture(hex.numberToken);
         const sideMat = new THREE.MeshStandardMaterial({ color: '#E7DCC4', roughness: 0.65 });
@@ -1497,7 +1652,7 @@ export function Catan3DView({
           topMat,
           sideMat,
         ]);
-        disc.position.set(0, 0.21, 0);
+        disc.position.set(0, 0.215, 0);
         disc.castShadow = true;
         disc.receiveShadow = true;
         hexGroup.add(disc);
@@ -1506,8 +1661,10 @@ export function Catan3DView({
       boardGroup.add(hexGroup);
     }
 
-    // 9 Coastal Harbor Piers & Floating Badges
+    // 9 Coastal Harbor Piers & Floating Badges (aligned along true outward hex edge normal)
     const pierMat = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.78 });
+    const pierPostMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.85 });
+    const pierPostGeo = new THREE.CylinderGeometry(0.05, 0.055, 0.34, 8);
     const drawnPortPairs = new Set<string>();
     for (const edge of view.edges) {
       const v1 = view.vertices[edge.v1];
@@ -1520,18 +1677,27 @@ export function Catan3DView({
       if (drawnPortPairs.has(key)) continue;
       drawnPortPairs.add(key);
 
-      const len = Math.hypot(edge.x, edge.z) || 1;
-      const nx = edge.x / len;
-      const nz = edge.z / len;
-      const px = edge.x + nx * 0.95;
-      const pz = edge.z + nz * 0.95;
+      const coastalHex = view.hexes[shared[0]];
+      const dx = coastalHex ? edge.x - coastalHex.x : edge.x;
+      const dz = coastalHex ? edge.z - coastalHex.z : edge.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dx / len;
+      const nz = dz / len;
+      const px = edge.x + nx * 0.98;
+      const pz = edge.z + nz * 0.98;
 
-      // Wooden dock connecting island edge to harbor badge
-      const dock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.9), pierMat);
-      dock.position.set(edge.x + nx * 0.48, 0.02, edge.z + nz * 0.48);
+      // Wooden dock raised clearly above coast (+0.055) and aligned perpendicular to hex edge
+      const dock = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.92), pierMat);
+      dock.position.set(edge.x + nx * 0.48, 0.12, edge.z + nz * 0.48);
       dock.rotation.y = Math.atan2(nx, nz);
       dock.castShadow = true;
       boardGroup.add(dock);
+
+      for (const distAlong of [0.35, 0.78]) {
+        const post = new THREE.Mesh(pierPostGeo, pierPostMat);
+        post.position.set(edge.x + nx * distAlong, -0.05, edge.z + nz * distAlong);
+        boardGroup.add(post);
+      }
 
       const label = v1.port === 'ANY' ? '3:1 BẤT KỲ' : `2:1 ${CATAN_RESOURCE_LABELS[v1.port].toUpperCase()}`;
       const badgeTex = createBadgeTexture(
@@ -1543,7 +1709,7 @@ export function Catan3DView({
         new THREE.PlaneGeometry(1.38, 0.46),
         new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, side: THREE.DoubleSide })
       );
-      badge.position.set(px, 0.22, pz);
+      badge.position.set(px, 0.25, pz);
       badge.rotation.x = -Math.PI / 3.2;
       boardGroup.add(badge);
     }
@@ -1618,15 +1784,15 @@ export function Catan3DView({
       piecesGroup.add(mesh);
     }
 
-    // 3. Dark Robber Pawn on robberHexId (smooth 420ms arc when hex changes)
+    // 3. Dark Robber Pawn on robberHexId (radially clear of r = 0.42 number disc, smooth 420ms arc)
     const robberHex = view.hexes[view.robberHexId];
     if (robberHex) {
-      const targetPos = new THREE.Vector3(robberHex.x + 0.36, 0.19, robberHex.z - 0.32);
+      const targetPos = new THREE.Vector3(robberHex.x + 0.52, 0.19, robberHex.z - 0.44);
       if (prevRobberHexIdRef.current !== null && prevRobberHexIdRef.current !== view.robberHexId) {
         const oldHex = view.hexes[prevRobberHexIdRef.current];
         if (oldHex) {
           robberAnimRef.current = {
-            from: new THREE.Vector3(oldHex.x + 0.36, 0.19, oldHex.z - 0.32),
+            from: new THREE.Vector3(oldHex.x + 0.52, 0.19, oldHex.z - 0.44),
             to: targetPos.clone(),
             startTime: nowTs,
             duration: 420,
@@ -1713,6 +1879,7 @@ export function Catan3DView({
       );
       ring.position.set(h.x, 0.26, h.z);
       ring.rotation.x = -Math.PI / 2;
+      ring.rotation.z = Math.PI / 6;
       ring.userData = { kind: 'hex', id: hId };
       beaconsGroup.add(ring);
       interactiveMeshesRef.current.push(ring);
@@ -1724,8 +1891,8 @@ export function Catan3DView({
     const el = mountRef.current;
     const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 10;
     const pScale = aspect < 1.15 ? Math.min(1.36, 1.15 / Math.max(0.64, aspect)) : 1;
-    cameraRef.current.position.set(0, 12.8 * pScale, 12.4 * pScale);
-    controlsRef.current.target.set(0, 0, aspect < 1 ? 0.55 : 0.4);
+    cameraRef.current.position.set(0, 8.8 * pScale, 14.2 * pScale);
+    controlsRef.current.target.set(0, 0.15, aspect < 1 ? 0.15 : -0.1);
     controlsRef.current.update();
   };
 

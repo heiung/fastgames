@@ -206,7 +206,10 @@ function computeAnchoredChainLayout(
     isDouble: anchor.isDouble,
   };
 
-  const maxX = 4.25;
+  const maxX = 3.55;
+  const minZ = -2.45;
+  const maxZ = 1.85;
+  const clampZ = (z: number) => Math.max(minZ, Math.min(maxZ, z));
 
   const walkWing = (
     indices: number[],
@@ -232,17 +235,17 @@ function computeAnchoredChainLayout(
         const prevHalfZ = prevIsDouble ? 0.74 : 0.34;
         const connHalfZ = myHalf;
         const cx = prevIsDouble ? prevX : edgeX - dirX * 0.34;
-        const cz = prevZ + wrapDirZ * (prevHalfZ + connHalfZ);
+        const cz = clampZ(prevZ + wrapDirZ * (prevHalfZ + connHalfZ));
         const rotY = tile.isDouble ? 0 : -Math.PI / 2;
 
         nodes[idx] = { x: cx, z: cz, rotY, isDouble: tile.isDouble };
 
         dirX = dirX > 0 ? -1 : 1;
         if (tile.isDouble) {
-          edgeZ = cz + wrapDirZ * 0.68;
+          edgeZ = clampZ(cz + wrapDirZ * 0.68);
           edgeX = cx - dirX * 0.74;
         } else {
-          edgeZ = cz + wrapDirZ * 0.4;
+          edgeZ = clampZ(cz + wrapDirZ * 0.4);
           edgeX = cx + dirX * 0.34;
         }
         prevX = cx;
@@ -250,7 +253,7 @@ function computeAnchoredChainLayout(
         prevIsDouble = tile.isDouble;
       } else {
         const cx = edgeX + dirX * myHalf;
-        const cz = edgeZ;
+        const cz = clampZ(edgeZ);
         const rotY = tile.isDouble
           ? Math.PI / 2
           : isLeftWing
@@ -271,19 +274,19 @@ function computeAnchoredChainLayout(
 
     const padHalf = 0.74;
     const padExceeds =
-      dirX > 0 ? edgeX + padHalf * 2 > maxX + 0.55 : edgeX - padHalf * 2 < -(maxX + 0.55);
+      dirX > 0 ? edgeX + padHalf * 2 > maxX + 0.45 : edgeX - padHalf * 2 < -(maxX + 0.45);
     if (padExceeds) {
       const prevHalfZ = prevIsDouble ? 0.74 : 0.34;
       const cx = prevIsDouble ? prevX : edgeX - dirX * 0.34;
       return {
-        x: cx,
-        z: prevZ + wrapDirZ * (prevHalfZ + padHalf),
+        x: Math.max(-maxX, Math.min(maxX, cx)),
+        z: clampZ(prevZ + wrapDirZ * (prevHalfZ + padHalf)),
         rotY: Math.PI / 2,
       };
     }
     return {
-      x: edgeX + dirX * padHalf,
-      z: edgeZ,
+      x: Math.max(-(maxX + 0.45), Math.min(maxX + 0.45, edgeX + dirX * padHalf)),
+      z: clampZ(edgeZ),
       rotY: 0,
     };
   };
@@ -441,22 +444,28 @@ export function Dominoes3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#241812');
-    scene.fog = new THREE.Fog('#241812', 24, 62);
+    scene.fog = new THREE.Fog('#241812', 20, 56);
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
-    camera.position.set(0, 10.6, 8.2);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 165);
+    camera.position.set(0, 6.4, 11.2);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 5.5;
-    controls.maxDistance = 18;
-    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.maxDistance = 14.5;
+    controls.maxPolarAngle = Math.PI * 0.45;
     controls.minPolarAngle = 0.22;
-    controls.target.set(0, 0.15, 0.4);
+    controls.target.set(0, 0.45, 0.25);
     controls.update();
     controlsRef.current = controls;
+
+    let userOrbited = false;
+    const onStartOrbit = () => {
+      userOrbited = true;
+    };
+    controls.addEventListener('start', onStartOrbit);
 
     // Warm golden Indochine / Havana courtyard café lighting
     scene.add(new THREE.AmbientLight('#FDEBD0', 0.88));
@@ -568,8 +577,8 @@ export function Dominoes3DView({
     }
     sceneryGroup.add(underframe);
 
-    // Warm Encaustic/Checker Courtyard Floor (Gạch bông cổ điển)
-    const encausticTex = createEncausticTileTexture(9);
+    // Warm Encaustic/Checker Courtyard Floor (Gạch bông cổ điển - human scale)
+    const encausticTex = createEncausticTileTexture(18);
     const courtyardFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(34, 34, 0.18, 64),
       new THREE.MeshStandardMaterial({
@@ -584,7 +593,7 @@ export function Dominoes3DView({
 
     // Terracotta stone curb framing the inner café patio
     const patioBorder = new THREE.Mesh(
-      new THREE.RingGeometry(20.6, 21.6, 64),
+      new THREE.RingGeometry(15.2, 16.0, 64),
       new THREE.MeshStandardMaterial({ color: '#7C2D12', roughness: 0.78 })
     );
     patioBorder.rotation.x = -Math.PI / 2;
@@ -605,9 +614,9 @@ export function Dominoes3DView({
       sceneryGroup.add(chair);
     }
 
-    // Tiny brass Vietnamese phin coffee cup on the outer corner rail
+    // Tiny brass Vietnamese phin coffee cup resting flush on north rail (clear of corner brass stud)
     const phinGroup = new THREE.Group();
-    phinGroup.position.set(6.45, 0.23, -4.45);
+    phinGroup.position.set(5.55, 0.23, -4.60);
     const ceramicMat = new THREE.MeshStandardMaterial({ color: '#F5EFE6', roughness: 0.25 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: '#FEF3C7',
@@ -619,25 +628,25 @@ export function Dominoes3DView({
     const coffeeMat = new THREE.MeshStandardMaterial({ color: '#29150B', roughness: 0.18 });
 
     const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.035, 18), ceramicMat);
-    saucer.position.y = 0.055;
+    saucer.position.y = 0.018;
     const cupGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.105, 0.24, 16), glassMat);
-    cupGlass.position.y = 0.19;
+    cupGlass.position.y = 0.155;
     const coffeeLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.14, 16), coffeeMat);
-    coffeeLiquid.position.y = 0.15;
+    coffeeLiquid.position.y = 0.115;
     const phinRim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.022, 16), brassMat);
-    phinRim.position.y = 0.315;
+    phinRim.position.y = 0.28;
     const phinChamber = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.17, 16), brassMat);
-    phinChamber.position.y = 0.405;
+    phinChamber.position.y = 0.37;
     const phinLid = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.13, 0.024, 16), brassMat);
-    phinLid.position.y = 0.5;
+    phinLid.position.y = 0.465;
     const phinKnob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brassMat);
-    phinKnob.position.y = 0.53;
+    phinKnob.position.y = 0.495;
     const phinHandle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 12), brassMat);
-    phinHandle.position.set(0.135, 0.4, 0);
+    phinHandle.position.set(0.135, 0.365, 0);
     phinGroup.add(saucer, cupGlass, coffeeLiquid, phinRim, phinChamber, phinLid, phinKnob, phinHandle);
     sceneryGroup.add(phinGroup);
 
-    // Outer Courtyard Colonnade Walls (r = 25.0..26.5, strictly outside maxDistance + 2.5 = 20.5)
+    // Outer Courtyard Colonnade Walls (r = 18.8, framing top of default viewport & outside maxDistance = 14.5)
     const ochreStuccoMat = new THREE.MeshStandardMaterial({ color: '#D49A4A', roughness: 0.82 });
     const ochreTrimMat = new THREE.MeshStandardMaterial({ color: '#E8C58E', roughness: 0.72 });
     const shutterGreenMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.62 });
@@ -656,7 +665,7 @@ export function Dominoes3DView({
     });
 
     const bayCount = 12;
-    const wallRadius = 25.2;
+    const wallRadius = 18.8;
     const bayWidth = 2 * wallRadius * Math.tan(Math.PI / bayCount) + 0.3;
     const colonnadeHeight = 9.4;
 
@@ -706,12 +715,12 @@ export function Dominoes3DView({
         bay.add(pier);
       }
 
-      // Colonial stucco arch ring above window/archway
+      // Colonial stucco arch ring cleanly framing the r = 1.85 semi-circular fanlight
       const archMold = new THREE.Mesh(
-        new THREE.TorusGeometry(2.6, 0.24, 8, 20, Math.PI),
+        new THREE.TorusGeometry(1.98, 0.2, 8, 22, Math.PI),
         ochreTrimMat
       );
-      archMold.position.set(0, 5.1, 0.12);
+      archMold.position.set(0, 6.40, 0.14);
       bay.add(archMold);
 
       // Warm backlit café window pane
@@ -752,7 +761,7 @@ export function Dominoes3DView({
       sceneryGroup.add(bay);
     }
 
-    // 4 Wrought-iron warm-glowing café street lanterns + hanging silk accents (r = 21.8)
+    // 4 Wrought-iron warm-glowing café street lanterns + hanging silk accents (r = 16.5)
     const lanternGlowMat = new THREE.MeshStandardMaterial({
       color: '#FEF3C7',
       emissive: '#F59E0B',
@@ -762,8 +771,8 @@ export function Dominoes3DView({
     const lanternPostPositions: Array<[number, number]> = [];
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2 + Math.PI / 4;
-      const lx = Math.cos(ang) * 21.8;
-      const lz = Math.sin(ang) * 21.8;
+      const lx = Math.cos(ang) * 16.5;
+      const lz = Math.sin(ang) * 16.5;
       lanternPostPositions.push([lx, lz]);
 
       const postGroup = new THREE.Group();
@@ -799,7 +808,7 @@ export function Dominoes3DView({
       sceneryGroup.add(postGroup);
     }
 
-    // Potted tropical palm plants in terracotta planters around outer courtyard (r = 21.9)
+    // Potted tropical palm plants in terracotta planters around outer courtyard (r = 16.8)
     const potMat = new THREE.MeshStandardMaterial({ color: '#9A3412', roughness: 0.76 });
     const soilMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.95 });
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: '#6B4423', roughness: 0.88 });
@@ -816,7 +825,7 @@ export function Dominoes3DView({
 
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + 0.22;
-      const pr = 22.1;
+      const pr = 16.8;
       const palm = new THREE.Group();
       palm.position.set(Math.cos(ang) * pr, FLOOR_Y, Math.sin(ang) * pr);
 
@@ -857,31 +866,55 @@ export function Dominoes3DView({
       sceneryGroup.add(palm);
     }
 
-    // Warm bistro string-light garlands draped between the 4 street lanterns & colonnade
+    // Warm bistro string-light garlands suspended on real sagging catenary wire cords between lantern posts
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: '#18181B',
+      roughness: 0.72,
+      metalness: 0.35,
+    });
     const bulbMat = new THREE.MeshStandardMaterial({
       color: '#FEF9C3',
       emissive: '#F59E0B',
       emissiveIntensity: 1.4,
       roughness: 0.2,
     });
+    const socketGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8);
     const bulbGeo = new THREE.SphereGeometry(0.14, 8, 8);
     const bistroBulbs: THREE.Mesh[] = [];
 
     for (let i = 0; i < 4; i++) {
       const p1 = lanternPostPositions[i];
       const p2 = lanternPostPositions[(i + 1) % 4];
+      const postTopY = FLOOR_Y + 5.2;
+      const startPt = new THREE.Vector3(p1[0], postTopY, p1[1]);
+      const endPt = new THREE.Vector3(p2[0], postTopY, p2[1]);
+
+      // Midpoint control pushed radially outward so curve bows gracefully along r ≈ 16.0..16.5 with 1.0 sag
+      const midX = (p1[0] + p2[0]) * 0.5;
+      const midZ = (p1[1] + p2[1]) * 0.5;
+      const midR = Math.hypot(midX, midZ) || 1;
+      const ctrlR = 2 * 16.0 - midR;
+      const ctrlPt = new THREE.Vector3(
+        (midX / midR) * ctrlR,
+        postTopY - 1.9,
+        (midZ / midR) * ctrlR
+      );
+      const curve = new THREE.QuadraticBezierCurve3(startPt, ctrlPt, endPt);
+      const wireMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 24, 0.025, 6, false),
+        wireMat
+      );
+      sceneryGroup.add(wireMesh);
+
       const steps = 9;
       for (let s = 1; s < steps; s++) {
-        const u = s / steps;
-        const bx = p1[0] + (p2[0] - p1[0]) * u;
-        const bz = p1[1] + (p2[1] - p1[1]) * u;
-        // Keep garlands curving smoothly outside r >= 21.5
-        const curR = Math.hypot(bx, bz);
-        const push = curR < 22.0 ? 22.0 / Math.max(curR, 0.001) : 1;
-        const sag = Math.sin(u * Math.PI) * 1.15;
-        const by = FLOOR_Y + 6.75 - sag;
+        const pt = curve.getPoint(s / steps);
+        const socket = new THREE.Mesh(socketGeo, wireMat);
+        socket.position.set(pt.x, pt.y - 0.05, pt.z);
+        sceneryGroup.add(socket);
+
         const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-        bulb.position.set(bx * push, by, bz * push);
+        bulb.position.set(pt.x, pt.y - 0.18, pt.z);
         sceneryGroup.add(bulb);
         bistroBulbs.push(bulb);
       }
@@ -993,9 +1026,15 @@ export function Dominoes3DView({
       const w = Math.max(Math.floor(entry.contentRect.width), 200);
       const h = Math.max(Math.floor(entry.contentRect.height), 200);
       const aspect = w / h;
+      const pScale = aspect < 1.1 ? Math.min(1.32, 1.1 / Math.max(0.62, aspect)) : 1;
       camera.aspect = aspect;
-      camera.fov = aspect < 1 ? Math.min(68, 42 / Math.pow(aspect, 0.55)) : 42;
+      camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
       camera.updateProjectionMatrix();
+      if (!userOrbited) {
+        camera.position.set(0, 6.4 * pScale, 11.2 * pScale);
+        controls.target.set(0, 0.45, aspect < 1 ? 0.45 : 0.25);
+        controls.update();
+      }
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -1053,6 +1092,7 @@ export function Dominoes3DView({
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      controls.removeEventListener('start', onStartOrbit);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
@@ -1196,12 +1236,12 @@ export function Dominoes3DView({
         new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.25 })
       );
       faceMesh.rotation.x = -Math.PI / 2;
-      faceMesh.position.y = tileH / 2 + 0.004;
+      faceMesh.position.y = tileH / 2 + 0.008;
       tileGroup.add(faceMesh);
 
       // Gleaming brass spinner pin in center
       const pin = new THREE.Mesh(pinGeo, brassPinMat);
-      pin.position.y = tileH / 2 + 0.012;
+      pin.position.y = tileH / 2 + 0.016;
       tileGroup.add(pin);
 
       group.add(tileGroup);
@@ -1395,8 +1435,11 @@ export function Dominoes3DView({
 
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 10.6, 8.2);
-    controlsRef.current.target.set(0, 0.15, 0.4);
+    const el = mountRef.current;
+    const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 10;
+    const pScale = aspect < 1.1 ? Math.min(1.32, 1.1 / Math.max(0.62, aspect)) : 1;
+    cameraRef.current.position.set(0, 6.4 * pScale, 11.2 * pScale);
+    controlsRef.current.target.set(0, 0.45, aspect < 1 ? 0.45 : 0.25);
     controlsRef.current.update();
   };
 

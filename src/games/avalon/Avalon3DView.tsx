@@ -264,9 +264,9 @@ function buildKnightAvatar(colorHex: string, name: string): {
   plume.rotation.x = -0.35;
   group.add(helm, dome, visor, plume);
 
-  // Proposed Knight Silver Shield positioned forward toward the table
+  // Proposed Knight Silver Shield positioned cleanly outside table rim (r = 4.95 - 0.80 = 4.15 > 3.85)
   const shieldGroup = buildSilverShield();
-  shieldGroup.position.set(0, 1.32, 1.15);
+  shieldGroup.position.set(0, 1.44, 0.8);
   shieldGroup.visible = false;
   group.add(shieldGroup);
 
@@ -494,8 +494,8 @@ export function Avalon3DView({
 
   const resetCamera = useCallback(() => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 10.2, 11.8);
-    controlsRef.current.target.set(0, 0.9, 0);
+    cameraRef.current.position.set(0, 6.6, 12.2);
+    controlsRef.current.target.set(0, 1.35, -0.7);
     controlsRef.current.update();
   }, []);
 
@@ -532,52 +532,52 @@ export function Avalon3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0C1021');
-    scene.fog = new THREE.Fog('#0C1021', 25, 62);
+    scene.fog = new THREE.Fog('#0C1021', 26, 66);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
-    camera.position.set(0, 10.2, 11.8);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 165);
+    camera.position.set(0, 6.6, 12.2);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0.9, 0);
+    controls.target.set(0, 1.35, -0.7);
     controls.minDistance = 6.5;
-    controls.maxDistance = 20;
+    controls.maxDistance = 14.2;
     controls.maxPolarAngle = Math.PI / 2.15;
     controls.minPolarAngle = 0.24;
     controls.update();
     controlsRef.current = controls;
 
-    // Castle Hall lighting
-    const hemi = new THREE.HemisphereLight('#C7D2FE', '#1E1B4B', 0.65);
+    // Castle Hall lighting (warm stone bounce + vibrant torchlight)
+    const hemi = new THREE.HemisphereLight('#E0E7FF', '#2D2438', 0.85);
     scene.add(hemi);
 
-    const sunSpot = new THREE.SpotLight('#FEF3C7', 2.9, 32, Math.PI / 3.2, 0.5, 1);
+    const sunSpot = new THREE.SpotLight('#FEF3C7', 3.0, 34, Math.PI / 3.1, 0.5, 1);
     sunSpot.position.set(0, 13, 3);
     sunSpot.castShadow = true;
     sunSpot.shadow.mapSize.set(1024, 1024);
     scene.add(sunSpot);
 
-    const torchLeft = new THREE.PointLight('#F97316', 2.4, 18);
+    const torchLeft = new THREE.PointLight('#FB923C', 3.2, 24);
     torchLeft.position.set(-7.5, 4.5, -5.5);
     scene.add(torchLeft);
 
-    const torchRight = new THREE.PointLight('#F97316', 2.4, 18);
+    const torchRight = new THREE.PointLight('#FB923C', 3.2, 24);
     torchRight.position.set(7.5, 4.5, -5.5);
     scene.add(torchRight);
 
-    const mysticRim = new THREE.DirectionalLight('#6366F1', 0.55);
+    const mysticRim = new THREE.DirectionalLight('#818CF8', 0.65);
     mysticRim.position.set(0, 8, -10);
     scene.add(mysticRim);
 
-    // Stone Castle Floor & Pillars (widened to r = 34 with flagstone masonry)
-    const flagstoneTex = createCobbleTexture('#272E42', '#111524', 9);
+    // Warmed Stone Castle Flagstone Floor (r = 34)
+    const flagstoneTex = createCobbleTexture('#3B4256', '#1E2436', 9);
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(34, 64),
-      new THREE.MeshStandardMaterial({ map: flagstoneTex, roughness: 0.88, metalness: 0.08 })
+      new THREE.MeshStandardMaterial({ map: flagstoneTex, roughness: 0.86, metalness: 0.08 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -590,10 +590,10 @@ export function Avalon3DView({
     // Starry cathedral vault dome
     sceneryGroup.add(createSkyDomeMesh('#060814', '#101633', '#1B234A', 84));
 
-    // Royal Gold & Sapphire Pendragon Medallion Carpet (r = 6.6 at Y = 0.008)
+    // Royal Gold & Sapphire Pendragon Medallion Carpet (r = 6.8 at Y = 0.008)
     const carpetTex = createOrientalRugTexture('#1E3A8A', '#D4AF37', '#7F1D1D');
     const royalCarpet = new THREE.Mesh(
-      new THREE.CircleGeometry(6.6, 64),
+      new THREE.CircleGeometry(6.8, 64),
       new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.9 })
     );
     royalCarpet.rotation.x = -Math.PI / 2;
@@ -601,19 +601,9 @@ export function Avalon3DView({
     royalCarpet.receiveShadow = true;
     sceneryGroup.add(royalCarpet);
 
-    // 6 Carved Oak Camelot Thrones in a ring around the Round Table (r = 5.65)
-    for (let i = 0; i < 6; i++) {
-      const ta = (i / 6) * Math.PI * 2 + Math.PI / 2;
-      const throne = createSeatProp('throne', '#7F1D1D');
-      throne.position.set(Math.cos(ta) * 5.65, 0, Math.sin(ta) * 5.65);
-      throne.lookAt(0, 0, 0);
-      throne.scale.setScalar(0.86);
-      sceneryGroup.add(throne);
-    }
-
-    // 6 Enriched Stone Pillars at r = 10.2 with plinths, capitals, flickering 3D torches & heraldic banners
-    const pillarMat = new THREE.MeshStandardMaterial({ color: '#272E44', roughness: 0.86 });
-    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: '#39425E', roughness: 0.82 });
+    // 6 Enriched Stone Pillars at r = 10.2 with separated lower torches (Y = 2.95) & higher banners (Y = 4.9..7.2)
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#414962', roughness: 0.84 });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: '#56607E', roughness: 0.8 });
     const ironMat = new THREE.MeshStandardMaterial({
       color: '#1E293B',
       roughness: 0.42,
@@ -668,32 +658,35 @@ export function Avalon3DView({
       const capital = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.52, 1.48), stoneTrimMat);
       capital.position.y = 8.42;
 
-      // Wrought-iron wall torch bracket + flickering 3D torch flame cone
-      const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.65), ironMat);
-      bracketArm.position.set(0, 3.85, 0.6);
-      const torchCup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.09, 0.34, 10), ironMat);
-      torchCup.position.set(0, 4.02, 0.85);
-      const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.56, 8), outerFlameMat);
-      flameOuter.position.set(0, 4.42, 0.85);
-      const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 7), innerFlameMat);
-      flameInner.position.set(0, 4.35, 0.85);
-      animatedFlames.push({ mesh: flameOuter, phase: i * 1.15, baseY: 4.42 });
+      // Wrought-iron wall torch mounted lower (Y = 2.95) and rotated aside so flames NEVER burn banners
+      const torchMount = new THREE.Group();
+      torchMount.rotation.y = i % 2 === 0 ? 0.52 : -0.52;
+      const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.62), ironMat);
+      bracketArm.position.set(0, 2.8, 0.58);
+      const torchCup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.085, 0.32, 10), ironMat);
+      torchCup.position.set(0, 2.95, 0.82);
+      const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), outerFlameMat);
+      flameOuter.position.set(0, 3.3, 0.82);
+      const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.32, 7), innerFlameMat);
+      flameInner.position.set(0, 3.24, 0.82);
+      torchMount.add(bracketArm, torchCup, flameOuter, flameInner);
+      animatedFlames.push({ mesh: flameOuter, phase: i * 1.15, baseY: 3.3 });
 
-      // Royal Cobalt / Crimson Heraldic Banner hanging from gold crossbar
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.38, 8), bannerGoldMat);
+      // Royal Cobalt / Crimson Heraldic Banner mounted higher (Y = 4.9..7.2) cleanly above torch
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.34, 8), bannerGoldMat);
       rod.rotation.z = Math.PI / 2;
-      rod.position.set(0, 6.85, 0.62);
+      rod.position.set(0, 7.2, 0.62);
       const clothMat = i % 2 === 0 ? bannerCobaltMat : bannerCrimsonMat;
-      const bannerCloth = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.35, 0.04), clothMat);
-      bannerCloth.position.set(0, 5.65, 0.62);
-      const bannerPoint = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.62, 4), clothMat);
+      const bannerCloth = new THREE.Mesh(new THREE.BoxGeometry(1.08, 1.8, 0.04), clothMat);
+      bannerCloth.position.set(0, 6.3, 0.62);
+      const bannerPoint = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.5, 4), clothMat);
       bannerPoint.rotation.y = Math.PI / 4;
       bannerPoint.rotation.x = Math.PI;
       bannerPoint.scale.set(1.4, 1, 0.08);
-      bannerPoint.position.set(0, 4.16, 0.62);
-      const crestDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.06), bannerGoldMat);
+      bannerPoint.position.set(0, 5.15, 0.62);
+      const crestDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.06), bannerGoldMat);
       crestDiamond.rotation.z = Math.PI / 4;
-      crestDiamond.position.set(0, 5.8, 0.63);
+      crestDiamond.position.set(0, 6.36, 0.64);
 
       pillarGrp.add(
         plinthBot,
@@ -701,10 +694,7 @@ export function Avalon3DView({
         pillar,
         neckRing,
         capital,
-        bracketArm,
-        torchCup,
-        flameOuter,
-        flameInner,
+        torchMount,
         rod,
         bannerCloth,
         bannerPoint,
@@ -784,10 +774,10 @@ export function Avalon3DView({
       roughness: 0.22,
     });
 
-    // Outer Great Hall (r = 22.5..30, strictly outside maxDistance = 20, castShadow = false)
+    // Outer Great Hall (r = 15.8..17.0, strictly outside maxDistance = 14.2, castShadow = false)
     const hallBayCount = 8;
-    const hallR = 24.2;
-    const hallWallMat = new THREE.MeshStandardMaterial({ color: '#1A2034', roughness: 0.9 });
+    const hallR = 16.8;
+    const hallWallMat = new THREE.MeshStandardMaterial({ color: '#3B4256', roughness: 0.86 });
     const shieldSilverMat = new THREE.MeshStandardMaterial({
       color: '#CBD5E1',
       roughness: 0.3,
@@ -801,32 +791,32 @@ export function Avalon3DView({
       bay.lookAt(0, 0, 0);
 
       // Castle stone backing wall
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 14.5, 1.2), hallWallMat);
-      wall.position.set(0, 7.25, -0.6);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(14.4, 13.5, 1.1), hallWallMat);
+      wall.position.set(0, 6.75, -0.55);
       bay.add(wall);
 
       // Left & right gothic buttress piers
-      for (const sx of [-6.8, 6.8]) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.4, 14.5, 2.2), pillarMat);
-        pier.position.set(sx, 7.25, 0.2);
+      for (const sx of [-5.4, 5.4]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.0, 13.5, 1.85), pillarMat);
+        pier.position.set(sx, 6.75, 0.15);
         bay.add(pier);
 
         // Mounted heraldic shield + crossed swords on alternating piers
         if (sx > 0) {
           const shield = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.92, 0.62, 0.16, 6),
+            new THREE.CylinderGeometry(0.86, 0.58, 0.15, 6),
             i % 2 === 0 ? bannerCobaltMat : bannerCrimsonMat
           );
           shield.rotation.x = Math.PI / 2;
-          shield.position.set(sx, 5.1, 1.38);
+          shield.position.set(sx, 4.4, 1.15);
           const shieldRim = new THREE.Mesh(
-            new THREE.TorusGeometry(0.84, 0.08, 8, 6),
+            new THREE.TorusGeometry(0.78, 0.075, 8, 6),
             bannerGoldMat
           );
-          shieldRim.position.set(sx, 5.1, 1.44);
+          shieldRim.position.set(sx, 4.4, 1.21);
           for (const dir of [-1, 1]) {
-            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 0.05), shieldSilverMat);
-            blade.position.set(sx, 5.1, 1.34);
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.35, 0.05), shieldSilverMat);
+            blade.position.set(sx, 4.4, 1.11);
             blade.rotation.z = dir * 0.55;
             bay.add(blade);
           }
@@ -834,56 +824,56 @@ export function Avalon3DView({
         }
       }
 
-      // Gothic pointed arch lintel framing the lancet window
-      const archCrown = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.4, 1.8), stoneTrimMat);
-      archCrown.position.set(0, 13.8, 0.1);
+      // Gothic pointed arch lintel framing the lancet windows
+      const archCrown = new THREE.Mesh(new THREE.BoxGeometry(12.8, 1.25, 1.55), stoneTrimMat);
+      archCrown.position.set(0, 12.8, 0.08);
       bay.add(archCrown);
 
       // Twin Stained-Glass Lancet Windows inside the gothic bay
-      for (const wx of [-2.35, 2.35]) {
-        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(3.5, 8.8, 0.35), stoneTrimMat);
-        winFrame.position.set(wx, 7.3, 0.12);
-        const winPane = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 8.1), stainedGlassMat);
-        winPane.position.set(wx, 7.3, 0.34);
+      for (const wx of [-1.95, 1.95]) {
+        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(2.85, 7.6, 0.34), stoneTrimMat);
+        winFrame.position.set(wx, 5.6, 0.12);
+        const winPane = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 7.0), stainedGlassMat);
+        winPane.position.set(wx, 5.6, 0.32);
         bay.add(winFrame, winPane);
       }
 
       sceneryGroup.add(bay);
     }
 
-    // 4 Flaming Iron Floor Braziers around the hall perimeter (r = 18.8)
+    // 4 Flaming Iron Floor Braziers around the hall perimeter (r = 15.8)
     for (let i = 0; i < 4; i++) {
       const ba = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const brazier = new THREE.Group();
-      brazier.position.set(Math.cos(ba) * 18.8, 0, Math.sin(ba) * 18.8);
+      brazier.position.set(Math.cos(ba) * 15.8, 0, Math.sin(ba) * 15.8);
 
-      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.82, 1.45, 8), ironMat);
-      pedestal.position.y = 0.725;
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.5, 0.62, 12), ironMat);
-      bowl.position.y = 1.65;
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, 1.4, 8), ironMat);
+      pedestal.position.y = 0.7;
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.48, 0.58, 12), ironMat);
+      bowl.position.y = 1.58;
       const coal = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.82, 0.82, 0.16, 12),
+        new THREE.CylinderGeometry(0.78, 0.78, 0.16, 12),
         new THREE.MeshStandardMaterial({
           color: '#7C2D12',
           emissive: '#EA580C',
           emissiveIntensity: 1.4,
         })
       );
-      coal.position.y = 1.92;
-      const bFlameOut = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.35, 8), outerFlameMat);
-      bFlameOut.position.y = 2.52;
-      const bFlameIn = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 7), innerFlameMat);
-      bFlameIn.position.y = 2.34;
-      animatedFlames.push({ mesh: bFlameOut, phase: i * 1.7 + 0.5, baseY: 2.52 });
+      coal.position.y = 1.84;
+      const bFlameOut = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.28, 8), outerFlameMat);
+      bFlameOut.position.y = 2.42;
+      const bFlameIn = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.82, 7), innerFlameMat);
+      bFlameIn.position.y = 2.25;
+      animatedFlames.push({ mesh: bFlameOut, phase: i * 1.7 + 0.5, baseY: 2.42 });
 
       brazier.add(pedestal, bowl, coal, bFlameOut, bFlameIn);
       sceneryGroup.add(brazier);
     }
 
-    // 2 Golden Standing Candelabras flanking the rear royal archway
-    for (const cx of [-5.8, 5.8]) {
+    // 2 Golden Standing Candelabras flanking the rear royal archway (r = 16.0)
+    for (const cx of [-4.8, 4.8]) {
       const cand = createStandingCandelabra();
-      cand.group.position.set(cx, 0, -21.2);
+      cand.group.position.set(cx, 0, -15.25);
       sceneryGroup.add(cand.group);
       cand.flames.forEach((fl, fi) => {
         animatedFlames.push({ mesh: fl, phase: cx + fi * 0.9, baseY: fl.position.y });
@@ -928,25 +918,46 @@ export function Avalon3DView({
     goldRing.position.y = 1.13;
     scene.add(goldRing);
 
-    // Ceremonial Excalibur Sword across the front edge of the centerpiece
+    // Ceremonial Excalibur Sword resting flat on a crimson velvet & gold cushion (Y = 1.125..1.18)
     const swordGroup = new THREE.Group();
+    const cushionVelvetMat = new THREE.MeshStandardMaterial({
+      color: '#7F1D1D',
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const cushionPad = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.055, 0.62), cushionVelvetMat);
+    cushionPad.position.set(0.02, 0.0275, 0);
+    cushionPad.receiveShadow = true;
+    const cushionTrim = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.014, 0.66), goldMat);
+    cushionTrim.position.set(0.02, 0.052, 0);
+    swordGroup.add(cushionPad, cushionTrim);
+
+    // Two low gold-velvet sword cradle bolsters under blade so blade/hilt/pommel stay collinear & supported
+    for (const cx of [-0.35, 0.88]) {
+      const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.028, 0.24), goldMat);
+      cradle.position.set(cx, 0.068, 0);
+      swordGroup.add(cradle);
+    }
+
+    const swordCenterY = 0.095;
     const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.03, 0.14),
+      new THREE.BoxGeometry(2.1, 0.028, 0.14),
       new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.18, metalness: 0.92 })
     );
-    blade.position.x = 0.3;
-    const crossguard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.56), goldMat);
-    crossguard.position.x = -0.75;
+    blade.position.set(0.3, swordCenterY, 0);
+    const crossguard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.072, 0.54), goldMat);
+    crossguard.position.set(-0.75, swordCenterY, 0);
     const grip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.045, 0.48, 10),
-      new THREE.MeshStandardMaterial({ color: '#7F1D1D', roughness: 0.7 })
+      new THREE.CylinderGeometry(0.04, 0.04, 0.48, 10),
+      new THREE.MeshStandardMaterial({ color: '#5A1414', roughness: 0.7 })
     );
     grip.rotation.z = Math.PI / 2;
-    grip.position.x = -1.04;
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), goldMat);
-    pommel.position.x = -1.32;
+    grip.position.set(-1.04, swordCenterY, 0);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), goldMat);
+    pommel.scale.set(1, 0.58, 1);
+    pommel.position.set(-1.32, swordCenterY, 0);
     swordGroup.add(blade, crossguard, grip, pommel);
-    swordGroup.position.set(0.1, 1.16, 1.18);
+    swordGroup.position.set(0.1, 1.125, 1.18);
     swordGroup.rotation.y = 0.06;
     scene.add(swordGroup);
 
@@ -972,7 +983,7 @@ export function Avalon3DView({
     leaderCrown.position.set(0, 2.5, 0);
     scene.add(leaderCrown);
 
-    // Seated 3D Knights around the Round Table
+    // Seated 3D Knights & Dynamically Matched Camelot Thrones (r = 5.88) around the Round Table
     const radius = 4.95;
     const count = Math.max(1, current.players.length);
     const knights: KnightVisualRecord[] = [];
@@ -987,6 +998,13 @@ export function Avalon3DView({
       built.group.lookAt(0, 0, 0);
       built.hitMesh.userData = { playerId: p.playerId };
       scene.add(built.group);
+
+      // Dynamically aligned Camelot throne behind each knight at r = 5.88 (zero crooked gaps or clipping)
+      const throne = createSeatProp('throne', '#7F1D1D');
+      throne.position.set(Math.cos(angle) * 5.88, 0, Math.sin(angle) * 5.88);
+      throne.lookAt(0, 0, 0);
+      throne.scale.setScalar(0.8);
+      sceneryGroup.add(throne);
 
       hitTargets.push(built.hitMesh);
       knights.push({
@@ -1071,11 +1089,13 @@ export function Avalon3DView({
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver immediate render
+    // ResizeObserver immediate render with portrait FOV scaling
     const resize = () => {
       const w = Math.max(container.clientWidth, 280);
       const h = Math.max(container.clientHeight, 280);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
@@ -1101,8 +1121,8 @@ export function Avalon3DView({
       const assTarget = assassinTargetRef.current;
 
       // Subtle torch, brazier & candelabra flame flicker
-      torchLeft.intensity = 2.2 + Math.sin(t * 7.2) * 0.28;
-      torchRight.intensity = 2.2 + Math.cos(t * 6.4) * 0.28;
+      torchLeft.intensity = 3.0 + Math.sin(t * 7.2) * 0.32;
+      torchRight.intensity = 3.0 + Math.cos(t * 6.4) * 0.32;
       for (let i = 0; i < animatedFlames.length; i++) {
         const fl = animatedFlames[i];
         const flick = 1 + Math.sin(t * 9.5 + fl.phase) * 0.16 + Math.cos(t * 14.2 + fl.phase) * 0.08;
@@ -1170,7 +1190,7 @@ export function Avalon3DView({
           const isProposed = cur.proposedTeamIds.includes(k.playerId);
           k.shieldGroup.visible = isProposed;
           if (isProposed) {
-            k.shieldGroup.position.y = 1.32 + Math.sin(t * 3.5 + k.seatIndex) * 0.06;
+            k.shieldGroup.position.y = 1.44 + Math.sin(t * 3.5 + k.seatIndex) * 0.05;
           }
 
           const isAssTarget = assTarget === k.playerId;

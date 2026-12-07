@@ -33,7 +33,7 @@ import {
   disposeSceneResources,
 } from '../threeHelpers';
 import {
-  createCobbleTexture,
+  createMarbleCheckerTexture,
   createSeatProp,
   createSkyDomeMesh,
   createTableUnderframe,
@@ -521,8 +521,8 @@ export function Codenames3DView({
 
   const resetCamera = useCallback(() => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 12.2, 7.6);
-    controlsRef.current.target.set(0, 0.1, 0.2);
+    cameraRef.current.position.set(0, 8.2, 11.0);
+    controlsRef.current.target.set(0, 0.15, -0.35);
     controlsRef.current.update();
   }, []);
 
@@ -593,20 +593,20 @@ export function Codenames3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#08101D');
-    scene.fog = new THREE.Fog('#08101D', 25, 60);
+    scene.fog = new THREE.Fog('#08101D', 26, 66);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 165);
-    camera.position.set(0, 12.2, 7.6);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 165);
+    camera.position.set(0, 8.2, 11.0);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0.1, 0.2);
+    controls.target.set(0, 0.15, -0.35);
     controls.minDistance = 6.5;
-    controls.maxDistance = 20;
+    controls.maxDistance = 14.2;
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minPolarAngle = 0.22;
     controls.update();
@@ -631,14 +631,19 @@ export function Codenames3DView({
     warmRim.position.set(10, 6, 8);
     scene.add(warmRim);
 
-    // Table structure: walnut rim + navy tactical felt surface
-    const woodTex = createWoodTexture('#3E2213', '#1F0F07', 2, 17);
+    // Table structure: widened walnut base (15.4 x 10.8) + flush side ledges (Y = +0.03) + raised walnut & brushed-steel perimeter rails (Y in [-0.025, +0.11])
+    const woodTex = createWoodTexture('#56301B', '#2F170A', 2, 17);
     const woodMat = new THREE.MeshStandardMaterial({
       map: woodTex,
       roughness: 0.45,
       metalness: 0.08,
     });
-    const feltTex = createFeltTexture('#102338', '#091524', 3);
+    const brushedSteelMat = new THREE.MeshStandardMaterial({
+      color: '#64748B',
+      roughness: 0.28,
+      metalness: 0.85,
+    });
+    const feltTex = createFeltTexture('#142842', '#0D1C30', 3);
     const feltMat = new THREE.MeshStandardMaterial({
       map: feltTex,
       roughness: 0.9,
@@ -651,27 +656,62 @@ export function Codenames3DView({
     });
 
     const tableBase = new THREE.Mesh(
-      new RoundedBoxGeometry(14.8, 0.65, 10.6, 3, 0.16),
+      new RoundedBoxGeometry(15.4, 0.65, 10.8, 3, 0.16),
       woodMat
     );
     tableBase.position.y = -0.35;
     tableBase.receiveShadow = true;
     scene.add(tableBase);
 
-    const feltSurface = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.08, 9.4), feltMat);
-    feltSurface.position.y = -0.01;
+    // Center tactical baize felt surface (X in [-6.30, +6.30], Z in [-4.30, +4.30], top = +0.03)
+    const feltSurface = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.06, 8.6), feltMat);
+    feltSurface.position.y = 0.0;
     feltSurface.receiveShadow = true;
     scene.add(feltSurface);
 
-    // Brass inlay strips & corner pins
+    // 4 Flush walnut side ledges (top = +0.03) supporting corner pins, magnifier & stamp 100% flat
+    const leftLedge = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.06, 10.24), woodMat);
+    leftLedge.position.set(-6.86, 0.0, 0);
+    leftLedge.receiveShadow = true;
+    const rightLedge = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.06, 10.24), woodMat);
+    rightLedge.position.set(6.86, 0.0, 0);
+    rightLedge.receiveShadow = true;
+    const northLedge = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.06, 0.82), woodMat);
+    northLedge.position.set(0, 0.0, -4.71);
+    northLedge.receiveShadow = true;
+    const southLedge = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.06, 0.82), woodMat);
+    southLedge.position.set(0, 0.0, 4.71);
+    southLedge.receiveShadow = true;
+    scene.add(leftLedge, rightLedge, northLedge, southLedge);
+
+    // 4 Raised walnut & brushed-steel perimeter rails (Y in [-0.025, +0.11])
+    const railSpecs: Array<[number, number, number, number]> = [
+      [15.4, 0.28, 0, -5.26],
+      [15.4, 0.28, 0, 5.26],
+      [0.28, 10.24, -7.56, 0],
+      [0.28, 10.24, 7.56, 0],
+    ];
+    for (const [rw, rd, rx, rz] of railSpecs) {
+      const woodRail = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.12, rd), woodMat);
+      woodRail.position.set(rx, 0.035, rz);
+      woodRail.receiveShadow = true;
+      const steelCap = new THREE.Mesh(
+        new THREE.BoxGeometry(rw === 15.4 ? rw - 0.12 : 0.12, 0.015, rd === 0.28 ? 0.12 : rd - 0.12),
+        brushedSteelMat
+      );
+      steelCap.position.set(rx, 0.1025, rz);
+      scene.add(woodRail, steelCap);
+    }
+
+    // Brass corner pins resting flush on the Y = +0.03 walnut ledges
     for (const [cx, cz] of [
-      [-6.85, -4.75],
-      [6.85, -4.75],
-      [-6.85, 4.75],
-      [6.85, 4.75],
+      [-6.86, -4.71],
+      [6.86, -4.71],
+      [-6.86, 4.71],
+      [6.86, 4.71],
     ]) {
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16), brassMat);
-      pin.position.set(cx, 0.02, cz);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), brassMat);
+      pin.position.set(cx, 0.06, cz);
       scene.add(pin);
     }
 
@@ -679,14 +719,14 @@ export function Codenames3DView({
     const gridMat = new THREE.LineBasicMaterial({
       color: '#38BDF8',
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.14,
     });
     const gridPoints: THREE.Vector3[] = [];
-    for (let x = -6.2; x <= 6.2; x += 2.48) {
-      gridPoints.push(new THREE.Vector3(x, 0.035, -4.2), new THREE.Vector3(x, 0.035, 4.2));
+    for (let x = -6.15; x <= 6.16; x += 2.46) {
+      gridPoints.push(new THREE.Vector3(x, 0.034, -4.1), new THREE.Vector3(x, 0.034, 4.1));
     }
-    for (let z = -4.2; z <= 4.2; z += 1.68) {
-      gridPoints.push(new THREE.Vector3(-6.2, 0.035, z), new THREE.Vector3(6.2, 0.035, z));
+    for (let z = -4.1; z <= 4.11; z += 1.64) {
+      gridPoints.push(new THREE.Vector3(-6.15, 0.034, z), new THREE.Vector3(6.15, 0.034, z));
     }
     const gridGeo = new THREE.BufferGeometry().setFromPoints(gridPoints);
     scene.add(new THREE.LineSegments(gridGeo, gridMat));
@@ -710,12 +750,12 @@ export function Codenames3DView({
       metalness: 0.65,
     });
     const cabinetMat = new THREE.MeshStandardMaterial({
-      color: '#253247',
-      roughness: 0.52,
+      color: '#2A3A52',
+      roughness: 0.5,
       metalness: 0.55,
     });
     const wallSlateMat = new THREE.MeshStandardMaterial({
-      color: '#0D1729',
+      color: '#14223B',
       roughness: 0.85,
       metalness: 0.14,
     });
@@ -723,8 +763,8 @@ export function Codenames3DView({
     // Dark walnut/steel briefing table underframe (topY = -0.675, floorY = -2.55)
     sceneryGroup.add(
       createTableUnderframe({
-        width: 13.8,
-        depth: 9.6,
+        width: 14.4,
+        depth: 9.8,
         topY: -0.675,
         floorY,
         mat: darkSteelMat,
@@ -732,11 +772,11 @@ export function Codenames3DView({
       })
     );
 
-    // Dark tactical stone/tile floor (r = 34 at Y = -2.55)
-    const tacticalFloorTex = createCobbleTexture('#182234', '#0B111E', 8);
+    // Sleek agency slate-terrazzo grid floor (r = 34 at Y = -2.55)
+    const tacticalFloorTex = createMarbleCheckerTexture('#243145', '#1B2536', '#38BDF8', 7);
     const tacticalFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(34, 34, 0.22, 64),
-      new THREE.MeshStandardMaterial({ map: tacticalFloorTex, roughness: 0.82, metalness: 0.12 })
+      new THREE.MeshStandardMaterial({ map: tacticalFloorTex, roughness: 0.76, metalness: 0.14 })
     );
     tacticalFloor.position.y = floorY - 0.11;
     tacticalFloor.receiveShadow = true;
@@ -755,34 +795,34 @@ export function Codenames3DView({
       emissiveIntensity: 1.05,
       roughness: 0.25,
     });
-    const redStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 10.8), redFloorStripMat);
-    redStrip.position.set(-8.35, floorY + 0.015, 0);
-    const blueStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 10.8), blueFloorStripMat);
-    blueStrip.position.set(8.35, floorY + 0.015, 0);
+    const redStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 11.2), redFloorStripMat);
+    redStrip.position.set(-8.65, floorY + 0.015, 0);
+    const blueStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 11.2), blueFloorStripMat);
+    blueStrip.position.set(8.65, floorY + 0.015, 0);
     sceneryGroup.add(redStrip, blueStrip);
 
     // Subtle floor perimeter border lines connecting Red & Blue sides
     const frontStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(16.9, 0.025, 0.12),
+      new THREE.BoxGeometry(17.5, 0.025, 0.12),
       new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.6 })
     );
-    frontStrip.position.set(0, floorY + 0.012, 5.45);
+    frontStrip.position.set(0, floorY + 0.012, 5.65);
     const backStrip = frontStrip.clone();
-    backStrip.position.z = -5.45;
+    backStrip.position.z = -5.65;
     sceneryGroup.add(frontStrip, backStrip);
 
     // Executive briefing chairs around the table
     const chairConfigs: Array<{ x: number; z: number; lookX: number; lookZ: number; accent: string }> = [
-      { x: -4.2, z: -6.85, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
-      { x: 0, z: -6.95, lookX: 0, lookZ: 0, accent: '#1E293B' },
-      { x: 4.2, z: -6.85, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
-      { x: -4.2, z: 6.85, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
-      { x: 0, z: 6.95, lookX: 0, lookZ: 0, accent: '#1E293B' },
-      { x: 4.2, z: 6.85, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
-      { x: -9.2, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#7F1D1D' },
-      { x: -9.2, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#7F1D1D' },
-      { x: 9.2, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#1E3A8A' },
-      { x: 9.2, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#1E3A8A' },
+      { x: -4.2, z: -7.0, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
+      { x: 0, z: -7.1, lookX: 0, lookZ: 0, accent: '#1E293B' },
+      { x: 4.2, z: -7.0, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
+      { x: -4.2, z: 7.0, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
+      { x: 0, z: 7.1, lookX: 0, lookZ: 0, accent: '#1E293B' },
+      { x: 4.2, z: 7.0, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
+      { x: -9.5, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#7F1D1D' },
+      { x: -9.5, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#7F1D1D' },
+      { x: 9.5, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#1E3A8A' },
+      { x: 9.5, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#1E3A8A' },
     ];
     for (const cfg of chairConfigs) {
       const chair = createSeatProp('swivel-chair', cfg.accent);
@@ -792,16 +832,16 @@ export function Codenames3DView({
       sceneryGroup.add(chair);
     }
 
-    // Tabletop margin props at X = ±6.78 (strictly clear of 5x5 cards X <= ±6.01)
-    // Left margin: flat brass magnifying glass
+    // Tabletop flush side-ledge props centered at X = ±6.86 (100% supported on Y = +0.03 walnut ledges)
+    // Left ledge: flat brass magnifying glass
     const magGroup = new THREE.Group();
-    magGroup.position.set(-6.78, 0.035, 0.75);
-    magGroup.rotation.y = 0.28;
-    const magRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 10, 28), brassMat);
+    magGroup.position.set(-6.86, 0.03, 0.65);
+    magGroup.rotation.y = 0.22;
+    const magRim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 10, 28), brassMat);
     magRim.rotation.x = Math.PI / 2;
-    magRim.position.y = 0.04;
+    magRim.position.y = 0.035;
     const magLens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.3, 0.3, 0.02, 24),
+      new THREE.CylinderGeometry(0.28, 0.28, 0.02, 24),
       new THREE.MeshStandardMaterial({
         color: '#BAE6FD',
         roughness: 0.1,
@@ -810,20 +850,20 @@ export function Codenames3DView({
         opacity: 0.42,
       })
     );
-    magLens.position.y = 0.04;
-    const magHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.62, 10), woodMat);
+    magLens.position.y = 0.035;
+    const magHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.58, 10), woodMat);
     magHandle.rotation.x = Math.PI / 2;
-    magHandle.position.set(0, 0.04, 0.62);
-    const magCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.1, 10), brassMat);
+    magHandle.position.set(0, 0.042, 0.58);
+    const magCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), brassMat);
     magCollar.rotation.x = Math.PI / 2;
-    magCollar.position.set(0, 0.04, 0.35);
+    magCollar.position.set(0, 0.045, 0.33);
     magGroup.add(magRim, magLens, magHandle, magCollar);
     sceneryGroup.add(magGroup);
 
-    // Right margin: red "MẬT" classified stamp block & ink pad
+    // Right ledge: red "MẬT" classified stamp block & ink pad
     const stampGroup = new THREE.Group();
-    stampGroup.position.set(6.78, 0.035, -0.55);
-    stampGroup.rotation.y = -0.18;
+    stampGroup.position.set(6.86, 0.03, -0.55);
+    stampGroup.rotation.y = -0.14;
 
     const stampCanvas = document.createElement('canvas');
     stampCanvas.width = 160;
@@ -867,41 +907,44 @@ export function Codenames3DView({
     stampGroup.add(inkPad, inkTop, stampBase, stampNeck, stampKnob);
     sceneryGroup.add(stampGroup);
 
-    // Outer War Room (r = 22.5..30, strictly outside maxDistance = 20, castShadow = false)
-    const wallR = 26.2;
-    const wallH = 14.0;
+    // Outer War Room (r = 15.8..18.2, strictly outside maxDistance = 14.2, castShadow = false)
+    const wallR = 18.2;
+    const wallH = 12.6;
     const roomWall = new THREE.Mesh(
       new THREE.CylinderGeometry(wallR, wallR, wallH, 16, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#0A1324', roughness: 0.9, side: THREE.BackSide })
+      new THREE.MeshStandardMaterial({ color: '#0E192E', roughness: 0.88, side: THREE.BackSide })
     );
     roomWall.position.y = floorY + wallH / 2;
     sceneryGroup.add(roomWall);
 
-    // Structural agency command piers around r = 25.0
+    // Structural agency command piers around r = 17.6
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2 + Math.PI / 12;
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.1, wallH, 1.1), wallSlateMat);
-      pier.position.set(Math.cos(ang) * 25.0, floorY + wallH / 2, Math.sin(ang) * 25.0);
+      const px = Math.cos(ang) * 17.6;
+      const pz = Math.sin(ang) * 17.6;
+      if (pz < -14.5 && Math.abs(px) < 7.2) continue;
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, wallH, 0.95), wallSlateMat);
+      pier.position.set(px, floorY + wallH / 2, pz);
       pier.lookAt(0, floorY + wallH / 2, 0);
       sceneryGroup.add(pier);
     }
 
-    // Giant illuminated Global Tactical World Map Screen (14 x 6.8 at (0, 1.8, -23.5))
+    // Illuminated Global Tactical World Map Screen (13.6 x 6.4 at (0, 2.6, -15.8))
     const mapGroup = new THREE.Group();
-    mapGroup.position.set(0, 1.8, -23.5);
+    mapGroup.position.set(0, 2.6, -15.8);
     const mapTex = createTacticalMapTexture();
     const mapScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(14.0, 6.8),
+      new THREE.PlaneGeometry(13.6, 6.4),
       new THREE.MeshStandardMaterial({
         map: mapTex,
         emissiveMap: mapTex,
         emissive: '#FFFFFF',
-        emissiveIntensity: 0.95,
+        emissiveIntensity: 1.0,
         roughness: 0.25,
       })
     );
     mapScreen.position.z = 0.24;
-    const mapFrame = new THREE.Mesh(new THREE.BoxGeometry(14.7, 7.5, 0.42), gunmetalMat);
+    const mapFrame = new THREE.Mesh(new THREE.BoxGeometry(14.3, 7.1, 0.42), gunmetalMat);
     const cyanTelemetryBarMat = new THREE.MeshStandardMaterial({
       color: '#38BDF8',
       emissive: '#0284C7',
@@ -909,34 +952,34 @@ export function Codenames3DView({
       roughness: 0.2,
     });
     const topTelemetryBar = new THREE.Mesh(
-      new THREE.BoxGeometry(14.2, 0.14, 0.16),
+      new THREE.BoxGeometry(13.8, 0.14, 0.16),
       cyanTelemetryBarMat
     );
-    topTelemetryBar.position.set(0, 3.55, 0.22);
+    topTelemetryBar.position.set(0, 3.35, 0.22);
     const botTelemetryBar = topTelemetryBar.clone();
-    botTelemetryBar.position.y = -3.55;
+    botTelemetryBar.position.y = -3.35;
     mapGroup.add(mapFrame, mapScreen, topTelemetryBar, botTelemetryBar);
 
-    // Steel stanchions anchoring the screen down to floorY
-    for (const sx of [-5.2, 5.2]) {
-      const stanchion = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.55), darkSteelMat);
-      stanchion.position.set(sx, -4.4, -0.1);
+    // Steel stanchions anchoring the screen cleanly down to floorY (-2.55)
+    for (const sx of [-5.0, 5.0]) {
+      const stanchion = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.4, 0.55), darkSteelMat);
+      stanchion.position.set(sx, -3.95, -0.1);
       mapGroup.add(stanchion);
     }
     sceneryGroup.add(mapGroup);
 
-    // Steel classified filing cabinets along perimeter (r = 23.2..24.2)
+    // Steel classified filing cabinets along perimeter (r = 16.0..17.0)
     const cabinetSpots: Array<[number, number]> = [
-      [-10.8, -21.2],
-      [-9.2, -21.6],
-      [9.2, -21.6],
-      [10.8, -21.2],
-      [-22.8, -6.2],
-      [-22.8, -4.4],
-      [-22.8, 4.4],
-      [22.8, -6.2],
-      [22.8, -4.4],
-      [22.8, 4.4],
+      [-13.4, -9.8],
+      [-14.2, -8.2],
+      [13.4, -9.8],
+      [14.2, -8.2],
+      [-16.4, -2.4],
+      [-16.4, 2.4],
+      [16.4, -2.4],
+      [16.4, 2.4],
+      [-12.6, 10.6],
+      [12.6, 10.6],
     ];
     for (const [cx, cz] of cabinetSpots) {
       const cab = new THREE.Group();
@@ -955,11 +998,11 @@ export function Codenames3DView({
       sceneryGroup.add(cab);
     }
 
-    // 2 Reel-to-Reel Cipher Tape Machines with slowly spinning tape reels
+    // 2 Reel-to-Reel Cipher Tape Machines at (±9.8, -2.55, -14.5) with slowly spinning tape reels
     const cipherReels: THREE.Group[] = [];
     const tapeLocations: Array<[number, number]> = [
-      [-15.2, -18.2],
-      [15.2, -18.2],
+      [-9.8, -14.5],
+      [9.8, -14.5],
     ];
     const reelRimMat = new THREE.MeshStandardMaterial({
       color: '#CBD5E1',
@@ -1160,11 +1203,13 @@ export function Codenames3DView({
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver immediate render
+    // ResizeObserver immediate render with portrait FOV scaling
     const resize = () => {
       const w = Math.max(container.clientWidth, 280);
       const h = Math.max(container.clientHeight, 280);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';

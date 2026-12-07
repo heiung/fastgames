@@ -241,10 +241,10 @@ export function createEncausticTileTexture(repeat = 8): THREE.CanvasTexture {
   return finalizeCanvasTexture(canvas, repeat, repeat);
 }
 
-/** Herringbone hardwood parquet texture */
+/** Staggered herringbone-style hardwood parquet texture with fine wood grain */
 export function createParquetTexture(
-  baseHex = '#5B341E',
-  darkHex = '#381E10',
+  baseHex = '#6E4226',
+  darkHex = '#482916',
   repeat = 7
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -256,40 +256,37 @@ export function createParquetTexture(
   ctx.fillStyle = darkHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  const plankW = 64;
-  const plankH = 128;
-  for (let y = 0; y < 512; y += plankH / 2) {
-    for (let x = 0; x < 512; x += plankW) {
-      const alt = ((Math.floor(x / plankW) + Math.floor(y / (plankH / 2))) % 2) === 0;
-      ctx.fillStyle = alt ? baseHex : darkHex;
-      ctx.globalAlpha = 0.78 + rand() * 0.22;
-      ctx.fillRect(x + 2, y + 2, plankW - 4, plankH / 2 - 4);
+  const plankW = 128;
+  const plankH = 32;
+  for (let row = 0; row < 512 / plankH; row++) {
+    const offset = (row % 2) * (plankW / 2) + ((row % 4) >= 2 ? 24 : 0);
+    for (let x = -plankW; x < 512 + plankW; x += plankW) {
+      const px = x + offset;
+      const py = row * plankH;
+      const alt = ((row + Math.floor((x + 512) / plankW)) % 3) === 0;
+      ctx.fillStyle = alt ? darkHex : baseHex;
+      ctx.globalAlpha = 0.8 + rand() * 0.2;
+      ctx.fillRect(px + 1.5, py + 1.5, plankW - 3, plankH - 3);
+
+      // Subtle wood grain streaks inside each plank
+      ctx.fillStyle = 'rgba(255,235,205,0.06)';
+      for (let g = 0; g < 3; g++) {
+        ctx.fillRect(px + 4, py + 5 + g * 8 + rand() * 3, plankW - 8, 1.5);
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.26)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 1, py + 1, plankW - 2, plankH - 2);
     }
   }
   ctx.globalAlpha = 1;
 
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-  ctx.lineWidth = 2;
-  for (let y = 0; y <= 512; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(512, y);
-    ctx.stroke();
-  }
-  for (let x = 0; x <= 512; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 512);
-    ctx.stroke();
-  }
-
   return finalizeCanvasTexture(canvas, repeat, repeat);
 }
 
-/** Inlaid marble checkerboard texture */
+/** Inlaid honed marble / travertine floor texture (refined subtle veins & unclipped gold inlays) */
 export function createMarbleCheckerTexture(
-  lightHex = '#E9E2D4',
-  darkHex = '#2B223C',
+  lightHex = '#E5DDD0',
+  darkHex = '#CFC5B4',
   accentGoldHex = '#C6993B',
   repeat = 7
 ): THREE.CanvasTexture {
@@ -306,9 +303,14 @@ export function createMarbleCheckerTexture(
       ctx.fillStyle = isLight ? lightHex : darkHex;
       ctx.fillRect(c * sq, r * sq, sq, sq);
 
+      // Fine grout hairline
+      ctx.strokeStyle = 'rgba(30, 25, 20, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(c * sq + 0.75, r * sq + 0.75, sq - 1.5, sq - 1.5);
+
       // Subtle marble veins
-      ctx.strokeStyle = isLight ? 'rgba(120, 110, 100, 0.14)' : 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isLight ? 'rgba(120, 110, 100, 0.13)' : 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(c * sq + rand() * 30, r * sq + rand() * 40);
       ctx.bezierCurveTo(
@@ -321,14 +323,16 @@ export function createMarbleCheckerTexture(
       );
       ctx.stroke();
 
-      // Subtle gold corner diamond
+      // Subtle centered gold diamond cabochon (never clipped at canvas edges)
       ctx.fillStyle = accentGoldHex;
-      ctx.globalAlpha = 0.6;
+      ctx.globalAlpha = 0.5;
+      const cx = c * sq + sq / 2;
+      const cy = r * sq + sq / 2;
       ctx.beginPath();
-      ctx.moveTo(c * sq, r * sq - 6);
-      ctx.lineTo(c * sq + 6, r * sq);
-      ctx.lineTo(c * sq, r * sq + 6);
-      ctx.lineTo(c * sq - 6, r * sq);
+      ctx.moveTo(cx, cy - 5);
+      ctx.lineTo(cx + 5, cy);
+      ctx.lineTo(cx, cy + 5);
+      ctx.lineTo(cx - 5, cy);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -402,7 +406,7 @@ export function createCobbleTexture(
   return finalizeCanvasTexture(canvas, repeat, repeat);
 }
 
-/** Industrial concrete + yellow/black hazard stripe floor texture */
+/** Clean weathered industrial concrete bunker floor texture (no repeating mid-floor stripes) */
 export function createHazardConcreteTexture(repeat = 5): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -410,15 +414,28 @@ export function createHazardConcreteTexture(repeat = 5): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   const rand = seededRand(606);
 
-  ctx.fillStyle = '#272930';
+  ctx.fillStyle = '#33363F';
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 1400; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
-    ctx.fillRect(rand() * 512, rand() * 512, 3, 3);
+  // Subtle poured-concrete slab variation
+  const slabs = [
+    [0, 0, '#363942'],
+    [256, 0, '#30333C'],
+    [0, 256, '#31343D'],
+    [256, 256, '#353841'],
+  ] as const;
+  for (const [sx, sy, col] of slabs) {
+    ctx.fillStyle = col;
+    ctx.fillRect(sx + 3, sy + 3, 250, 250);
   }
 
-  ctx.strokeStyle = '#181A20';
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(rand() * 512, rand() * 512, 2 + rand() * 3, 2 + rand() * 3);
+  }
+
+  // Expansion joints & recessed bolt plates at corners
+  ctx.strokeStyle = '#1E2028';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, 508, 508);
   ctx.beginPath();
@@ -428,21 +445,77 @@ export function createHazardConcreteTexture(repeat = 5): THREE.CanvasTexture {
   ctx.lineTo(512, 256);
   ctx.stroke();
 
-  // Hazard yellow-black stripe trim along one edge
-  ctx.fillStyle = '#EAB308';
-  ctx.fillRect(0, 0, 512, 26);
-  ctx.fillStyle = '#111827';
-  for (let x = -32; x < 544; x += 36) {
+  ctx.fillStyle = '#474B56';
+  for (const [bx, by] of [
+    [16, 16],
+    [240, 16],
+    [272, 16],
+    [496, 16],
+    [16, 240],
+    [496, 496],
+  ]) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 18, 0);
-    ctx.lineTo(x + 4, 26);
-    ctx.lineTo(x - 14, 26);
-    ctx.closePath();
+    ctx.arc(bx, by, 4, 0, Math.PI * 2);
     ctx.fill();
   }
 
   return finalizeCanvasTexture(canvas, repeat, repeat);
+}
+
+/** Illuminated modern glass skyscraper curtain-wall facade texture */
+export function createSkyscraperWindowTexture(
+  cols = 8,
+  rows = 22,
+  glassHex = '#0E243B',
+  litHex = '#FDE68A'
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(cols * 97 + rows * 31);
+
+  ctx.fillStyle = glassHex;
+  ctx.fillRect(0, 0, 256, 512);
+
+  const cellW = 256 / cols;
+  const cellH = 512 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const floorLitBias = r % 5 === 0 ? 0.65 : 0.42;
+    for (let c = 0; c < cols; c++) {
+      const v = rand();
+      const padX = Math.max(2, cellW * 0.14);
+      const padY = Math.max(2, cellH * 0.2);
+      if (v < floorLitBias) {
+        ctx.fillStyle = v < floorLitBias * 0.45 ? litHex : '#BAE6FD';
+        ctx.globalAlpha = 0.55 + rand() * 0.42;
+      } else {
+        ctx.fillStyle = '#1E3A5F';
+        ctx.globalAlpha = 0.45;
+      }
+      ctx.fillRect(c * cellW + padX, r * cellH + padY, cellW - padX * 2, cellH - padY * 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Vertical & horizontal aluminum curtain-wall mullions
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.26)';
+  ctx.lineWidth = 2;
+  for (let c = 0; c <= cols; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * cellW, 0);
+    ctx.lineTo(c * cellW, 512);
+    ctx.stroke();
+  }
+  for (let r = 0; r <= rows; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * cellH);
+    ctx.lineTo(256, r * cellH);
+    ctx.stroke();
+  }
+
+  return finalizeCanvasTexture(canvas, 1, 1);
 }
 
 /** Ornate circular Oriental / Persian medallion rug texture */
@@ -599,32 +672,50 @@ export function createTableUnderframe(opts: {
 
   if (style === 'pedestal') {
     const colR = Math.min(width, depth) * 0.14;
+    const colH = h * 0.88;
     const col = new THREE.Mesh(
-      new THREE.CylinderGeometry(colR * 0.85, colR * 1.15, h * 0.82, 20),
+      new THREE.CylinderGeometry(colR * 0.9, colR * 1.18, colH, 20),
       mat
     );
-    col.position.y = floorY + h * 0.52;
+    col.position.y = floorY + h * 0.12 + colH / 2;
     grp.add(col);
 
-    const foot = new THREE.Mesh(
-      new THREE.CylinderGeometry(colR * 1.6, colR * 2.2, h * 0.22, 24),
+    // Upper mounting flange flush up to topY (zero levitation gap)
+    const capH = h * 0.12;
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(colR * 2.1, colR * 1.25, capH, 24),
       mat
     );
-    foot.position.y = floorY + h * 0.11;
+    cap.position.y = topY - capH / 2;
+    grp.add(cap);
+
+    const footH = h * 0.18;
+    const foot = new THREE.Mesh(
+      new THREE.CylinderGeometry(colR * 1.55, colR * 2.25, footH, 24),
+      mat
+    );
+    foot.position.y = floorY + footH / 2;
     grp.add(foot);
     return grp;
   }
 
   if (style === 'steel-cic') {
     const base = new THREE.Mesh(
-      new THREE.BoxGeometry(width * 0.72, h * 0.88, depth * 0.62),
+      new THREE.BoxGeometry(width * 0.72, h, depth * 0.62),
       mat
     );
-    base.position.y = floorY + h * 0.44;
+    base.position.y = floorY + h / 2;
     grp.add(base);
 
+    const topCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(width * 0.8, Math.min(0.24, h * 0.15), depth * 0.7),
+      mat
+    );
+    topCollar.position.y = topY - Math.min(0.24, h * 0.15) / 2;
+    grp.add(topCollar);
+
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(width * 0.82, h * 0.18, depth * 0.74),
+      new THREE.BoxGeometry(width * 0.84, h * 0.18, depth * 0.76),
       mat
     );
     plinth.position.y = floorY + h * 0.09;
@@ -660,11 +751,12 @@ export function createTableUnderframe(opts: {
   return grp;
 }
 
-/** Low-profile seating prop placed around the table */
+/** Low-profile & full-scale seating props placed around the table */
 export function createSeatProp(
   style:
     | 'wood-stool'
     | 'silk-cushion'
+    | 'rush-cushion'
     | 'leather-chair'
     | 'velvet-stool'
     | 'bistro-chair'
@@ -676,13 +768,41 @@ export function createSeatProp(
   primaryHex = '#7F1D1D'
 ): THREE.Group {
   const grp = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#4E2612', roughness: 0.55 });
-  const fabricMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.78 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#4E2612', roughness: 0.52 });
+  const fabricMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.76 });
   const darkMetalMat = new THREE.MeshStandardMaterial({
     color: '#334155',
     roughness: 0.35,
     metalness: 0.7,
   });
+
+  if (style === 'rush-cushion') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#D6B87A';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let r = 10; r <= 122; r += 9) {
+      ctx.strokeStyle = r % 18 === 0 ? '#A67C3E' : '#EAD3A1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(128, 128, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const rushTex = finalizeCanvasTexture(canvas, 1, 1);
+    const rushMat = new THREE.MeshStandardMaterial({ map: rushTex, roughness: 0.86 });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.82, 0.16, 24), rushMat);
+    pad.position.y = 0.08;
+    const braid = new THREE.Mesh(
+      new THREE.TorusGeometry(0.79, 0.055, 8, 28),
+      new THREE.MeshStandardMaterial({ color: '#B48846', roughness: 0.82 })
+    );
+    braid.rotation.x = Math.PI / 2;
+    braid.position.y = 0.08;
+    grp.add(pad, braid);
+    return grp;
+  }
 
   if (style === 'silk-cushion') {
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.22, 24), fabricMat);
@@ -713,66 +833,90 @@ export function createSeatProp(
   }
 
   if (style === 'velvet-stool' || style === 'pouf') {
-    const r = style === 'pouf' ? 0.75 : 0.62;
-    const h = style === 'pouf' ? 0.58 : 0.92;
+    const r = style === 'pouf' ? 0.82 : 0.72;
+    const h = style === 'pouf' ? 0.64 : 1.32;
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(r * 0.88, r, h * 0.75, 20),
+      new THREE.CylinderGeometry(r * 0.84, r * 0.96, h * 0.72, 20),
       style === 'pouf' ? fabricMat : woodMat
     );
-    base.position.y = h * 0.38;
+    base.position.y = h * 0.36;
     grp.add(base);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.96, h * 0.32, 20), fabricMat);
-    top.position.y = h * 0.82;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.96, h * 0.34, 20), fabricMat);
+    top.position.y = h * 0.83;
     grp.add(top);
+    if (style === 'velvet-stool') {
+      const goldBand = new THREE.Mesh(
+        new THREE.TorusGeometry(r * 0.96, 0.04, 8, 20),
+        new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.3, metalness: 0.75 })
+      );
+      goldBand.rotation.x = Math.PI / 2;
+      goldBand.position.y = h * 0.68;
+      grp.add(goldBand);
+    }
     return grp;
   }
 
   if (style === 'crate-stool') {
-    const box = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.85, 1.0, 2, 0.05), fabricMat);
-    box.position.y = 0.425;
+    const box = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.95, 1.05, 2, 0.05), fabricMat);
+    box.position.y = 0.475;
     grp.add(box);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.12, 1.04), darkMetalMat);
-    band.position.y = 0.7;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.09, 0.12, 1.09), darkMetalMat);
+    band.position.y = 0.78;
     grp.add(band);
     return grp;
   }
 
   if (style === 'swivel-chair' || style === 'pod-chair') {
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.68, 12), darkMetalMat);
-    stem.position.y = 0.34;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.72, 12), darkMetalMat);
+    stem.position.y = 0.36;
     grp.add(stem);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.08, 16), darkMetalMat);
     base.position.y = 0.04;
     grp.add(base);
-    const seat = new THREE.Mesh(new RoundedBoxGeometry(0.98, 0.16, 0.92, 2, 0.06), fabricMat);
-    seat.position.y = 0.72;
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.16, 0.94, 2, 0.06), fabricMat);
+    seat.position.y = 0.76;
     grp.add(seat);
-    const back = new THREE.Mesh(new RoundedBoxGeometry(0.96, 0.55, 0.14, 2, 0.05), fabricMat);
-    back.position.set(0, 1.02, -0.4);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.98, 0.62, 0.14, 2, 0.05), fabricMat);
+    back.position.set(0, 1.1, -0.4);
     grp.add(back);
     return grp;
   }
 
-  // leather-chair, bistro-chair, throne
-  const seatY = style === 'throne' ? 0.78 : 0.95;
-  const seatW = style === 'bistro-chair' ? 0.95 : 1.25;
-  const backH = style === 'throne' ? 1.55 : style === 'bistro-chair' ? 0.95 : 1.15;
+  // Full-scale leather-chair, bistro-chair, throne matched to 2.2-2.6 tall tables
+  const seatY = style === 'throne' ? 0.92 : style === 'bistro-chair' ? 1.22 : 1.28;
+  const seatW = style === 'bistro-chair' ? 1.12 : 1.48;
+  const backH = style === 'throne' ? 1.65 : style === 'bistro-chair' ? 1.22 : 1.48;
 
-  const seat = new THREE.Mesh(new RoundedBoxGeometry(seatW, 0.16, seatW * 0.9, 2, 0.04), fabricMat);
+  const seat = new THREE.Mesh(new RoundedBoxGeometry(seatW, 0.2, seatW * 0.9, 2, 0.05), fabricMat);
   seat.position.y = seatY;
   grp.add(seat);
 
   const back = new THREE.Mesh(
-    new RoundedBoxGeometry(seatW * 0.96, backH, 0.16, 2, 0.04),
+    new RoundedBoxGeometry(seatW * 0.96, backH, 0.18, 2, 0.05),
     style === 'bistro-chair' ? woodMat : fabricMat
   );
   back.position.set(0, seatY + backH * 0.5, -seatW * 0.42);
   grp.add(back);
 
+  // Armrests on leather-chair & throne
+  if (style === 'leather-chair' || style === 'throne') {
+    const armMat = style === 'throne' ? woodMat : fabricMat;
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(
+        new RoundedBoxGeometry(0.18, 0.16, seatW * 0.82, 2, 0.04),
+        armMat
+      );
+      arm.position.set(sx * (seatW * 0.46), seatY + 0.42, -0.04);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.14), woodMat);
+      post.position.set(sx * (seatW * 0.46), seatY + 0.2, seatW * 0.3);
+      grp.add(arm, post);
+    }
+  }
+
   const legOffset = seatW * 0.4;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, seatY, 0.11), woodMat);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, seatY, 0.13), woodMat);
       leg.position.set(sx * legOffset, seatY / 2, sz * legOffset * 0.85);
       grp.add(leg);
     }
@@ -785,7 +929,7 @@ export function createSeatProp(
       metalness: 0.75,
     });
     for (const sx of [-1, 1]) {
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), goldMat);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), goldMat);
       finial.position.set(sx * seatW * 0.44, seatY + backH + 0.08, -seatW * 0.42);
       grp.add(finial);
     }
@@ -794,7 +938,7 @@ export function createSeatProp(
   return grp;
 }
 
-/** Vietnamese Green Bamboo Grove (Lũy tre xanh) */
+/** Vietnamese Green Bamboo Grove with slender twigs & flat lanceolate leaf fans (Lũy tre xanh) */
 export function createBambooCluster(
   stalkCount = 7,
   height = 7.5,
@@ -802,47 +946,101 @@ export function createBambooCluster(
 ): THREE.Group {
   const grp = new THREE.Group();
   const rand = seededRand(seed);
-  const culmMat = new THREE.MeshStandardMaterial({ color: '#4D7C0F', roughness: 0.45 });
-  const nodeMat = new THREE.MeshStandardMaterial({ color: '#365314', roughness: 0.55 });
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: '#65A30D',
-    roughness: 0.65,
-    side: THREE.DoubleSide,
-  });
+  const culmMat = new THREE.MeshStandardMaterial({ color: '#4D7C0F', roughness: 0.42 });
+  const culmAltMat = new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.48 });
+  const nodeMat = new THREE.MeshStandardMaterial({ color: '#A3B18A', roughness: 0.58 });
+  const twigMat = new THREE.MeshStandardMaterial({ color: '#365314', roughness: 0.6 });
+  const leafMats = [
+    new THREE.MeshStandardMaterial({ color: '#4D7C0F', roughness: 0.62, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: '#65A30D', roughness: 0.58, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: '#84CC16', roughness: 0.6, side: THREE.DoubleSide }),
+  ];
 
-  const leafGeo = new THREE.ConeGeometry(0.45, 1.3, 5);
+  // Tapered lanceolate bamboo leaf blade (thin flat shape, zero chunky cones!)
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  leafShape.quadraticCurveTo(0.08, 0.24, 0, 0.74);
+  leafShape.quadraticCurveTo(-0.08, 0.24, 0, 0);
+  const leafGeo = new THREE.ShapeGeometry(leafShape, 5);
+  const twigGeo = new THREE.CylinderGeometry(0.012, 0.022, 0.62, 5);
+
   for (let i = 0; i < stalkCount; i++) {
-    const h = height * (0.72 + rand() * 0.42);
-    const r = 0.09 + rand() * 0.05;
-    const ox = (rand() - 0.5) * 1.9;
-    const oz = (rand() - 0.5) * 1.9;
+    const h = height * (0.72 + rand() * 0.38);
+    const r = 0.085 + rand() * 0.04;
+    const ox = (rand() - 0.5) * 1.7;
+    const oz = (rand() - 0.5) * 1.7;
     const stalk = new THREE.Group();
     stalk.position.set(ox, 0, oz);
-    stalk.rotation.z = (rand() - 0.5) * 0.16;
-    stalk.rotation.x = (rand() - 0.5) * 0.16;
+    stalk.rotation.z = (rand() - 0.5) * 0.14;
+    stalk.rotation.x = (rand() - 0.5) * 0.14;
 
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r, h, 8), culmMat);
-    pole.position.y = h / 2;
-    stalk.add(pole);
+    // 2 gently curving culm segments
+    const seg1H = h * 0.55;
+    const seg2H = h * 0.46;
+    const pole1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.85, r, seg1H, 8),
+      i % 2 === 0 ? culmMat : culmAltMat
+    );
+    pole1.position.y = seg1H / 2;
+    stalk.add(pole1);
 
-    const nodes = Math.max(3, Math.floor(h / 1.25));
-    for (let n = 1; n < nodes; n++) {
-      const ny = (n / nodes) * h;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.92, 0.025, 6, 10), nodeMat);
+    const upperGroup = new THREE.Group();
+    upperGroup.position.y = seg1H - 0.04;
+    upperGroup.rotation.z = (rand() - 0.5) * 0.16;
+    upperGroup.rotation.x = (rand() - 0.5) * 0.14;
+    const pole2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.55, r * 0.85, seg2H, 8),
+      i % 2 === 0 ? culmMat : culmAltMat
+    );
+    pole2.position.y = seg2H / 2;
+    upperGroup.add(pole2);
+    stalk.add(upperGroup);
+
+    // Lower node rings
+    const lowerNodes = Math.max(2, Math.floor(seg1H / 1.05));
+    for (let n = 1; n <= lowerNodes; n++) {
+      const ny = (n / (lowerNodes + 0.2)) * seg1H;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.94, 0.022, 6, 10), nodeMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = ny;
       stalk.add(ring);
+    }
 
-      if (n >= nodes - 3) {
-        const frond = new THREE.Mesh(leafGeo, leafMat);
-        frond.scale.set(1.2, 0.9, 0.3);
-        const ang = rand() * Math.PI * 2;
-        frond.position.set(Math.cos(ang) * 0.45, ny + 0.15, Math.sin(ang) * 0.45);
-        frond.rotation.z = Math.cos(ang) * 0.85;
-        frond.rotation.x = Math.sin(ang) * 0.85;
-        stalk.add(frond);
+    // Upper node rings with attached angled twigs & lanceolate leaf fans
+    const upperNodes = Math.max(3, Math.floor(seg2H / 0.85));
+    for (let n = 1; n <= upperNodes; n++) {
+      const ny = (n / (upperNodes + 0.15)) * seg2H;
+      const curR = r * (0.85 - 0.3 * (ny / seg2H));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(curR * 1.02, 0.018, 6, 10), nodeMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = ny;
+      upperGroup.add(ring);
+
+      const branchCount = n >= upperNodes - 1 ? 3 : 2;
+      for (let b = 0; b < branchCount; b++) {
+        const ang = (b / branchCount) * Math.PI * 2 + n * 1.65 + rand() * 0.6;
+        const twigPivot = new THREE.Group();
+        twigPivot.position.set(Math.cos(ang) * curR * 0.8, ny, Math.sin(ang) * curR * 0.8);
+        twigPivot.rotation.y = -ang;
+        twigPivot.rotation.z = -0.78 - rand() * 0.28;
+
+        const twig = new THREE.Mesh(twigGeo, twigMat);
+        twig.position.y = 0.31;
+        twigPivot.add(twig);
+
+        // Fan of 4 delicate flat lanceolate bamboo leaves attached directly to the twig
+        for (let l = 0; l < 4; l++) {
+          const leaf = new THREE.Mesh(leafGeo, leafMats[(i + n + l) % leafMats.length]);
+          leaf.position.set(0, 0.26 + l * 0.11, 0);
+          leaf.rotation.z = (l - 1.5) * 0.36;
+          leaf.rotation.x = 0.55 + (l % 2) * 0.35;
+          leaf.scale.setScalar(0.8 + rand() * 0.45);
+          twigPivot.add(leaf);
+        }
+        upperGroup.add(twigPivot);
       }
     }
+
     grp.add(stalk);
   }
   return grp;
@@ -912,22 +1110,49 @@ export function createDinhLangPavilion(): {
   step2.position.y = 0.675;
   grp.add(step1, step2);
 
-  // Back plaster & wooden lattice wall
+  // Back plaster & carved wooden threshold lattice doors (cửa bức bàn)
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(12.8, 4.4, 0.5), wallMat);
   backWall.position.set(0, 3.1, -2.6);
   grp.add(backWall);
 
-  // Red/gold horizontal lacquered board (Hoành phi)
+  for (const dx of [-3.4, 0, 3.4]) {
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.4, 0.16), ironwoodMat);
+    doorFrame.position.set(dx, 2.6, -2.28);
+    const doorInner = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 2.95, 0.18),
+      new THREE.MeshStandardMaterial({ color: '#7C2D12', roughness: 0.55 })
+    );
+    doorInner.position.set(dx, 2.6, -2.26);
+    grp.add(doorFrame, doorInner);
+  }
+
+  // Red/gold horizontal lacquered board (Hoành phi) with calligraphic gold canvas texture
+  const hpCanvas = document.createElement('canvas');
+  hpCanvas.width = 256;
+  hpCanvas.height = 96;
+  const hpCtx = hpCanvas.getContext('2d')!;
+  hpCtx.fillStyle = '#881313';
+  hpCtx.fillRect(0, 0, 256, 96);
+  hpCtx.strokeStyle = '#F59E0B';
+  hpCtx.lineWidth = 6;
+  hpCtx.strokeRect(5, 5, 246, 86);
+  hpCtx.fillStyle = '#FDE047';
+  hpCtx.font = '700 40px serif';
+  hpCtx.textAlign = 'center';
+  hpCtx.textBaseline = 'middle';
+  hpCtx.fillText('ĐÌNH LÀNG', 128, 50);
+  const hpTex = finalizeCanvasTexture(hpCanvas, 1, 1);
+
   const board = new THREE.Mesh(
-    new THREE.BoxGeometry(3.6, 1.05, 0.16),
-    new THREE.MeshStandardMaterial({ color: '#991B1B', roughness: 0.35 })
+    new THREE.BoxGeometry(3.35, 1.1, 0.16),
+    new THREE.MeshStandardMaterial({ map: hpTex, roughness: 0.35 })
   );
-  board.position.set(0, 4.55, 2.28);
-  const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.2, 0.12), ridgeMat);
-  boardFrame.position.set(0, 4.55, 2.24);
+  board.position.set(0, 4.55, 2.48);
+  const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(3.52, 1.26, 0.12), ridgeMat);
+  boardFrame.position.set(0, 4.55, 2.44);
   grp.add(boardFrame, board);
 
-  // 6 Ironwood columns (cột gỗ lim) on stone bases
+  // 4 Ironwood columns (cột gỗ lim) on stone bases + under-eave rafters
   for (const cx of [-5.8, -2.2, 2.2, 5.8]) {
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.32, 12), stoneMat);
     plinth.position.set(cx, 1.06, 2.2);
@@ -938,35 +1163,67 @@ export function createDinhLangPavilion(): {
   const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.42, 0.42), ironwoodMat);
   frontBeam.position.set(0, 5.55, 2.2);
   grp.add(frontBeam);
+  for (let rx = -6.8; rx <= 6.8; rx += 1.7) {
+    const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 7.2), ironwoodMat);
+    rafter.position.set(rx, 5.75, 0);
+    grp.add(rafter);
+  }
 
-  // Tiered terracotta tiled roof with upturned curved eaves (mái đao cong)
-  const lowerRoof = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.5, 7.6), roofMat);
-  lowerRoof.position.set(0, 6.1, 0);
-  lowerRoof.rotation.x = 0.08;
-  const upperRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 5.4, 2.8, 4), roofMat);
-  upperRoof.rotation.y = Math.PI / 4;
-  upperRoof.scale.set(2.1, 1, 0.92);
-  upperRoof.position.set(0, 7.55, -0.2);
+  // Tiered terracotta tiled roof (rotate geometry BEFORE scaling to avoid 45-deg shear!)
+  const tileCanvas = document.createElement('canvas');
+  tileCanvas.width = 256;
+  tileCanvas.height = 256;
+  const tCtx = tileCanvas.getContext('2d')!;
+  tCtx.fillStyle = '#9A2E1B';
+  tCtx.fillRect(0, 0, 256, 256);
+  tCtx.strokeStyle = 'rgba(40, 12, 6, 0.45)';
+  tCtx.lineWidth = 3;
+  for (let y = 0; y < 256; y += 24) {
+    tCtx.beginPath();
+    tCtx.moveTo(0, y);
+    tCtx.lineTo(256, y);
+    tCtx.stroke();
+  }
+  for (let x = 0; x < 256; x += 18) {
+    tCtx.beginPath();
+    tCtx.moveTo(x, 0);
+    tCtx.lineTo(x, 256);
+    tCtx.stroke();
+  }
+  const roofTiledMat = new THREE.MeshStandardMaterial({
+    map: finalizeCanvasTexture(tileCanvas, 4, 2),
+    roughness: 0.68,
+  });
+
+  const lowerRoof = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.44, 7.8), roofTiledMat);
+  lowerRoof.position.set(0, 6.08, 0);
+  lowerRoof.rotation.x = 0.06;
+
+  const upperRoofGeo = new THREE.CylinderGeometry(0.16, 5.4, 2.8, 4);
+  upperRoofGeo.rotateY(Math.PI / 4);
+  const upperRoof = new THREE.Mesh(upperRoofGeo, roofTiledMat);
+  upperRoof.scale.set(2.05, 1, 0.94);
+  upperRoof.position.set(0, 7.52, -0.15);
   grp.add(lowerRoof, upperRoof);
 
-  // Golden roof ridge & upturned corner eaves (đao cong)
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.32, 0.36), ridgeMat);
-  ridge.position.set(0, 8.95, -0.2);
+  // Golden roof ridge & graceful curved corner eaves (đao cong)
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 0.38), ridgeMat);
+  ridge.position.set(0, 8.95, -0.15);
   grp.add(ridge);
 
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const eave = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.4, 6), ridgeMat);
-      eave.position.set(sx * 8.3, 6.45, sz * 3.8);
-      eave.rotation.z = -sx * 0.65;
-      eave.rotation.x = sz * 0.45;
+      const eave = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 8), ridgeMat);
+      eave.position.set(sx * 8.2, 6.52, sz * 3.85);
+      eave.rotation.z = -sx * 0.62;
+      eave.rotation.x = sz * 0.42;
       grp.add(eave);
     }
   }
 
-  // Hanging Hội An Silk Lanterns along front eaves
+  // Hanging Hội An Silk Lanterns along front eaves (flanking central Hoành phi cleanly)
   const colors = ['#DC2626', '#F59E0B', '#DC2626', '#F59E0B'];
-  [-4.2, -1.5, 1.5, 4.2].forEach((lx, idx) => {
+  [-4.8, -3.1, 3.1, 4.8].forEach((lx, idx) => {
     const lan = createHoiAnLantern(colors[idx % colors.length], 0.85);
     lan.position.set(lx, 4.75, 2.75);
     grp.add(lan);
@@ -995,11 +1252,19 @@ export function createVillageGate(): THREE.Group {
   lintel.position.set(0, 4.65, 0);
   grp.add(lintel);
 
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 3.6, 1.8, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.55, 1, 0.55);
+  const roofGeo = new THREE.CylinderGeometry(0.2, 3.6, 1.8, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.scale.set(1.55, 1, 0.58);
   roof.position.set(0, 6.1, 0);
   grp.add(roof);
+
+  const ridge = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.24, 0.28),
+    new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.45 })
+  );
+  ridge.position.set(0, 7.05, 0);
+  grp.add(ridge);
 
   return grp;
 }
@@ -1093,120 +1358,377 @@ export function createBrickVillageWell(): THREE.Group {
   return grp;
 }
 
-/** Vietnamese glazed ceramic tea set on bamboo tray (low-profile tabletop prop) */
-export function createCeramicTeaTray(glazeHex = '#E2E8F0', trimHex = '#1D4ED8'): THREE.Group {
+/** Medieval grey cobblestone Village Well (for European woodland village in Werewolf) */
+export function createStoneWell(): THREE.Group {
+  const grp = new THREE.Group();
+  const cobbleMat = new THREE.MeshStandardMaterial({
+    map: createCobbleTexture('#64748B', '#1E293B', 3),
+    roughness: 0.88,
+  });
+  const rimStoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.84 });
+  const timberMat = new THREE.MeshStandardMaterial({ color: '#4B2E1E', roughness: 0.72 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 });
+
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.58, 1.25, 20), cobbleMat);
+  wall.position.y = 0.625;
+  grp.add(wall);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.16, 10, 24), rimStoneMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 1.28;
+  grp.add(rim);
+
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(1.32, 20),
+    new THREE.MeshStandardMaterial({ color: '#0F2E3D', roughness: 0.18, metalness: 0.25 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.92;
+  grp.add(water);
+
+  for (const sx of [-1.42, 1.42]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.55, 0.18), timberMat);
+    post.position.set(sx, 1.92, 0);
+    grp.add(post);
+  }
+  const winch = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.1, 10), timberMat);
+  winch.rotation.z = Math.PI / 2;
+  winch.position.y = 2.45;
+  grp.add(winch);
+
+  const roofGeo = new THREE.CylinderGeometry(0.1, 2.15, 1.25, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.scale.set(1.25, 1, 0.78);
+  roof.position.y = 3.65;
+  grp.add(roof);
+
+  return grp;
+}
+
+/** Vietnamese glazed Chu Đậu ceramic tea set on rimmed bamboo tray */
+export function createCeramicTeaTray(glazeHex = '#F1F5F9', trimHex = '#1D4ED8'): THREE.Group {
   const grp = new THREE.Group();
   const trayMat = new THREE.MeshStandardMaterial({ color: '#6E3B1C', roughness: 0.48 });
-  const glazeMat = new THREE.MeshStandardMaterial({ color: glazeHex, roughness: 0.2, metalness: 0.08 });
+  const rimWoodMat = new THREE.MeshStandardMaterial({ color: '#4E2612', roughness: 0.5 });
+
+  // Chu Đậu blue-and-white ceramic floral band texture
+  const potCanvas = document.createElement('canvas');
+  potCanvas.width = 256;
+  potCanvas.height = 128;
+  const pCtx = potCanvas.getContext('2d')!;
+  pCtx.fillStyle = glazeHex;
+  pCtx.fillRect(0, 0, 256, 128);
+  pCtx.fillStyle = trimHex;
+  pCtx.fillRect(0, 18, 256, 7);
+  pCtx.fillRect(0, 96, 256, 7);
+  for (let x = 16; x < 256; x += 32) {
+    pCtx.beginPath();
+    pCtx.arc(x, 60, 8, 0, Math.PI * 2);
+    pCtx.fill();
+    pCtx.strokeStyle = trimHex;
+    pCtx.lineWidth = 2.5;
+    pCtx.beginPath();
+    pCtx.arc(x, 60, 14, 0, Math.PI * 2);
+    pCtx.stroke();
+  }
+  const potTex = finalizeCanvasTexture(potCanvas, 1, 1);
+  const potMat = new THREE.MeshStandardMaterial({ map: potTex, roughness: 0.18, metalness: 0.06 });
+  const glazeMat = new THREE.MeshStandardMaterial({ color: glazeHex, roughness: 0.18, metalness: 0.06 });
   const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.25 });
 
-  const tray = new THREE.Mesh(new RoundedBoxGeometry(1.35, 0.08, 0.92, 2, 0.02), trayMat);
-  tray.position.y = 0.04;
+  const tray = new THREE.Mesh(new RoundedBoxGeometry(1.42, 0.07, 0.98, 2, 0.02), trayMat);
+  tray.position.y = 0.035;
   grp.add(tray);
 
-  // Teapot
-  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), glazeMat);
-  pot.scale.set(1, 0.85, 1);
-  pot.position.set(-0.22, 0.26, 0);
+  // Raised wooden tray rim lips
+  for (const sz of [-0.46, 0.46]) {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.05), rimWoodMat);
+    lip.position.set(0, 0.08, sz);
+    grp.add(lip);
+  }
+  for (const sx of [-0.68, 0.68]) {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.94), rimWoodMat);
+    lip.position.set(sx, 0.08, 0);
+    grp.add(lip);
+  }
+
+  // Teapot with Chu Đậu floral pattern, curved handle, tapered spout & lid knob
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), potMat);
+  pot.scale.set(1, 0.86, 1);
+  pot.position.set(-0.24, 0.26, 0);
   grp.add(pot);
 
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 16), trimMat);
-  band.rotation.x = Math.PI / 2;
-  band.position.set(-0.22, 0.27, 0);
-  grp.add(band);
+  const lidDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.04, 14), glazeMat);
+  lidDisc.position.set(-0.24, 0.46, 0);
+  const lidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), trimMat);
+  lidKnob.position.set(-0.24, 0.51, 0);
+  grp.add(lidDisc, lidKnob);
 
-  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), trimMat);
-  lid.position.set(-0.22, 0.46, 0);
-  grp.add(lid);
-
-  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.22, 8), glazeMat);
-  spout.position.set(0.02, 0.31, 0);
-  spout.rotation.z = -0.8;
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.055, 0.24, 8), glazeMat);
+  spout.position.set(0.02, 0.32, 0);
+  spout.rotation.z = -0.82;
   grp.add(spout);
 
-  // 2 small tea cups
+  const handle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.14, 0.026, 8, 16, Math.PI * 1.2),
+    glazeMat
+  );
+  handle.position.set(-0.46, 0.28, 0);
+  handle.rotation.z = Math.PI * 0.42;
+  grp.add(handle);
+
+  // 4 small Vietnamese handleless tea cups with amber-green tea
+  const teaMat = new THREE.MeshStandardMaterial({ color: '#A16207', roughness: 0.15 });
   for (const [cx, cz] of [
-    [0.34, -0.18],
-    [0.34, 0.2],
+    [0.24, -0.2],
+    [0.24, 0.2],
+    [0.5, -0.18],
+    [0.5, 0.18],
   ]) {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.14, 12), glazeMat);
-    cup.position.set(cx, 0.15, cz);
-    const tea = new THREE.Mesh(
-      new THREE.CircleGeometry(0.09, 10),
-      new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.2 })
-    );
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.072, 0.13, 14), glazeMat);
+    cup.position.set(cx, 0.135, cz);
+    const cupRim = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.009, 6, 14), trimMat);
+    cupRim.rotation.x = Math.PI / 2;
+    cupRim.position.set(cx, 0.198, cz);
+    const tea = new THREE.Mesh(new THREE.CircleGeometry(0.082, 12), teaMat);
     tea.rotation.x = -Math.PI / 2;
-    tea.position.set(cx, 0.21, cz);
-    grp.add(cup, tea);
+    tea.position.set(cx, 0.192, cz);
+    grp.add(cup, cupRim, tea);
   }
 
   return grp;
 }
 
-/** Vietnamese palm-leaf conical hat (Nón lá) */
+/** Vietnamese woven palm-leaf conical hat (Nón lá) with concentric stitching & purple silk chin ribbon */
 export function createConicalHat(scale = 1): THREE.Group {
   const grp = new THREE.Group();
+
+  const palmCanvas = document.createElement('canvas');
+  palmCanvas.width = 256;
+  palmCanvas.height = 256;
+  const ctx = palmCanvas.getContext('2d')!;
+  ctx.fillStyle = '#E8D2A2';
+  ctx.fillRect(0, 0, 256, 256);
+  // Radial palm strips
+  for (let x = 0; x < 256; x += 12) {
+    ctx.fillStyle = x % 24 === 0 ? 'rgba(180, 140, 72, 0.18)' : 'rgba(255, 248, 224, 0.14)';
+    ctx.fillRect(x, 0, 6, 256);
+  }
+  // Concentric bamboo rib stitching lines
+  ctx.strokeStyle = 'rgba(138, 102, 42, 0.45)';
+  ctx.lineWidth = 2;
+  for (let y = 16; y < 256; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  const palmTex = finalizeCanvasTexture(palmCanvas, 2, 1);
+
   const palmMat = new THREE.MeshStandardMaterial({
-    color: '#E5CFA0',
+    map: palmTex,
     roughness: 0.72,
     side: THREE.DoubleSide,
   });
-  const ribMat = new THREE.MeshStandardMaterial({ color: '#B58E4B', roughness: 0.6 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: '#A17432', roughness: 0.58 });
+  const silkRibbonMat = new THREE.MeshStandardMaterial({
+    color: '#9333EA',
+    roughness: 0.42,
+    side: THREE.DoubleSide,
+  });
 
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.48, 24, 1, true), palmMat);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.48, 28, 1, true), palmMat);
   cone.position.y = 0.24;
   grp.add(cone);
 
-  for (const h of [0.06, 0.18, 0.32]) {
-    const r = 0.75 * (1 - h / 0.48);
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(r, 0.014, 6, 24), ribMat);
+  for (const h of [0.015, 0.12, 0.24, 0.36]) {
+    const r = 0.76 * (1 - h / 0.48);
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(r, 0.013, 6, 28), ribMat);
     rib.rotation.x = Math.PI / 2;
     rib.position.y = h;
     grp.add(rib);
+  }
+
+  // Draped Hue purple silk chin-ribbon (quai nón lụa tím)
+  const ribbonCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.32, 0.22, 0),
+    new THREE.Vector3(-0.46, 0.04, 0.24),
+    new THREE.Vector3(0, 0.025, 0.52),
+    new THREE.Vector3(0.46, 0.04, 0.24),
+    new THREE.Vector3(0.32, 0.22, 0),
+  ]);
+  const ribbon = new THREE.Mesh(new THREE.TubeGeometry(ribbonCurve, 20, 0.022, 6, false), silkRibbonMat);
+  grp.add(ribbon);
+
+  grp.scale.setScalar(scale);
+  return grp;
+}
+
+/** Festive Vietnamese Tết Mai (yellow) or Đào (pink) gnarled multi-branching bonsai blossom tree */
+export function createTetBlossomTree(kind: 'mai' | 'dao', scale = 1): THREE.Group {
+  const grp = new THREE.Group();
+  const rand = seededRand(kind === 'mai' ? 701 : 709);
+  const potMat = new THREE.MeshStandardMaterial({ color: '#1E3A8A', roughness: 0.26, metalness: 0.12 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.28 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.95 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.86 });
+  const primaryPetalMat = new THREE.MeshStandardMaterial({
+    color: kind === 'mai' ? '#FACC15' : '#F472B6',
+    emissive: kind === 'mai' ? '#CA8A04' : '#DB2777',
+    emissiveIntensity: 0.22,
+    roughness: 0.52,
+  });
+  const lightPetalMat = new THREE.MeshStandardMaterial({
+    color: kind === 'mai' ? '#FEF08A' : '#FBCFE8',
+    emissive: kind === 'mai' ? '#EAB308' : '#EC4899',
+    emissiveIntensity: 0.26,
+    roughness: 0.48,
+  });
+  const budLeafMat = new THREE.MeshStandardMaterial({ color: '#65A30D', roughness: 0.65 });
+
+  // Octagonal blue-and-white porcelain planter + dark soil
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 1.15, 8), potMat);
+  pot.position.y = 0.575;
+  const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.075, 8, 8), rimMat);
+  potRim.rotation.x = Math.PI / 2;
+  potRim.position.y = 1.14;
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.08, 8), soilMat);
+  soil.position.y = 1.09;
+  grp.add(pot, potRim, soil);
+
+  // Gnarled 2-segment trunk
+  const lowerTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.85, 8), barkMat);
+  lowerTrunk.position.set(0, 1.95, 0);
+  lowerTrunk.rotation.z = 0.14;
+  grp.add(lowerTrunk);
+
+  const upperTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.65, 8), barkMat);
+  upperTrunk.position.set(-0.22, 3.5, 0.06);
+  upperTrunk.rotation.z = -0.18;
+  grp.add(upperTrunk);
+
+  // 5 forked branches carrying organic clusters of small blossoms & young leaf shoots
+  const branchSpecs: Array<{
+    start: [number, number, number];
+    end: [number, number, number];
+    r: number;
+  }> = [
+    { start: [-0.14, 2.75, 0.02], end: [-1.45, 3.85, 0.55], r: 0.1 },
+    { start: [-0.08, 3.05, 0.04], end: [1.38, 4.05, -0.42], r: 0.1 },
+    { start: [-0.2, 3.6, 0.06], end: [0.35, 4.75, 1.18], r: 0.09 },
+    { start: [-0.25, 3.8, 0.06], end: [-0.72, 4.95, -1.08], r: 0.09 },
+    { start: [-0.28, 4.2, 0.08], end: [0.15, 5.45, -0.15], r: 0.08 },
+  ];
+
+  const clusterGeo = new THREE.IcosahedronGeometry(1, 1);
+  const accentGeo = new THREE.DodecahedronGeometry(0.16, 0);
+
+  for (const br of branchSpecs) {
+    const p0 = new THREE.Vector3(...br.start);
+    const p1 = new THREE.Vector3(...br.end);
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = dir.length();
+    const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
+    const limb = new THREE.Mesh(new THREE.CylinderGeometry(br.r * 0.55, br.r, len, 7), barkMat);
+    limb.position.copy(mid);
+    limb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    grp.add(limb);
+
+    // 5 small organic blossom puffs distributed along the upper half of each branch
+    for (let k = 0; k < 5; k++) {
+      const t = 0.55 + (k / 4) * 0.55;
+      const bp = new THREE.Vector3().lerpVectors(p0, p1, Math.min(1.12, t));
+      const rad = 0.28 + rand() * 0.28;
+      const puff = new THREE.Mesh(clusterGeo, k % 2 === 0 ? primaryPetalMat : lightPetalMat);
+      puff.scale.set(rad * 1.15, rad * 0.72, rad * 1.05);
+      puff.position.set(
+        bp.x + (rand() - 0.5) * 0.65,
+        bp.y + (rand() - 0.35) * 0.45,
+        bp.z + (rand() - 0.5) * 0.65
+      );
+      grp.add(puff);
+
+      if (k % 2 === 0) {
+        const bud = new THREE.Mesh(accentGeo, k === 0 ? budLeafMat : lightPetalMat);
+        bud.position.set(
+          puff.position.x + (rand() - 0.5) * 0.45,
+          puff.position.y + 0.22,
+          puff.position.z + (rand() - 0.5) * 0.45
+        );
+        grp.add(bud);
+      }
+    }
   }
 
   grp.scale.setScalar(scale);
   return grp;
 }
 
-/** Festive Vietnamese Tết Mai (yellow) or Đào (pink) blossom tree in blue porcelain pot */
-export function createTetBlossomTree(kind: 'mai' | 'dao', scale = 1): THREE.Group {
+/** Serene Japanese Sakura cherry-blossom tree rooted in a mossy stone garden mound */
+export function createSakuraTree(scale = 1): THREE.Group {
   const grp = new THREE.Group();
-  const potMat = new THREE.MeshStandardMaterial({ color: '#1E3A8A', roughness: 0.28, metalness: 0.12 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.3 });
-  const barkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.85 });
-  const petalHex = kind === 'mai' ? '#FACC15' : '#F472B6';
-  const petalMat = new THREE.MeshStandardMaterial({
-    color: petalHex,
-    emissive: kind === 'mai' ? '#CA8A04' : '#DB2777',
-    emissiveIntensity: 0.22,
-    roughness: 0.55,
-  });
+  const rand = seededRand(811);
+  const mossMat = new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.92 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.88 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#3B2318', roughness: 0.88 });
+  const pinkMats = [
+    new THREE.MeshStandardMaterial({ color: '#F9A8D4', roughness: 0.58 }),
+    new THREE.MeshStandardMaterial({ color: '#FBCFE8', roughness: 0.52 }),
+    new THREE.MeshStandardMaterial({ color: '#FFF1F2', roughness: 0.5 }),
+  ];
 
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 1.15, 16), potMat);
-  pot.position.y = 0.575;
-  const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 16), rimMat);
-  potRim.rotation.x = Math.PI / 2;
-  potRim.position.y = 1.15;
-  grp.add(pot, potRim);
+  // Mossy garden mound + accent garden stones (zero blue pot!)
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(1.45, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mossMat);
+  mound.scale.set(1.25, 0.35, 1.15);
+  grp.add(mound);
+  for (let i = 0; i < 3; i++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + i * 0.1, 1), stoneMat);
+    const a = i * 2.1 + 0.4;
+    rock.scale.set(1.2, 0.65, 1.0);
+    rock.position.set(Math.cos(a) * 1.15, 0.22, Math.sin(a) * 1.05);
+    grp.add(rock);
+  }
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 3.2, 8), barkMat);
-  trunk.position.y = 2.55;
-  trunk.rotation.z = 0.12;
+  // Sweeping gnarled trunk + 6 wide spreading branches
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 3.1, 9), barkMat);
+  trunk.position.set(0, 1.55, 0);
+  trunk.rotation.z = 0.16;
   grp.add(trunk);
 
-  const clusters: Array<[number, number, number, number]> = [
-    [0, 4.7, 0, 1.35],
-    [-1.15, 4.1, 0.55, 1.05],
-    [1.1, 4.3, -0.45, 1.1],
-    [0.3, 3.8, 1.05, 0.95],
-    [-0.55, 5.2, -0.8, 1.0],
+  const branches: Array<[[number, number, number], [number, number, number], number]> = [
+    [[-0.28, 2.55, 0], [-2.1, 3.65, 0.65], 0.14],
+    [[-0.22, 2.75, 0.05], [1.95, 3.85, -0.55], 0.14],
+    [[-0.3, 2.9, 0.08], [0.55, 4.35, 1.75], 0.12],
+    [[-0.32, 2.95, -0.06], [-1.05, 4.45, -1.65], 0.12],
+    [[-0.35, 3.05, 0.02], [0.25, 5.1, 0.15], 0.11],
+    [[-0.3, 2.8, -0.02], [1.45, 4.55, 0.95], 0.1],
   ];
-  for (const [x, y, z, r] of clusters) {
-    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), petalMat);
-    puff.scale.set(1.1, 0.78, 1.1);
-    puff.position.set(x, y, z);
-    grp.add(puff);
+  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+
+  for (let bi = 0; bi < branches.length; bi++) {
+    const [s, e, r] = branches[bi];
+    const p0 = new THREE.Vector3(...s);
+    const p1 = new THREE.Vector3(...e);
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
+    const limb = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r, dir.length(), 7), barkMat);
+    limb.position.copy(mid);
+    limb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    grp.add(limb);
+
+    for (let k = 0; k < 5; k++) {
+      const bp = new THREE.Vector3().lerpVectors(p0, p1, 0.58 + (k / 4) * 0.5);
+      const rad = 0.42 + rand() * 0.36;
+      const puff = new THREE.Mesh(puffGeo, pinkMats[(bi + k) % pinkMats.length]);
+      puff.scale.set(rad * 1.35, rad * 0.68, rad * 1.25);
+      puff.position.set(
+        bp.x + (rand() - 0.5) * 0.85,
+        bp.y + (rand() - 0.3) * 0.45,
+        bp.z + (rand() - 0.5) * 0.85
+      );
+      grp.add(puff);
+    }
   }
 
   grp.scale.setScalar(scale);
@@ -1258,108 +1780,273 @@ export function createLotusPatch(seed = 31): THREE.Group {
   return grp;
 }
 
-/** Grand European Library Bookshelf Unit */
+/** Grand European Library Recessed Bookshelf Unit with varied volumes & brass globe */
 export function createBookshelfWall(): THREE.Group {
   const grp = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#3B1D0E', roughness: 0.55 });
-  const caseMesh = new THREE.Mesh(new THREE.BoxGeometry(5.6, 8.2, 0.9), woodMat);
-  caseMesh.position.y = 4.1;
-  grp.add(caseMesh);
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#4A2412', roughness: 0.5 });
+  const backWoodMat = new THREE.MeshStandardMaterial({ color: '#2B1308', roughness: 0.72 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.3, metalness: 0.78 });
 
-  const bookColors = ['#7F1D1D', '#1E3A8A', '#14532D', '#92400E', '#581C87', '#334155'];
+  // Recessed case: back panel, side pilasters, crown molding & plinth
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 8.2, 0.14), backWoodMat);
+  backPanel.position.set(0, 4.1, -0.36);
+  grp.add(backPanel);
+
+  for (const sx of [-2.72, 2.72]) {
+    const stile = new THREE.Mesh(new THREE.BoxGeometry(0.24, 8.2, 0.88), woodMat);
+    stile.position.set(sx, 4.1, 0);
+    grp.add(stile);
+  }
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(5.96, 0.36, 1.05), woodMat);
+  crown.position.set(0, 8.28, 0.06);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.84, 0.65, 0.96), woodMat);
+  plinth.position.set(0, 0.325, 0.02);
+  grp.add(crown, plinth);
+
+  const bookColors = ['#881313', '#1D4ED8', '#166534', '#9A3412', '#6B21A8', '#334155', '#B45309'];
   const bookMats = bookColors.map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.56 })
   );
 
   for (let shelf = 0; shelf < 5; shelf++) {
-    const sy = 1.1 + shelf * 1.45;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 0.95), woodMat);
-    plank.position.set(0, sy, 0.05);
+    const sy = 1.05 + shelf * 1.42;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.12, 0.82), woodMat);
+    plank.position.set(0, sy, 0);
     grp.add(plank);
 
-    for (let b = 0; b < 9; b++) {
-      const bh = 0.85 + ((shelf * 7 + b * 3) % 4) * 0.09;
+    let cursorX = -2.42;
+    let bIdx = 0;
+    while (cursorX < 2.22) {
+      // Leave room on shelf 2 right side for a decorative brass celestial globe
+      if (shelf === 2 && cursorX > 1.25) {
+        const gBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.12, 12), goldMat);
+        gBase.position.set(1.75, sy + 0.12, 0.06);
+        const gBall = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 14, 12),
+          new THREE.MeshStandardMaterial({ color: '#D6B87A', roughness: 0.42 })
+        );
+        gBall.position.set(1.75, sy + 0.54, 0.06);
+        const gRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.025, 6, 18), goldMat);
+        gRing.position.set(1.75, sy + 0.54, 0.06);
+        gRing.rotation.z = 0.35;
+        grp.add(gBase, gBall, gRing);
+        break;
+      }
+
+      const bw = 0.22 + ((shelf * 3 + bIdx * 5) % 3) * 0.09;
+      const bh = 0.78 + ((shelf * 7 + bIdx * 3) % 5) * 0.095;
+      const bd = 0.54 + ((shelf + bIdx) % 2) * 0.08;
       const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, bh, 0.62),
-        bookMats[(shelf * 5 + b) % bookMats.length]
+        new THREE.BoxGeometry(bw, bh, bd),
+        bookMats[(shelf * 5 + bIdx) % bookMats.length]
       );
-      book.position.set(-2.15 + b * 0.54, sy + bh / 2 + 0.06, 0.18);
+      const lean = bIdx === 6 && shelf % 2 === 1 ? -0.14 : 0;
+      book.position.set(cursorX + bw / 2, sy + bh / 2 + 0.06, 0.04);
+      book.rotation.z = lean;
       grp.add(book);
+
+      // Gold spine highlight band
+      const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.006, 0.06, 0.04), goldMat);
+      band.position.set(cursorX + bw / 2, sy + bh * 0.76 + 0.06, bd / 2 + 0.035);
+      band.rotation.z = lean;
+      grp.add(band);
+
+      cursorX += bw + 0.045 + (lean !== 0 ? 0.12 : 0);
+      bIdx += 1;
     }
   }
   return grp;
 }
 
-/** Classical stone fireplace hearth with glowing ember log */
+/** Architectural recessed stone fireplace hearth with charred logs, embers & layered flickering flames */
 export function createStoneHearth(): { group: THREE.Group; flame: THREE.Mesh } {
   const grp = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.95 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.84 });
+  const trimStoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.72 });
+  const sootBrickMat = new THREE.MeshStandardMaterial({ color: '#1E1B18', roughness: 0.95 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#1F2937', roughness: 0.45, metalness: 0.75 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.28, metalness: 0.82 });
+  const logMat = new THREE.MeshStandardMaterial({ color: '#3B2314', roughness: 0.92 });
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: '#EA580C',
+    emissive: '#DC2626',
+    emissiveIntensity: 1.4,
+    roughness: 0.8,
+  });
 
-  const surround = new THREE.Mesh(new THREE.BoxGeometry(5.4, 5.2, 1.3), stoneMat);
-  surround.position.y = 2.6;
-  grp.add(surround);
+  // Hearth base slab
+  const hearthSlab = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.26, 2.2), trimStoneMat);
+  hearthSlab.position.set(0, 0.13, 0.35);
+  grp.add(hearthSlab);
 
-  const firebox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 0.5), darkMat);
-  firebox.position.set(0, 1.4, 0.46);
-  grp.add(firebox);
+  // Recessed hollow firebox (back + left/right jamb pilasters + upper lintel)
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 0.42), sootBrickMat);
+  backWall.position.set(0, 2.6, -0.45);
+  grp.add(backWall);
 
-  const mantel = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.36, 1.65), stoneMat);
-  mantel.position.set(0, 5.35, 0.1);
-  grp.add(mantel);
+  for (const sx of [-2.0, 2.0]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.1, 1.35), stoneMat);
+    jamb.position.set(sx, 2.6, 0.05);
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.55), trimStoneMat);
+    corbel.position.set(sx * 0.76, 4.7, 0.68);
+    grp.add(jamb, corbel);
+  }
 
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.85, 1.38), stoneMat);
+  lintel.position.set(0, 4.35, 0.06);
+  const mantel = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.36, 1.75), trimStoneMat);
+  mantel.position.set(0, 5.38, 0.22);
+  grp.add(lintel, mantel);
+
+  // Wrought-iron grate + brass andirons inside the recessed firebox
+  for (const ax of [-0.95, 0.95]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.9), ironMat);
+    rail.position.set(ax, 0.36, 0.15);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), brassMat);
+    finial.position.set(ax, 0.72, 0.56);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.46, 8), ironMat);
+    post.position.set(ax, 0.48, 0.56);
+    grp.add(rail, post, finial);
+  }
+
+  // Glowing ember bed + 3 crossed charred oak logs inside cavity
+  const emberBed = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), emberMat);
+  emberBed.scale.set(1.45, 0.28, 0.8);
+  emberBed.position.set(0, 0.36, 0.08);
+  grp.add(emberBed);
+
+  const logConfigs: Array<[number, number, number, number, number]> = [
+    [0, 0.52, 0.04, 0.08, 1.52],
+    [-0.22, 0.66, 0.12, -0.32, 1.25],
+    [0.24, 0.64, 0.14, 0.36, 1.22],
+  ];
+  for (const [lx, ly, lz, rz, len] of logConfigs) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, len, 10), logMat);
+    log.position.set(lx, ly, lz);
+    log.rotation.z = Math.PI / 2 + rz;
+    log.rotation.y = rz * 0.6;
+    grp.add(log);
+  }
+
+  // Layered translucent flickering flames nested inside the firebox
   const flame = new THREE.Mesh(
-    new THREE.ConeGeometry(0.85, 1.65, 8),
-    new THREE.MeshBasicMaterial({ color: '#F97316', transparent: true, opacity: 0.9 })
+    new THREE.ConeGeometry(0.55, 1.38, 10),
+    new THREE.MeshBasicMaterial({ color: '#F97316', transparent: true, opacity: 0.82 })
   );
-  flame.position.set(0, 1.15, 0.68);
+  flame.position.set(0, 1.18, 0.1);
+
+  const coreFlame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.92, 8),
+    new THREE.MeshBasicMaterial({ color: '#FEF08A', transparent: true, opacity: 0.92 })
+  );
+  coreFlame.position.set(0, -0.15, 0.05);
+  flame.add(coreFlame);
+
+  for (const [fx, fy, fr, fh] of [
+    [-0.36, -0.18, 0.3, 0.85],
+    [0.34, -0.2, 0.28, 0.8],
+  ]) {
+    const tongue = new THREE.Mesh(
+      new THREE.ConeGeometry(fr, fh, 8),
+      new THREE.MeshBasicMaterial({ color: '#EF4444', transparent: true, opacity: 0.72 })
+    );
+    tongue.position.set(fx, fy, 0.02);
+    tongue.rotation.z = fx * 0.3;
+    flame.add(tongue);
+  }
   grp.add(flame);
 
   return { group: grp, flame };
 }
 
-/** Dual-dial Brass Chess Clock (low-profile tabletop prop) */
+/** Dual-dial Brass Chess Clock with detailed printed faces, hands & red flags */
 export function createChessClock(): THREE.Group {
   const grp = new THREE.Group();
   const body = new THREE.Mesh(
-    new RoundedBoxGeometry(0.95, 0.42, 0.38, 2, 0.05),
-    new THREE.MeshStandardMaterial({ color: '#5A2D14', roughness: 0.42 })
+    new RoundedBoxGeometry(0.98, 0.44, 0.4, 2, 0.05),
+    new THREE.MeshStandardMaterial({ color: '#5A2D14', roughness: 0.4 })
   );
-  body.position.y = 0.21;
+  body.position.y = 0.22;
   grp.add(body);
 
-  const dialMat = new THREE.MeshStandardMaterial({ color: '#FEFCE8', roughness: 0.3 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.25, metalness: 0.8 });
+  const dialCanvas = document.createElement('canvas');
+  dialCanvas.width = 128;
+  dialCanvas.height = 128;
+  const ctx = dialCanvas.getContext('2d')!;
+  ctx.fillStyle = '#FEFCE8';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#1E293B';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(64, 64, 58, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44);
+    ctx.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54);
+    ctx.stroke();
+  }
+  // Red flag near 12 o'clock & hands
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(58, 14, 12, 16);
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  ctx.lineTo(64, 28);
+  ctx.moveTo(64, 64);
+  ctx.lineTo(90, 56);
+  ctx.stroke();
+  const dialTex = finalizeCanvasTexture(dialCanvas, 1, 1);
+
+  const dialFaceMat = new THREE.MeshStandardMaterial({ map: dialTex, roughness: 0.25 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.25, metalness: 0.85 });
   for (const dx of [-0.24, 0.24]) {
-    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), dialMat);
-    dial.rotation.x = Math.PI / 2;
-    dial.position.set(dx, 0.22, 0.185);
-    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 10), rimMat);
-    btn.position.set(dx, 0.45, 0);
-    grp.add(dial, btn);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.016, 8, 18), rimMat);
+    bezel.position.set(dx, 0.22, 0.205);
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.14, 18), dialFaceMat);
+    dial.position.set(dx, 0.22, 0.206);
+    const btn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, dx < 0 ? 0.06 : 0.1, 10),
+      rimMat
+    );
+    btn.position.set(dx, dx < 0 ? 0.46 : 0.48, 0);
+    grp.add(bezel, dial, btn);
   }
   return grp;
 }
 
-/** Green-shade Brass Banker's Lamp (low-profile tabletop prop) */
+/** Green-shade Brass Banker's Lamp (DoubleSide emerald glass + warm glowing inner bulb) */
 export function createBankersLamp(): THREE.Group {
   const grp = new THREE.Group();
-  const brass = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.25, metalness: 0.85 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#D4AF37', roughness: 0.24, metalness: 0.86 });
   const greenGlass = new THREE.MeshStandardMaterial({
     color: '#15803D',
     emissive: '#16A34A',
-    emissiveIntensity: 0.45,
-    roughness: 0.2,
+    emissiveIntensity: 0.55,
+    roughness: 0.18,
+    side: THREE.DoubleSide,
   });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.09, 16), brass);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.09, 18), brass);
   base.position.y = 0.045;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.62, 10), brass);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.055, 0.62, 10), brass);
   stem.position.y = 0.36;
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.56, 12, 1, false, 0, Math.PI), greenGlass);
+  const shade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.21, 0.21, 0.58, 16, 1, false, 0, Math.PI),
+    greenGlass
+  );
   shade.rotation.z = Math.PI / 2;
   shade.position.set(0, 0.68, 0.05);
-  grp.add(base, stem, shade);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshBasicMaterial({ color: '#FEF3C7' })
+  );
+  bulb.position.set(0, 0.64, 0.05);
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6), brass);
+  chain.position.set(0.12, 0.54, 0.05);
+  grp.add(base, stem, shade, bulb, chain);
   return grp;
 }
 
@@ -1416,34 +2103,78 @@ export function createStoneLantern(scale = 1): THREE.Group {
   return grp;
 }
 
-/** Stylized wooden sailing caravel for Catan maritime trade routes */
+/** Detailed wooden sailing caravel with flush V-bow, stern castle & curved billowing sails */
 export function createSailingCaravel(stripeHex = '#DC2626'): THREE.Group {
   const grp = new THREE.Group();
-  const hullMat = new THREE.MeshStandardMaterial({ color: '#6B341C', roughness: 0.65 });
+  const hullMat = new THREE.MeshStandardMaterial({ color: '#6B341C', roughness: 0.62 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: '#A16207', roughness: 0.7 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.55 });
+
+  // Painted billowing sail texture with heraldic stripe
+  const sailCanvas = document.createElement('canvas');
+  sailCanvas.width = 256;
+  sailCanvas.height = 256;
+  const sCtx = sailCanvas.getContext('2d')!;
+  sCtx.fillStyle = '#FEFCE8';
+  sCtx.fillRect(0, 0, 256, 256);
+  sCtx.fillStyle = stripeHex;
+  sCtx.fillRect(0, 108, 256, 40);
+  sCtx.strokeStyle = 'rgba(120, 90, 50, 0.25)';
+  sCtx.lineWidth = 3;
+  for (let y = 32; y < 256; y += 42) {
+    sCtx.beginPath();
+    sCtx.moveTo(0, y);
+    sCtx.lineTo(256, y);
+    sCtx.stroke();
+  }
   const sailMat = new THREE.MeshStandardMaterial({
-    color: '#FEFCE8',
-    roughness: 0.75,
+    map: finalizeCanvasTexture(sailCanvas, 1, 1),
+    roughness: 0.72,
     side: THREE.DoubleSide,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.6 });
 
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 2.3), hullMat);
-  hull.position.y = 0.28;
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.85, 4), hullMat);
-  bow.rotation.x = Math.PI / 2;
-  bow.rotation.y = Math.PI / 4;
-  bow.position.set(0, 0.3, 1.52);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 2.4, 8), hullMat);
-  mast.position.y = 1.45;
-  const sail = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 0.08), sailMat);
-  sail.position.set(0, 1.65, 0.1);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(1.57, 0.28, 0.1), stripeMat);
-  band.position.set(0, 1.65, 0.1);
-  const flag = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 3), stripeMat);
+  // Main hull + deck + raised stern deckhouse
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.52, 2.2), hullMat);
+  hull.position.y = 0.26;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 2.08), deckMat);
+  deck.position.y = 0.53;
+  const stern = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.65), hullMat);
+  stern.position.set(0, 0.68, -0.76);
+  grp.add(hull, deck, stern);
+
+  // Flush V-bow (rotate geometry BEFORE scaling so height/width align identically with hull)
+  const bowGeo = new THREE.ConeGeometry(0.68, 0.95, 4);
+  bowGeo.rotateY(Math.PI / 4);
+  bowGeo.rotateX(Math.PI / 2);
+  const bow = new THREE.Mesh(bowGeo, hullMat);
+  bow.scale.set(0.96 / 0.96, 0.52 / 0.96, 1);
+  bow.position.set(0, 0.26, 1.57);
+  grp.add(bow);
+
+  // Angled bowsprit
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.05, 8), hullMat);
+  bowsprit.position.set(0, 0.68, 1.65);
+  bowsprit.rotation.x = 1.15;
+  grp.add(bowsprit);
+
+  // Main mast + yardarm + curved billowing canvas sail
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.068, 2.55, 8), hullMat);
+  mast.position.set(0, 1.55, 0.05);
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.72, 8), hullMat);
+  yard.rotation.z = Math.PI / 2;
+  yard.position.set(0, 2.32, 0.14);
+  grp.add(mast, yard);
+
+  const sailGeo = new THREE.CylinderGeometry(0.92, 0.92, 1.38, 16, 1, true, -0.62, 1.24);
+  const mainSail = new THREE.Mesh(sailGeo, sailMat);
+  mainSail.position.set(0, 1.65, -0.64);
+  grp.add(mainSail);
+
+  const flag = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.52, 3), stripeMat);
   flag.rotation.z = -Math.PI / 2;
-  flag.position.set(0.22, 2.62, 0);
+  flag.position.set(0.24, 2.76, 0.05);
+  grp.add(flag);
 
-  grp.add(hull, bow, mast, sail, band, flag);
   return grp;
 }
 
@@ -1593,24 +2324,38 @@ export function createJewelPedestal(gemHex: string): { group: THREE.Group; gem: 
   return { group: grp, gem };
 }
 
-/** Heavy steel bunker blast vault door */
+/** Heavy steel bunker blast vault door (properly seated >= y = 0 with sill & hinge barrels) */
 export function createBunkerVaultDoor(): THREE.Group {
   const grp = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.72 });
-  const rim = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.4, metalness: 0.4 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.42, metalness: 0.74 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.5, metalness: 0.75 });
+  const rim = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.36, metalness: 0.45 });
 
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.38, 10, 24), steel);
-  frame.position.y = 3.3;
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 0.45, 24), steel);
+  // Steel threshold sill so torus frame never plunges below y = 0
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.24, 1.25), darkSteel);
+  sill.position.y = 0.12;
+  grp.add(sill);
+
+  const centerY = 3.6;
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.38, 12, 28), steel);
+  frame.position.y = centerY;
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 0.45, 28), darkSteel);
   disc.rotation.x = Math.PI / 2;
-  disc.position.y = 3.3;
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.1, 8, 16), rim);
-  wheel.position.set(0, 3.3, 0.38);
+  disc.position.y = centerY;
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.1, 8, 18), rim);
+  wheel.position.set(0, centerY, 0.38);
   grp.add(frame, disc, wheel);
+
+  // Heavy side hinge barrels
+  for (const hy of [centerY - 1.4, centerY + 1.4]) {
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10), steel);
+    hinge.position.set(3.25, hy, 0.22);
+    grp.add(hinge);
+  }
 
   for (let i = 0; i < 4; i++) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.12, 0.1), rim);
-    spoke.position.set(0, 3.3, 0.38);
+    spoke.position.set(0, centerY, 0.38);
     spoke.rotation.z = (i * Math.PI) / 4;
     grp.add(spoke);
   }

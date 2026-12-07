@@ -150,16 +150,16 @@ function createStauntonPiece(
     ped.receiveShadow = true;
     group.add(ped);
 
-    // Sculpted Staunton Knight head profile facing +Z
+    // Sculpted Staunton Knight head profile facing +Z (neck base ±0.135 fits cleanly inside r = 0.20 pedestal)
     const shape = new THREE.Shape();
-    shape.moveTo(-0.16, 0.22);
-    shape.lineTo(0.16, 0.22);
-    shape.bezierCurveTo(0.22, 0.35, 0.16, 0.5, 0.11, 0.58);
+    shape.moveTo(-0.135, 0.22);
+    shape.lineTo(0.135, 0.22);
+    shape.bezierCurveTo(0.185, 0.35, 0.15, 0.5, 0.11, 0.58);
     shape.bezierCurveTo(0.19, 0.56, 0.28, 0.58, 0.32, 0.63);
     shape.bezierCurveTo(0.35, 0.68, 0.32, 0.74, 0.25, 0.78);
     shape.bezierCurveTo(0.17, 0.82, 0.11, 0.88, 0.04, 0.94);
     shape.bezierCurveTo(-0.05, 0.96, -0.13, 0.9, -0.18, 0.78);
-    shape.bezierCurveTo(-0.24, 0.62, -0.23, 0.38, -0.16, 0.22);
+    shape.bezierCurveTo(-0.21, 0.62, -0.195, 0.38, -0.135, 0.22);
     shape.closePath();
 
     const horseGeo = new THREE.ExtrudeGeometry(shape, {
@@ -176,7 +176,7 @@ function createStauntonPiece(
     horseHead.receiveShadow = true;
     group.add(horseHead);
 
-    // Two pointed Staunton Knight ears + eyes
+    // Two pointed Staunton Knight ears + eyes (eyes at x = ±0.122 outside ±0.121 bevel)
     const earGeo = new THREE.ConeGeometry(0.036, 0.12, 8);
     const lEar = new THREE.Mesh(earGeo, mat);
     lEar.position.set(-0.06, 0.96, 0.02);
@@ -187,9 +187,9 @@ function createStauntonPiece(
 
     const eyeGeo = new THREE.SphereGeometry(0.022, 8, 8);
     const lEye = new THREE.Mesh(eyeGeo, accentMat);
-    lEye.position.set(-0.095, 0.81, 0.13);
+    lEye.position.set(-0.122, 0.81, 0.13);
     const rEye = new THREE.Mesh(eyeGeo, accentMat);
-    rEye.position.set(0.095, 0.81, 0.13);
+    rEye.position.set(0.122, 0.81, 0.13);
 
     group.add(lEar, rEar, lEye, rEye);
     // White Knights face Black (-Z), Black Knights face White (+Z)
@@ -217,11 +217,14 @@ function createStauntonPiece(
     finial.position.y = 1.095;
     finial.castShadow = true;
 
-    // Iconic diagonal Bishop mitre cleft cut visual
-    const cleft = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.34), accentMat);
-    cleft.position.set(0.06, 0.89, 0);
-    cleft.rotation.z = -0.58;
-    group.add(mitre, finial, cleft);
+    // Carved Bishop collar ring (clean smooth mitre without intersecting cleft speckles)
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.016, 10, 24), accentMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.67;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.012, 8, 22), accentMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = 0.85;
+    group.add(mitre, finial, collar, band);
   } else if (type === 'q') {
     const pts = [
       new THREE.Vector2(0.001, 0.016),
@@ -369,16 +372,19 @@ export function Chess3DCanvas({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#1B130E');
-    scene.fog = new THREE.Fog('#1B130E', 24, 58);
+    scene.fog = new THREE.Fog('#1B130E', 22, 54);
 
+    const initAspect = container.clientWidth / Math.max(1, container.clientHeight);
     const camera = new THREE.PerspectiveCamera(
-      40,
-      container.clientWidth / Math.max(1, container.clientHeight),
+      initAspect < 1 ? Math.min(68, 45 / Math.pow(initAspect, 0.55)) : 45,
+      initAspect,
       0.1,
       160
     );
-    const defaultPos = new THREE.Vector3(0, 10.6, flipped ? -9.8 : 9.8);
-    const introStartPos = new THREE.Vector3(0.9, 12.2, flipped ? -11.2 : 11.2);
+    const zSign = flipped ? -1 : 1;
+    const defaultPos = new THREE.Vector3(0, 6.6, 10.6 * zSign);
+    const introStartPos = new THREE.Vector3(0.7 * zSign, 8.2, 12.2 * zSign);
+    const defaultTarget = new THREE.Vector3(0, 0.3, -0.5 * zSign);
     camera.position.copy(introStartPos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -386,8 +392,8 @@ export function Chess3DCanvas({
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minDistance = 6.2;
-    controls.maxDistance = 19;
-    controls.target.set(0, 0.2, 0);
+    controls.maxDistance = 14.2;
+    controls.target.copy(defaultTarget);
 
     let introActive = true;
     const introStartTime = performance.now();
@@ -399,13 +405,13 @@ export function Chess3DCanvas({
     resetCamRef.current = () => {
       introActive = false;
       camera.position.copy(defaultPos);
-      controls.target.set(0, 0.2, 0);
+      controls.target.copy(defaultTarget);
       controls.update();
     };
 
-    // Three-point tournament chess lighting (gives crisp edge speculars on dark ebony pieces!)
-    scene.add(new THREE.HemisphereLight('#F8FAFC', '#1E293B', 1.15));
-    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.45);
+    // Warm classical library lighting (gives crisp edge speculars on dark ebony pieces!)
+    scene.add(new THREE.HemisphereLight('#FFFBEB', '#3B2314', 1.2));
+    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.48);
     keyLight.position.set(7, 15, flipped ? -8 : 8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -422,6 +428,10 @@ export function Chess3DCanvas({
     rimLight.position.set(-8, 10, flipped ? 8 : -8);
     scene.add(rimLight);
 
+    const frontFillLight = new THREE.DirectionalLight('#FDE68A', 0.55);
+    frontFillLight.position.set(-5.5, 6.8, 9.5 * zSign);
+    scene.add(frontFillLight);
+
     // =========================================================================
     // Grand European Classical Library Environment (Thư Viện Hoàng Gia Châu Âu)
     // =========================================================================
@@ -429,15 +439,15 @@ export function Chess3DCanvas({
     scene.add(sceneryGroup);
 
     // Warm candlelit library sky dome (disposed cleanly with scene)
-    sceneryGroup.add(createSkyDomeMesh('#120B08', '#241710', '#3A2417', 74));
+    sceneryGroup.add(createSkyDomeMesh('#160E09', '#2D1C12', '#472B1B', 74));
 
     const FLOOR_Y = -2.45;
 
-    // Herringbone oak parquet floor & crimson/gold Persian circular rug
-    const parquetTex = createParquetTexture('#5E361E', '#361C0E', 10);
+    // Warm herringbone oak parquet floor & crimson/gold Persian circular rug
+    const parquetTex = createParquetTexture('#6E4226', '#482916', 10);
     const floorMesh = new THREE.Mesh(
       new THREE.CircleGeometry(32, 56),
-      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.62, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.6, metalness: 0.05 })
     );
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = FLOOR_Y;
@@ -455,7 +465,7 @@ export function Chess3DCanvas({
     sceneryGroup.add(rugMesh);
 
     // Carved mahogany tournament table (top flush with board bottom Y = -0.23)
-    const mahoganyTex = createWoodTexture('#4A2011', '#230D06', 2, 109);
+    const mahoganyTex = createWoodTexture('#572916', '#2D1208', 2, 109);
     const mahoganyMat = new THREE.MeshStandardMaterial({
       map: mahoganyTex,
       roughness: 0.42,
@@ -466,7 +476,7 @@ export function Chess3DCanvas({
     tableTop.receiveShadow = true;
     sceneryGroup.add(tableTop);
 
-    // Carved stepped apron & subtle gold trim bezel around table edge
+    // Carved stepped apron & subtle gold trim bezel around table edge (top Y = -0.225 > -0.230, zero Z-fighting)
     const tableTrimMat = new THREE.MeshStandardMaterial({
       color: '#C9962E',
       roughness: 0.32,
@@ -483,7 +493,7 @@ export function Chess3DCanvas({
       [6.12, 0, 0.06, 12.28],
     ]) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.06, td), tableTrimMat);
-      strip.position.set(tx, -0.26, tz);
+      strip.position.set(tx, -0.255, tz);
       sceneryGroup.add(strip);
     }
 
@@ -536,76 +546,120 @@ export function Chess3DCanvas({
     treatiseGrp.rotation.y = -0.22;
     sceneryGroup.add(treatiseGrp);
 
-    // Outer Library Perimeter Ring (r = 22..28, strictly outside maxDistance = 19, castShadow = false)
+    // Outer Library Perimeter Ring (r = 16.0..17.8, strictly outside maxDistance = 14.2, castShadow = false)
     const wallBackdrop = new THREE.Mesh(
-      new THREE.CylinderGeometry(27.6, 27.6, 13.6, 48, 1, true),
+      new THREE.CylinderGeometry(17.8, 17.8, 13.6, 48, 1, true),
       new THREE.MeshStandardMaterial({
-        color: '#2B160C',
-        roughness: 0.78,
+        color: '#4E2A16',
+        roughness: 0.74,
         side: THREE.BackSide,
       })
     );
     wallBackdrop.position.y = FLOOR_Y + 6.8;
     sceneryGroup.add(wallBackdrop);
 
-    // Upper crown molding & lower wainscoting trim rings
+    // Warm lower oak wainscoting dado band
+    const wainscotBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(17.65, 17.65, 3.4, 48, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: '#3B1E0E',
+        roughness: 0.62,
+        side: THREE.BackSide,
+      })
+    );
+    wainscotBand.position.y = FLOOR_Y + 1.7;
+    sceneryGroup.add(wainscotBand);
+
+    // Upper crown molding & wainscot chair rail trim rings
     const crownRing = new THREE.Mesh(
-      new THREE.TorusGeometry(27.2, 0.28, 8, 48),
+      new THREE.TorusGeometry(17.55, 0.26, 8, 48),
       mahoganyMat
     );
     crownRing.rotation.x = Math.PI / 2;
     crownRing.position.y = FLOOR_Y + 9.2;
     sceneryGroup.add(crownRing);
 
-    // Stone fireplace hearth at north wall (0, -2.45, -23.5)
+    const chairRailRing = new THREE.Mesh(
+      new THREE.TorusGeometry(17.55, 0.14, 8, 48),
+      tableTrimMat
+    );
+    chairRailRing.rotation.x = Math.PI / 2;
+    chairRailRing.position.y = FLOOR_Y + 3.45;
+    sceneryGroup.add(chairRailRing);
+
+    // Stone fireplace hearth at north wall (0, -2.45, -16.3)
     const { group: hearthGroup, flame: hearthFlame } = createStoneHearth();
-    hearthGroup.position.set(0, FLOOR_Y, -23.5);
+    hearthGroup.position.set(0, FLOOR_Y, -16.3);
     hearthGroup.rotation.y = 0;
     sceneryGroup.add(hearthGroup);
 
-    const hearthLight = new THREE.PointLight('#FB923C', 2.1, 20, 1.7);
-    hearthLight.position.set(0, FLOOR_Y + 2.2, -21.8);
+    const hearthLight = new THREE.PointLight('#FB923C', 2.2, 22, 1.65);
+    hearthLight.position.set(0, FLOOR_Y + 2.2, -14.7);
     sceneryGroup.add(hearthLight);
 
-    // 6 tall classical bookshelf walls around perimeter
-    const shelfAngles = [-2.22, -1.28, -0.44, 0.44, 1.28, 2.22];
+    // 6 tall classical bookshelf walls around perimeter (r = 16.6)
+    const shelfAngles = [-2.66, -1.38, -0.44, 0.44, 1.38, 2.66];
     for (const ang of shelfAngles) {
       const shelf = createBookshelfWall();
-      const r = 24.2;
+      const r = 16.6;
       shelf.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       shelf.lookAt(0, FLOOR_Y, 0);
       sceneryGroup.add(shelf);
     }
 
-    // Warm mullioned tall arched library windows
-    const windowFrameMat = new THREE.MeshStandardMaterial({ color: '#3B1E10', roughness: 0.55 });
+    // Warm mullioned tall arched library windows (flat XY arch + curved molding + moon behind glass)
+    const windowFrameMat = new THREE.MeshStandardMaterial({ color: '#4A2614', roughness: 0.52 });
+    const windowNightMat = new THREE.MeshBasicMaterial({ color: '#131D33' });
     const windowPaneMat = new THREE.MeshStandardMaterial({
       color: '#FDE68A',
       emissive: '#D97706',
-      emissiveIntensity: 0.55,
-      roughness: 0.35,
+      emissiveIntensity: 0.42,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.48,
     });
+    const moonGlowMat = new THREE.MeshBasicMaterial({ color: '#FEF3C7' });
     const buildArchedWindow = (): THREE.Group => {
       const wGrp = new THREE.Group();
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(3.4, 6.2, 0.16), windowPaneMat);
-      pane.position.y = 4.6;
-      const arch = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.7, 1.7, 0.16, 20, 1, false, 0, Math.PI),
-        windowPaneMat
-      );
-      arch.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-      arch.position.y = 7.7;
+
+      // Deep night sky recess behind the window glass (local z = -0.42)
+      const nightRect = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2), windowNightMat);
+      nightRect.position.set(0, 4.6, -0.42);
+      const nightArch = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24, 0, Math.PI), windowNightMat);
+      nightArch.position.set(0, 7.7, -0.42);
+      wGrp.add(nightRect, nightArch);
+
+      // Glowing crescent moon cleanly BEHIND the window glass (local z = -0.35)
+      const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(0.46, 20), moonGlowMat);
+      moonDisc.position.set(0.42, 7.95, -0.35);
+      const moonMask = new THREE.Mesh(new THREE.CircleGeometry(0.39, 20), windowNightMat);
+      moonMask.position.set(0.6, 8.05, -0.33);
+      wGrp.add(moonDisc, moonMask);
+
+      // Flush rectangular + semicircular window glass in the XY plane (local z = 0)
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2), windowPaneMat);
+      pane.position.set(0, 4.6, 0);
+      const arch = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24, 0, Math.PI), windowPaneMat);
+      arch.position.set(0, 7.7, 0);
       wGrp.add(pane, arch);
+
+      // Curved semicircular wooden arch molding in XY plane
+      const archMolding = new THREE.Mesh(
+        new THREE.TorusGeometry(1.72, 0.12, 10, 28, Math.PI),
+        windowFrameMat
+      );
+      archMolding.position.set(0, 7.7, 0.06);
+      wGrp.add(archMolding);
 
       // Vertical & horizontal mullions
       for (const mx of [-1.75, -0.58, 0.58, 1.75]) {
-        const mull = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.28), windowFrameMat);
-        mull.position.set(mx, 4.6, 0.04);
+        const mull = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.24), windowFrameMat);
+        mull.position.set(mx, 4.6, 0.05);
         wGrp.add(mull);
       }
       for (const my of [1.45, 3.5, 5.6, 7.65]) {
-        const trans = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.18, 0.28), windowFrameMat);
-        trans.position.set(0, my, 0.04);
+        const trans = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.18, 0.24), windowFrameMat);
+        trans.position.set(0, my, 0.05);
         wGrp.add(trans);
       }
       const sill = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.3, 0.65), windowFrameMat);
@@ -614,17 +668,17 @@ export function Chess3DCanvas({
       return wGrp;
     };
 
-    for (const ang of [0, -1.75, 1.75]) {
+    for (const ang of [0, -2.14, 2.14]) {
       const win = buildArchedWindow();
-      const r = 25.4;
+      const r = 17.3;
       win.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       win.lookAt(0, FLOOR_Y, 0);
       sceneryGroup.add(win);
     }
 
-    // Classical marble bust pedestals in library alcoves
+    // Classical marble bust pedestals in library alcoves (r = 16.0)
     const marbleMat = new THREE.MeshStandardMaterial({ color: '#E7E2D8', roughness: 0.36 });
-    const pedDarkMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.48 });
+    const pedDarkMat = new THREE.MeshStandardMaterial({ color: '#4B2E1C', roughness: 0.48 });
     const buildBustPedestal = (): THREE.Group => {
       const pGrp = new THREE.Group();
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 1.3), pedDarkMat);
@@ -644,15 +698,15 @@ export function Chess3DCanvas({
       return pGrp;
     };
 
-    for (const ang of [-2.68, -0.86, 0.86, 2.68]) {
+    for (const ang of [-2.38, -0.88, 0.88, 2.38]) {
       const bust = buildBustPedestal();
-      const r = 22.8;
+      const r = 16.0;
       bust.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
       bust.lookAt(0, FLOOR_Y, 0);
       sceneryGroup.add(bust);
     }
 
-    // Beveled Walnut Frame with Gold Inlay Strip
+    // Beveled Walnut Frame with Gold Inlay Strip (top Y = +0.141 flush around BOARD_TOP_Y = 0.140)
     const frameWoodTex = createWoodTexture('#4B2613', '#231007', 2, 61);
     const frameMat = new THREE.MeshStandardMaterial({
       map: frameWoodTex,
@@ -670,7 +724,7 @@ export function Chess3DCanvas({
       metalness: 0.68,
     });
     const inlay = new THREE.Mesh(new THREE.BoxGeometry(8.14, 0.02, 8.14), brassMat);
-    inlay.position.y = 0.115;
+    inlay.position.y = 0.125; // Top at +0.135: cleanly above frameMesh (+0.130) and strictly below 64 squares (+0.140)
     scene.add(inlay);
 
     // Coordinate labels along all 4 frame borders
@@ -781,7 +835,9 @@ export function Chess3DCanvas({
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       renderer.render(scene, camera);
@@ -1056,7 +1112,7 @@ export function Chess3DCanvas({
       }
     }
 
-    const addPlate = (sq: string, colorHex: string, opacity: number) => {
+    const addPlate = (sq: string, colorHex: string, opacity: number, yOffset: number) => {
       const { x, z } = squareToWorld(sq);
       const plate = new THREE.Mesh(
         new THREE.PlaneGeometry(0.96, 0.96),
@@ -1067,20 +1123,20 @@ export function Chess3DCanvas({
         })
       );
       plate.rotation.x = -Math.PI / 2;
-      plate.position.set(x, BOARD_TOP_Y + 0.008, z);
+      plate.position.set(x, BOARD_TOP_Y + yOffset, z);
       highlightsGroup.add(plate);
       return plate;
     };
 
     if (lastMove) {
-      addPlate(lastMove.from, '#F59E0B', 0.38);
-      addPlate(lastMove.to, '#F59E0B', 0.48);
+      addPlate(lastMove.from, '#F59E0B', 0.38, 0.006);
+      addPlate(lastMove.to, '#F59E0B', 0.48, 0.006);
     }
     if (selectedSq) {
-      addPlate(selectedSq, '#FACC15', 0.62);
+      addPlate(selectedSq, '#FACC15', 0.62, 0.009);
     }
     if (checkedKingSq) {
-      checkedPlateRef.current = addPlate(checkedKingSq, '#DC2626', 0.72);
+      checkedPlateRef.current = addPlate(checkedKingSq, '#DC2626', 0.72, 0.012);
     }
 
     legalTargets.forEach((sq) => {
@@ -1113,7 +1169,7 @@ export function Chess3DCanvas({
   }, [fen, flipped, inCheck, lastMove, legalTargets, selectedSq, turn]);
 
   return (
-    <div className="relative h-full w-full bg-[#0E1626]">
+    <div className="relative h-full w-full bg-[#1B130E]">
       <div ref={mountRef} className="h-full w-full" aria-label="Bàn Cờ Vua 3D Staunton" />
       <button
         type="button"

@@ -304,13 +304,14 @@ export function Xiangqi3DCanvas({
     scene.fog = new THREE.Fog('#1B2F38', 26, 68);
 
     const camera = new THREE.PerspectiveCamera(
-      40,
+      44,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       175
     );
-    const defaultPos = new THREE.Vector3(0, 11.8, flipped ? -9.8 : 9.8);
-    const introStartPos = new THREE.Vector3(-0.9, 13.4, flipped ? -11.3 : 11.3);
+    const zSign = flipped ? -1 : 1;
+    const defaultPos = new THREE.Vector3(0, 7.8, 11.4 * zSign);
+    const introStartPos = new THREE.Vector3(-0.9, 9.2, 13.0 * zSign);
     camera.position.copy(introStartPos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -318,20 +319,36 @@ export function Xiangqi3DCanvas({
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minDistance = 6.5;
-    controls.maxDistance = 20;
-    controls.target.set(0, 0.1, 0);
+    controls.maxDistance = 15.2;
+    controls.target.set(0, 0.15, -0.45 * zSign);
 
     let introActive = true;
+    let userOrbited = false;
     const introStartTime = performance.now();
     const cancelIntro = () => {
       introActive = false;
+      userOrbited = true;
     };
     controls.addEventListener('start', cancelIntro);
 
+    const updateCameraFraming = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.15 ? Math.min(62, 44 / Math.pow(Math.max(0.55, aspect), 0.6)) : 44;
+      camera.updateProjectionMatrix();
+      if (!introActive && !userOrbited) {
+        camera.position.copy(defaultPos);
+        controls.update();
+      }
+    };
+    updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
+
     resetCamRef.current = () => {
       introActive = false;
+      userOrbited = false;
+      updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultPos);
-      controls.target.set(0, 0.1, 0);
+      controls.target.set(0, 0.15, -0.45 * zSign);
       controls.update();
     };
 
@@ -342,11 +359,11 @@ export function Xiangqi3DCanvas({
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 36;
-    keyLight.shadow.camera.left = -7;
-    keyLight.shadow.camera.right = 7;
-    keyLight.shadow.camera.top = 7;
-    keyLight.shadow.camera.bottom = -7;
+    keyLight.shadow.camera.far = 38;
+    keyLight.shadow.camera.left = -9.2;
+    keyLight.shadow.camera.right = 9.2;
+    keyLight.shadow.camera.top = 9.2;
+    keyLight.shadow.camera.bottom = -9.2;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
@@ -368,7 +385,8 @@ export function Xiangqi3DCanvas({
     sceneryGroup.add(createSkyDomeMesh('#0F172A', '#1E3A5F', '#B45309', 80));
 
     const deckFloorY = -2.42;
-    const pondY = -2.76;
+    const pondY = -2.74;
+    const pondBedY = -3.15;
 
     // Carved Rosewood Scholar Table underneath the Xiangqi board
     const scholarTop = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.28, 12.6), rosewoodMat);
@@ -386,7 +404,7 @@ export function Xiangqi3DCanvas({
       })
     );
 
-    // Tabletop Celadon Tea Tray + Bronze Đông Sơn Incense Burner (strictly outside X: ±4.67)
+    // Tabletop Celadon Tea Tray + Tripod Bronze Đông Sơn Incense Burner (strictly outside X: ±4.67)
     const celadonTea = createCeramicTeaTray('#A7F3D0', '#047857');
     celadonTea.position.set(-5.45, -0.23, -1.8);
     celadonTea.rotation.y = Math.PI / 2;
@@ -394,32 +412,74 @@ export function Xiangqi3DCanvas({
 
     const bronzeMat = new THREE.MeshStandardMaterial({
       color: '#926728',
-      roughness: 0.35,
-      metalness: 0.72,
+      roughness: 0.34,
+      metalness: 0.74,
+    });
+    const darkBronzeMat = new THREE.MeshStandardMaterial({
+      color: '#573D16',
+      roughness: 0.42,
+      metalness: 0.68,
     });
     const censerGrp = new THREE.Group();
-    const censerBowl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), bronzeMat);
+    // 3 curved bronze tripod legs resting flush on scholarTop (y = 0)
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * Math.PI * 2 + Math.PI / 6;
+      const legUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 8), darkBronzeMat);
+      legUpper.position.set(Math.cos(ang) * 0.16, 0.09, Math.sin(ang) * 0.16);
+      legUpper.rotation.z = -Math.cos(ang) * 0.24;
+      legUpper.rotation.x = Math.sin(ang) * 0.24;
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), bronzeMat);
+      foot.position.set(Math.cos(ang) * 0.175, 0.025, Math.sin(ang) * 0.175);
+      censerGrp.add(legUpper, foot);
+    }
+    const censerBowl = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), bronzeMat);
     censerBowl.scale.set(1, 0.72, 1);
     censerBowl.position.y = 0.24;
-    const censerLid = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 12), bronzeMat);
-    censerLid.position.y = 0.46;
-    censerGrp.add(censerBowl, censerLid);
+    const censerCollar = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.022, 8, 20), bronzeMat);
+    censerCollar.rotation.x = Math.PI / 2;
+    censerCollar.position.y = 0.37;
+    // 2 bronze side ring handles
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.014, 8, 14), bronzeMat);
+      ear.position.set(sx * 0.26, 0.31, 0);
+      ear.rotation.y = Math.PI / 2;
+      censerGrp.add(ear);
+    }
+    // Pierced domed lid with lotus-bud finial
+    const censerLid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.205, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      darkBronzeMat
+    );
+    censerLid.position.y = 0.37;
+    for (let v = 0; v < 6; v++) {
+      const vang = (v / 6) * Math.PI * 2;
+      const vent = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), bronzeMat);
+      vent.position.set(Math.cos(vang) * 0.12, 0.51, Math.sin(vang) * 0.12);
+      censerGrp.add(vent);
+    }
+    const lidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), bronzeMat);
+    lidKnob.scale.set(0.9, 1.35, 0.9);
+    lidKnob.position.y = 0.59;
+    censerGrp.add(censerBowl, censerCollar, censerLid, lidKnob);
     censerGrp.position.set(5.45, -0.23, 1.8);
     sceneryGroup.add(censerGrp);
 
-    // Rising delicate incense wisps
-    const smokeMat = new THREE.MeshBasicMaterial({
+    // Rising delicate incense wisps — each with its own cloned material for smooth sin-fade opacity
+    const smokeBaseMat = new THREE.MeshBasicMaterial({
       color: '#E2E8F0',
       transparent: true,
-      opacity: 0.28,
+      opacity: 0,
+      depthWrite: false,
     });
-    const smokeWisps: THREE.Mesh[] = [];
+    const smokeWisps: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
     for (let i = 0; i < 4; i++) {
-      const w = new THREE.Mesh(new THREE.SphereGeometry(0.08 + i * 0.025, 8, 6), smokeMat);
-      w.position.set(5.45, 0.38 + i * 0.32, 1.8);
+      const wMat = smokeBaseMat.clone();
+      const w = new THREE.Mesh(new THREE.SphereGeometry(0.075 + i * 0.022, 8, 6), wMat);
+      w.position.set(5.45, 0.42 + i * 0.32, 1.8);
       sceneryGroup.add(w);
-      smokeWisps.push(w);
+      smokeWisps.push({ mesh: w, mat: wMat });
     }
+    smokeBaseMat.dispose();
 
     // 2 Wooden drum stools on Red & Black player sides
     for (const sz of [-7.1, 7.1]) {
@@ -428,100 +488,222 @@ export function Xiangqi3DCanvas({
       sceneryGroup.add(stool);
     }
 
-    // Octagonal Wooden Thủy Đình Deck + low railings (top Y = -1.62, well below board Y = -0.22)
+    // Octagonal Wooden Thủy Đình Deck + low railings + 8 submerged wooden water pilings down to pondBedY (-3.15)
     const deckWoodMat = new THREE.MeshStandardMaterial({
       map: createWoodTexture('#5D3118', '#2E1408', 4, 121),
       roughness: 0.64,
     });
-    const pavilionDeck = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.2, 0.42, 8), deckWoodMat);
+    const pavilionDeck = new THREE.Mesh(new THREE.CylinderGeometry(10.35, 10.55, 0.42, 8), deckWoodMat);
     pavilionDeck.position.y = deckFloorY - 0.21;
     pavilionDeck.receiveShadow = true;
     sceneryGroup.add(pavilionDeck);
 
+    const pilingH = Math.abs(pondBedY - (deckFloorY - 0.15));
+    const pilingGeo = new THREE.CylinderGeometry(0.24, 0.28, pilingH, 10);
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.85, 0.26), rosewoodMat);
-      post.position.set(Math.cos(ang) * 10.1, deckFloorY + 0.42, Math.sin(ang) * 10.1);
+      post.position.set(Math.cos(ang) * 9.75, deckFloorY + 0.42, Math.sin(ang) * 9.75);
       sceneryGroup.add(post);
+
+      const piling = new THREE.Mesh(pilingGeo, deckWoodMat);
+      piling.position.set(
+        Math.cos(ang) * 9.55,
+        pondBedY + pilingH / 2,
+        Math.sin(ang) * 9.55
+      );
+      sceneryGroup.add(piling);
     }
-    const lowRail = new THREE.Mesh(new THREE.TorusGeometry(10.1, 0.08, 8, 8), rosewoodMat);
+    const lowRail = new THREE.Mesh(new THREE.TorusGeometry(9.75, 0.08, 8, 8), rosewoodMat);
     lowRail.rotation.x = Math.PI / 2;
     lowRail.rotation.z = Math.PI / 8;
     lowRail.position.y = deckFloorY + 0.78;
     sceneryGroup.add(lowRail);
 
-    // Wide Emerald Lotus Pond (Hồ sen xanh)
-    const pondMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(44, 44, 0.3, 48),
+    // Dark Emerald Pond Bed (Y = -3.15) + Translucent Glossy Water Surface (Y = -2.74)
+    const pondBed = new THREE.Mesh(
+      new THREE.CylinderGeometry(44, 44, 0.2, 48),
       new THREE.MeshStandardMaterial({
-        color: '#0D4A4E',
-        roughness: 0.16,
-        metalness: 0.34,
+        color: '#062629',
+        roughness: 0.92,
+        metalness: 0.05,
       })
     );
-    pondMesh.position.y = pondY - 0.15;
-    sceneryGroup.add(pondMesh);
+    pondBed.position.y = pondBedY - 0.1;
+    sceneryGroup.add(pondBed);
 
-    // Floating Lotus Patches (low profile, r = 13.5..19.5)
+    const pondSurface = new THREE.Mesh(
+      new THREE.CircleGeometry(44, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#0D5A60',
+        transparent: true,
+        opacity: 0.48,
+        roughness: 0.14,
+        metalness: 0.22,
+        depthWrite: false,
+      })
+    );
+    pondSurface.rotation.x = -Math.PI / 2;
+    pondSurface.position.y = pondY;
+    pondSurface.renderOrder = 2;
+    sceneryGroup.add(pondSurface);
+
+    // Floating Lotus Patches strictly on rings r = 12.8 and r = 16.4 (clear of Koi lanes 11.2 & 14.5)
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2 + 0.2;
-      const rad = 14.0 + (i % 2) * 3.4;
+      const rad = i % 2 === 0 ? 12.8 : 16.4;
       const patch = createLotusPatch(41 + i * 17);
-      patch.position.set(Math.cos(ang) * rad, pondY + 0.02, Math.sin(ang) * rad);
+      patch.position.set(Math.cos(ang) * rad, pondY + 0.015, Math.sin(ang) * rad);
       sceneryGroup.add(patch);
     }
 
-    // Animated Orange Koi Fish gliding in the pond
-    const koiMat = new THREE.MeshStandardMaterial({
-      color: '#F97316',
-      emissive: '#C2410C',
-      emissiveIntensity: 0.25,
-      roughness: 0.3,
+    // Sculpted Multi-Segment Submerged Koi Fish (Kohaku white/vermilion & Yamabuki gold) gliding at Y = -2.83
+    const koiWhiteMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      emissive: '#E2E8F0',
+      emissiveIntensity: 0.42,
+      roughness: 0.24,
     });
-    const koiList: Array<{ grp: THREE.Group; radius: number; speed: number; offset: number }> = [];
-    for (let i = 0; i < 4; i++) {
-      const k = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), koiMat);
-      body.scale.set(0.7, 0.55, 2.2);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 4), koiMat);
-      tail.rotation.x = Math.PI / 2;
-      tail.position.z = -0.58;
-      k.add(body, tail);
-      sceneryGroup.add(k);
-      koiList.push({ grp: k, radius: 13.0 + i * 1.45, speed: 0.16 + i * 0.03, offset: i * 1.6 });
-    }
+    const koiRedMat = new THREE.MeshStandardMaterial({
+      color: '#FB923C',
+      emissive: '#EA580C',
+      emissiveIntensity: 0.55,
+      roughness: 0.24,
+    });
+    const koiGoldMat = new THREE.MeshStandardMaterial({
+      color: '#FDE047',
+      emissive: '#EAB308',
+      emissiveIntensity: 0.48,
+      roughness: 0.22,
+    });
+    const koiFinMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      transparent: true,
+      opacity: 0.86,
+      roughness: 0.32,
+      side: THREE.DoubleSide,
+    });
 
-    // Outer Pond Garden Ring (r >= 23, strictly outside controls.maxDistance = 20)
-    const karstMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.88 });
-    const mossMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.82 });
-    const rockSpecs: Array<[number, number, number]> = [
-      [-18, -17, 3.6],
-      [19, -16, 4.1],
-      [-22, 12, 3.2],
-      [21, 14, 3.8],
+    const koiSpecs: Array<{ radius: number; speed: number; offset: number; kohaku: boolean }> = [
+      { radius: 11.1, speed: 0.2, offset: -1.85, kohaku: true },
+      { radius: 11.4, speed: 0.18, offset: -1.15, kohaku: false },
+      { radius: 14.3, speed: 0.15, offset: -2.2, kohaku: true },
+      { radius: 14.5, speed: 0.16, offset: 0.85, kohaku: false },
     ];
-    for (const [rx, rz, rh] of rockSpecs) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rh, 1), karstMat);
-      rock.scale.set(1.15, 1.45, 0.95);
-      rock.position.set(rx, pondY + rh * 0.72, rz);
-      const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(rh * 0.55, 1), mossMat);
-      cap.scale.set(1.3, 0.45, 1.3);
-      cap.position.set(rx, pondY + rh * 1.6, rz);
-      sceneryGroup.add(rock, cap);
+    const koiList: Array<{ grp: THREE.Group; tail: THREE.Group; radius: number; speed: number; offset: number }> = [];
+    for (const spec of koiSpecs) {
+      const k = new THREE.Group();
+      const baseMat = spec.kohaku ? koiWhiteMat : koiGoldMat;
+      const accentMat = spec.kohaku ? koiRedMat : koiGoldMat;
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), accentMat);
+      head.scale.set(0.84, 0.58, 1.15);
+      head.position.z = 0.24;
+
+      const mid = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), baseMat);
+      mid.scale.set(0.82, 0.58, 1.48);
+
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), accentMat);
+      spot.scale.set(0.88, 0.45, 1.25);
+      spot.position.set(0, 0.055, -0.05);
+
+      const tailTaper = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.44, 10), baseMat);
+      tailTaper.rotation.x = -Math.PI / 2;
+      tailTaper.scale.set(0.75, 1, 0.6);
+      tailTaper.position.z = -0.34;
+
+      // Flat pectoral fins
+      for (const sx of [-1, 1]) {
+        const pec = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 4), koiFinMat);
+        pec.scale.set(1, 1, 0.22);
+        pec.rotation.z = sx * (Math.PI * 0.42);
+        pec.rotation.y = sx * 0.35;
+        pec.position.set(sx * 0.2, -0.02, 0.08);
+        k.add(pec);
+      }
+
+      // Dorsal ridge fin
+      const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.13, 0.34), koiFinMat);
+      dorsal.position.set(0, 0.13, -0.04);
+
+      // Forked swaying caudal tail fin
+      const tailGrp = new THREE.Group();
+      tailGrp.position.z = -0.52;
+      for (const sy of [-1, 1]) {
+        const lobe = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.28, 4), koiFinMat);
+        lobe.scale.set(0.25, 1, 0.9);
+        lobe.rotation.x = -Math.PI / 2 + sy * 0.38;
+        lobe.position.set(0, sy * 0.05, -0.11);
+        tailGrp.add(lobe);
+      }
+
+      k.add(head, mid, spot, tailTaper, dorsal, tailGrp);
+      k.scale.setScalar(1.38);
+      sceneryGroup.add(k);
+      koiList.push({ grp: k, tail: tailGrp, radius: spec.radius, speed: spec.speed, offset: spec.offset });
     }
 
-    // Glowing stone lanterns & swaying bamboo around the outer shore
+    // Outer Pond Garden Ring — Sculpted multi-peak karst Hòn Non Bộ limestone crags with miniature bonsai tufts
+    const karstMat = new THREE.MeshStandardMaterial({ color: '#526071', roughness: 0.9, flatShading: true });
+    const karstDarkMat = new THREE.MeshStandardMaterial({ color: '#394554', roughness: 0.92, flatShading: true });
+    const mossMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.82 });
+    const bonsaiLeafMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.76 });
+    const bonsaiTrunkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.88 });
+    const rockSpecs: Array<[number, number, number]> = [
+      [-12.2, -11.4, 3.0],
+      [12.2, -11.4, 3.2],
+      [-13.8, 8.9, 2.8],
+      [13.8, 8.9, 3.0],
+    ];
+    for (let ri = 0; ri < rockSpecs.length; ri++) {
+      const [rx, rz, rh] = rockSpecs[ri];
+      const cragGrp = new THREE.Group();
+      cragGrp.position.set(rx, pondBedY, rz);
+      cragGrp.rotation.y = ri * 1.35;
+
+      // Craggy faceted central peak + flanking sharp limestone spires (flatShading: true, detail 0)
+      const mainPeak = new THREE.Mesh(new THREE.ConeGeometry(rh * 0.68, rh * 2.15, 6), karstMat);
+      mainPeak.scale.set(1.15, 1, 0.82);
+      mainPeak.position.set(0, rh * 1.05, 0);
+      const leftSpire = new THREE.Mesh(new THREE.ConeGeometry(rh * 0.5, rh * 1.55, 5), karstDarkMat);
+      leftSpire.position.set(-rh * 0.55, rh * 0.76, 0.35);
+      leftSpire.rotation.z = 0.18;
+      const rightSpire = new THREE.Mesh(new THREE.ConeGeometry(rh * 0.44, rh * 1.25, 5), karstMat);
+      rightSpire.position.set(rh * 0.58, rh * 0.62, -0.25);
+      rightSpire.rotation.z = -0.22;
+      const baseBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(rh * 0.72, 0), karstDarkMat);
+      baseBoulder.scale.set(1.45, 0.52, 1.22);
+      baseBoulder.position.set(0.1, rh * 0.34, 0.15);
+
+      // Mossy ledge & miniature bonsai pine perched on the Hòn Non Bộ
+      const mossLedge = new THREE.Mesh(new THREE.DodecahedronGeometry(rh * 0.34, 0), mossMat);
+      mossLedge.scale.set(1.4, 0.36, 1.2);
+      mossLedge.position.set(-rh * 0.42, rh * 1.22, 0.25);
+      const bTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.85, 6), bonsaiTrunkMat);
+      bTrunk.position.set(-rh * 0.42, rh * 1.62, 0.25);
+      bTrunk.rotation.z = 0.25;
+      const bCrown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), bonsaiLeafMat);
+      bCrown.scale.set(1.35, 0.55, 1.15);
+      bCrown.position.set(-rh * 0.55, rh * 2.02, 0.25);
+
+      cragGrp.add(mainPeak, leftSpire, rightSpire, baseBoulder, mossLedge, bTrunk, bCrown);
+      sceneryGroup.add(cragGrp);
+    }
+
+    // Glowing stone lanterns (r = 16.8) & upgraded bamboo groves (r = 18.0) around the pond shore
     const bambooGroves: Array<{ grp: THREE.Group; phase: number }> = [];
     for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + 0.15;
-      const lx = Math.cos(ang) * 23.2;
-      const lz = Math.sin(ang) * 23.2;
-      const lantern = createStoneLantern(1.35);
-      lantern.position.set(lx, pondY + 0.1, lz);
-      sceneryGroup.add(lantern);
+      const ang = (i / 6) * Math.PI * 2 + 0.18;
+      const lx = Math.cos(ang) * 16.8;
+      const lz = Math.sin(ang) * 16.8;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.5, 8), karstMat);
+      plinth.position.set(lx, pondBedY + 0.25, lz);
+      const lantern = createStoneLantern(1.22);
+      lantern.position.set(lx, pondY + 0.02, lz);
+      sceneryGroup.add(plinth, lantern);
 
-      const grove = createBambooCluster(6, 8.8, 91 + i * 11);
-      grove.position.set(Math.cos(ang + 0.25) * 26.5, pondY + 0.1, Math.sin(ang + 0.25) * 26.5);
+      const grove = createBambooCluster(6, 8.2, 91 + i * 11);
+      grove.position.set(Math.cos(ang + 0.28) * 18.0, pondBedY + 0.15, Math.sin(ang + 0.28) * 18.0);
       sceneryGroup.add(grove);
       bambooGroves.push({ grp: grove, phase: i * 1.1 });
     }
@@ -647,8 +829,7 @@ export function Xiangqi3DCanvas({
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      updateCameraFraming(w, h);
       renderer.setSize(w, h);
       renderer.render(scene, camera);
     });
@@ -734,18 +915,21 @@ export function Xiangqi3DCanvas({
         ripplesRef.current = alive;
       }
 
-      // Animate Koi fish, gentle incense wisps & swaying bamboo
+      // Animate submerged Koi fish, smoothly fading incense wisps & swaying bamboo
       const tSec = now * 0.001;
       for (const koi of koiList) {
         const a = tSec * koi.speed + koi.offset;
-        koi.grp.position.set(Math.cos(a) * koi.radius, pondY + 0.05, Math.sin(a) * koi.radius);
+        koi.grp.position.set(Math.cos(a) * koi.radius, -2.83, Math.sin(a) * koi.radius);
         koi.grp.rotation.y = -a;
+        koi.tail.rotation.y = Math.sin(tSec * 5.2 + koi.offset) * 0.34;
       }
       for (let i = 0; i < smokeWisps.length; i++) {
-        const phase = (tSec * 0.55 + i * 0.25) % 1;
-        smokeWisps[i].position.y = 0.28 + phase * 1.35;
-        smokeWisps[i].position.x = 5.45 + Math.sin(tSec * 1.6 + i) * 0.09;
-        smokeWisps[i].scale.setScalar(0.75 + phase * 0.8);
+        const phase = (tSec * 0.48 + i * 0.25) % 1;
+        smokeWisps[i].mesh.position.y = 0.36 + phase * 1.4;
+        smokeWisps[i].mesh.position.x = 5.45 + Math.sin(tSec * 1.5 + i) * 0.1;
+        smokeWisps[i].mesh.position.z = 1.8 + Math.cos(tSec * 1.2 + i) * 0.05;
+        smokeWisps[i].mesh.scale.setScalar(0.68 + phase * 0.92);
+        smokeWisps[i].mat.opacity = Math.sin(phase * Math.PI) * 0.24;
       }
       for (const b of bambooGroves) {
         b.grp.rotation.z = Math.sin(tSec * 0.9 + b.phase) * 0.03;

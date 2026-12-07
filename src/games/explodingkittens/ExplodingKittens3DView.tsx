@@ -523,26 +523,26 @@ export function ExplodingKittens3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#160A0C');
-    scene.fog = new THREE.Fog('#160A0C', 20, 50);
+    scene.fog = new THREE.Fog('#160A0C', 24, 58);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 155);
-    camera.position.set(0, 8.4, 8.6);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 155);
+    camera.position.set(0, 5.6, 10.0);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 5.4;
-    controls.maxDistance = 15;
+    controls.maxDistance = 13.4;
     controls.maxPolarAngle = Math.PI * 0.44;
     controls.minPolarAngle = 0.28;
-    controls.target.set(0, 0.25, 0.3);
+    controls.target.set(0, 0.3, -0.25);
     controls.update();
     controlsRef.current = controls;
 
     // Bunker Lighting
-    scene.add(new THREE.AmbientLight('#CBD5E1', 0.65));
-    const overhead = new THREE.DirectionalLight('#FFEDD5', 1.35);
+    scene.add(new THREE.AmbientLight('#CBD5E1', 0.82));
+    const overhead = new THREE.DirectionalLight('#FFEDD5', 1.4);
     overhead.position.set(4, 12, 5);
     overhead.castShadow = true;
     overhead.shadow.mapSize.set(1024, 1024);
@@ -556,11 +556,16 @@ export function ExplodingKittens3DView({
     redRim.position.set(-6, 5, -6);
     scene.add(redRim);
 
-    // Octagonal Obsidian & Crimson Bunker Table
-    const feltTex = createFeltTexture('#261116', '#16090C', 3);
+    // Octagonal Bolted Steel Bunker Table + Distressed Tactical Olive-Slate Blast Mat
+    const feltTex = createFeltTexture('#363B2E', '#252920', 3);
+    const steelRimMat = new THREE.MeshStandardMaterial({
+      color: '#2B3544',
+      roughness: 0.34,
+      metalness: 0.78,
+    });
     const steelRim = new THREE.Mesh(
       new THREE.CylinderGeometry(5.65, 5.9, 0.6, 8),
-      new THREE.MeshStandardMaterial({ color: '#1F2937', roughness: 0.35, metalness: 0.78 })
+      steelRimMat
     );
     steelRim.position.y = -0.34;
     steelRim.receiveShadow = true;
@@ -574,19 +579,72 @@ export function ExplodingKittens3DView({
     bunkerTop.receiveShadow = true;
     scene.add(bunkerTop);
 
-    // Hazard center ring
+    // Raised octagonal bolted steel bezel rail (Y in [-0.04, +0.12])
+    const octOuter = new THREE.Shape();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const ox = Math.sin(a) * 5.66;
+      const oy = Math.cos(a) * 5.66;
+      if (i === 0) octOuter.moveTo(ox, oy);
+      else octOuter.lineTo(ox, oy);
+    }
+    octOuter.closePath();
+
+    const octHole = new THREE.Path();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const ix = Math.sin(a) * 5.08;
+      const iy = Math.cos(a) * 5.08;
+      if (i === 0) octHole.moveTo(ix, iy);
+      else octHole.lineTo(ix, iy);
+    }
+    octHole.closePath();
+    octOuter.holes.push(octHole);
+
+    const octRailGeo = new THREE.ExtrudeGeometry(octOuter, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.015,
+      bevelSegments: 2,
+    });
+    octRailGeo.rotateX(-Math.PI / 2);
+    const octRailMesh = new THREE.Mesh(octRailGeo, steelRimMat);
+    octRailMesh.position.y = -0.03;
+    octRailMesh.receiveShadow = true;
+    scene.add(octRailMesh);
+
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: '#D97706',
+      roughness: 0.32,
+      metalness: 0.82,
+    });
+    const boltGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.032, 6);
+    for (let i = 0; i < 8; i++) {
+      const a0 = (i / 8) * Math.PI * 2;
+      const a1 = ((i + 1) / 8) * Math.PI * 2;
+      const vBolt = new THREE.Mesh(boltGeo, boltMat);
+      vBolt.position.set(Math.sin(a0) * 5.36, 0.132, Math.cos(a0) * 5.36);
+      const midX = (Math.sin(a0) + Math.sin(a1)) * 0.5 * 5.36;
+      const midZ = (Math.cos(a0) + Math.cos(a1)) * 0.5 * 5.36;
+      const mBolt = new THREE.Mesh(boltGeo, boltMat);
+      mBolt.position.set(midX, 0.132, midZ);
+      scene.add(vBolt, mBolt);
+    }
+
+    // Crisp amber blast ring seated cleanly on +0.05 blast mat
     const hazardRing = new THREE.Mesh(
       new THREE.TorusGeometry(2.45, 0.045, 12, 48),
       new THREE.MeshStandardMaterial({
-        color: '#EA580C',
-        emissive: '#9A3412',
-        emissiveIntensity: 0.65,
-        roughness: 0.3,
-        metalness: 0.5,
+        color: '#F59E0B',
+        emissive: '#D97706',
+        emissiveIntensity: 0.72,
+        roughness: 0.28,
+        metalness: 0.52,
       })
     );
     hazardRing.rotation.x = Math.PI / 2;
-    hazardRing.position.y = 0.06;
+    hazardRing.position.y = 0.056;
     scene.add(hazardRing);
 
     // Underground Cat-Bomb Blast Bunker Environment (isolated sceneryGroup)
@@ -597,31 +655,31 @@ export function ExplodingKittens3DView({
 
     const bunkerFloorY = -2.35;
     const steelMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
+      color: '#3B485C',
       roughness: 0.38,
       metalness: 0.78,
     });
     const darkSteelMat = new THREE.MeshStandardMaterial({
-      color: '#1E293B',
+      color: '#243042',
       roughness: 0.44,
       metalness: 0.72,
     });
     const concreteMat = new THREE.MeshStandardMaterial({
-      color: '#2C2E36',
-      roughness: 0.9,
+      color: '#3A3E48',
+      roughness: 0.88,
       metalness: 0.08,
     });
     const crateWoodMat = new THREE.MeshStandardMaterial({
-      color: '#784421',
+      color: '#8A5026',
       roughness: 0.82,
     });
     const tntRedMat = new THREE.MeshStandardMaterial({
-      color: '#B91C1C',
+      color: '#C81E1E',
       roughness: 0.45,
       metalness: 0.22,
     });
     const yellowHazardMat = new THREE.MeshStandardMaterial({
-      color: '#EAB308',
+      color: '#FACC15',
       roughness: 0.45,
       metalness: 0.25,
     });
@@ -648,8 +706,8 @@ export function ExplodingKittens3DView({
       sceneryGroup.add(strut);
     }
 
-    // Hazard-Striped Reinforced Concrete Bunker Floor (r = 30)
-    const hazardTex = createHazardConcreteTexture(7);
+    // Clean weathered poured-concrete bunker floor (r = 30)
+    const hazardTex = createHazardConcreteTexture(6);
     const bunkerFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(30, 30, 0.22, 64),
       new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.85, metalness: 0.1 })
@@ -677,14 +735,14 @@ export function ExplodingKittens3DView({
       sceneryGroup.add(stool);
     }
 
-    // Outer Blast Bunker (r = 18..24.5, strictly outside maxDistance = 15, castShadow = false)
-    const bunkerWallR = 22.4;
-    const bunkerWallH = 12.6;
+    // Outer Blast Bunker (r = 14.6..16.2, strictly outside maxDistance = 13.4, castShadow = false)
+    const bunkerWallR = 16.4;
+    const bunkerWallH = 11.4;
     const outerWall = new THREE.Mesh(
       new THREE.CylinderGeometry(bunkerWallR, bunkerWallR, bunkerWallH, 24, 1, true),
       new THREE.MeshStandardMaterial({
-        color: '#20222A',
-        roughness: 0.9,
+        color: '#2B2F3A',
+        roughness: 0.88,
         side: THREE.BackSide,
       })
     );
@@ -694,29 +752,33 @@ export function ExplodingKittens3DView({
     // Ribbed concrete bunker wall piers & yellow caution dado band
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2 + Math.PI / 12;
+      const px = Math.cos(ang) * 15.8;
+      const pz = Math.sin(ang) * 15.8;
+      if (pz < -13.5 && Math.abs(px) < 5.0) continue;
+
       const pier = new THREE.Group();
-      pier.position.set(Math.cos(ang) * 21.5, bunkerFloorY, Math.sin(ang) * 21.5);
+      pier.position.set(px, bunkerFloorY, pz);
       pier.lookAt(0, bunkerFloorY, 0);
 
-      const column = new THREE.Mesh(new THREE.BoxGeometry(1.5, bunkerWallH, 1.4), concreteMat);
+      const column = new THREE.Mesh(new THREE.BoxGeometry(1.25, bunkerWallH, 1.15), concreteMat);
       column.position.y = bunkerWallH / 2;
-      const steelPlate = new THREE.Mesh(new THREE.BoxGeometry(1.62, 2.2, 1.52), darkSteelMat);
-      steelPlate.position.y = 1.1;
-      const cautionStrip = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.34, 1.56), yellowHazardMat);
-      cautionStrip.position.y = 2.35;
+      const steelPlate = new THREE.Mesh(new THREE.BoxGeometry(1.36, 2.0, 1.26), darkSteelMat);
+      steelPlate.position.y = 1.0;
+      const cautionStrip = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.3), yellowHazardMat);
+      cautionStrip.position.y = 2.15;
       pier.add(column, steelPlate, cautionStrip);
       sceneryGroup.add(pier);
     }
 
-    // Massive steel blast vault door at (0, -2.35, -19.5)
+    // Massive steel blast vault door at (0, -2.35, -15.2)
     const vaultDoor = createBunkerVaultDoor();
-    vaultDoor.position.set(0, bunkerFloorY, -19.5);
-    vaultDoor.scale.setScalar(1.32);
+    vaultDoor.position.set(0, bunkerFloorY, -15.2);
+    vaultDoor.scale.setScalar(1.16);
     sceneryGroup.add(vaultDoor);
 
     // Concrete bulkhead frame backing the vault door
-    const vaultFrame = new THREE.Mesh(new THREE.BoxGeometry(11.4, 9.8, 1.5), concreteMat);
-    vaultFrame.position.set(0, bunkerFloorY + 4.9, -20.5);
+    const vaultFrame = new THREE.Mesh(new THREE.BoxGeometry(10.2, 9.0, 1.35), concreteMat);
+    vaultFrame.position.set(0, bunkerFloorY + 4.5, -15.95);
     sceneryGroup.add(vaultFrame);
 
     // Playful stylized Cat-Ear Warning Signs texture
@@ -763,27 +825,35 @@ export function ExplodingKittens3DView({
     catSignTex.colorSpace = THREE.SRGBColorSpace;
     const catSignMat = new THREE.MeshStandardMaterial({ map: catSignTex, roughness: 0.45 });
 
+    // "MÈO NỔ!" cat-ear warning signs at r = 14.8 mounted on grounded steel stanchions
     const signPositions: Array<[number, number, number]> = [
-      [-9.2, bunkerFloorY + 5.2, -18.2],
-      [9.2, bunkerFloorY + 5.2, -18.2],
-      [-18.6, bunkerFloorY + 5.0, -4.8],
-      [18.6, bunkerFloorY + 5.0, -4.8],
+      [-8.4, bunkerFloorY + 4.35, -12.2],
+      [8.4, bunkerFloorY + 4.35, -12.2],
+      [-14.2, bunkerFloorY + 4.35, -4.1],
+      [14.2, bunkerFloorY + 4.35, -4.1],
     ];
     for (const [sx, sy, sz] of signPositions) {
-      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 0.14), catSignMat);
-      signBoard.position.set(sx, sy, sz);
-      signBoard.lookAt(0, sy, 0);
-      sceneryGroup.add(signBoard);
+      const signGrp = new THREE.Group();
+      signGrp.position.set(sx, bunkerFloorY, sz);
+      signGrp.lookAt(0, bunkerFloorY, 0);
+
+      const postH = sy - bunkerFloorY - 0.9;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, postH, 8), darkSteelMat);
+      post.position.set(0, postH / 2, -0.08);
+      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.25, 2.25, 0.14), catSignMat);
+      signBoard.position.set(0, sy - bunkerFloorY, 0);
+      signGrp.add(post, signBoard);
+      sceneryGroup.add(signGrp);
     }
 
-    // Stacks of wooden TNT crates & red hazard barrels around r = 18.2..20.2
+    // Stacks of wooden TNT crates & red hazard barrels around r = 14.6..15.2
     const crateClusters: Array<[number, number, number]> = [
-      [-12.8, -14.2, 0.4],
-      [12.8, -14.2, -0.35],
-      [-17.8, 5.4, 0.25],
-      [17.8, 5.4, -0.25],
-      [-9.4, 16.4, 0.15],
-      [9.4, 16.4, -0.2],
+      [-10.4, -10.5, 0.45],
+      [10.4, -10.5, -0.45],
+      [-14.2, 4.0, 0.25],
+      [14.2, 4.0, -0.25],
+      [-8.2, 12.6, 0.15],
+      [8.2, 12.6, -0.2],
     ];
     for (const [cx, cz, rot] of crateClusters) {
       const cluster = new THREE.Group();
@@ -792,72 +862,77 @@ export function ExplodingKittens3DView({
 
       // 2 bottom TNT crates + 1 stacked top crate
       for (const [bx, by, bz] of [
-        [-0.95, 0.8, 0],
-        [0.95, 0.8, 0.15],
-        [-0.1, 2.38, 0.05],
+        [-0.9, 0.76, 0],
+        [0.9, 0.76, 0.15],
+        [-0.1, 2.28, 0.05],
       ]) {
-        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.56, 1.65), crateWoodMat);
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.5, 1.56), crateWoodMat);
         crate.position.set(bx, by, bz);
-        const tntBand = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.36, 1.7), tntRedMat);
+        const tntBand = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.34, 1.61), tntRedMat);
         tntBand.position.set(bx, by, bz);
         cluster.add(crate, tntBand);
       }
 
       // 2 red hazard barrels beside crates
       for (const [rx, rz] of [
-        [2.45, -0.35],
-        [2.75, 1.15],
+        [2.3, -0.35],
+        [2.6, 1.05],
       ]) {
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 2.05, 16), tntRedMat);
-        barrel.position.set(rx, 1.025, rz);
-        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.71, 0.28, 16), yellowHazardMat);
-        rib.position.set(rx, 1.025, rz);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 1.95, 16), tntRedMat);
+        barrel.position.set(rx, 0.975, rz);
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.67, 0.67, 0.26, 16), yellowHazardMat);
+        rib.position.set(rx, 0.975, rz);
         cluster.add(barrel, rib);
       }
       sceneryGroup.add(cluster);
     }
 
-    // Overhead industrial pipe ring (Y = 8.8)
-    const pipeRing = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.24, 12, 48), steelMat);
+    // Overhead industrial pipe ring (Y = 7.4)
+    const pipeRing = new THREE.Mesh(new THREE.TorusGeometry(7.8, 0.22, 12, 48), steelMat);
     pipeRing.rotation.x = Math.PI / 2;
-    pipeRing.position.y = 8.8;
+    pipeRing.position.y = 7.4;
     sceneryGroup.add(pipeRing);
 
-    const innerPipeRing = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.14, 10, 40), darkSteelMat);
+    const innerPipeRing = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.13, 10, 40), darkSteelMat);
     innerPipeRing.rotation.x = Math.PI / 2;
-    innerPipeRing.position.y = 9.05;
+    innerPipeRing.position.y = 7.65;
     sceneryGroup.add(innerPipeRing);
 
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
-      const spokePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 12.2, 10), steelMat);
+      const spokePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 8.6, 10), steelMat);
       spokePipe.rotation.z = Math.PI / 2;
       spokePipe.rotation.y = -ang;
-      spokePipe.position.set(Math.cos(ang) * 15.2, 8.8, Math.sin(ang) * 15.2);
+      spokePipe.position.set(Math.cos(ang) * 12.1, 7.4, Math.sin(ang) * 12.1);
       sceneryGroup.add(spokePipe);
 
       const cageBulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.SphereGeometry(0.22, 10, 8),
         new THREE.MeshBasicMaterial({ color: '#FDBA74' })
       );
-      cageBulb.position.set(Math.cos(ang) * 9.2, 8.45, Math.sin(ang) * 9.2);
+      cageBulb.position.set(Math.cos(ang) * 7.8, 7.08, Math.sin(ang) * 7.8);
       sceneryGroup.add(cageBulb);
     }
 
-    // 2 Rotating Emergency Strobe Beacons (Red & Amber)
+    // 2 Rotating Emergency Strobe Beacons (Red & Amber) at Y = 3.8, r = 14.5 on grounded steel masts
+    const strobeMastH = 3.8 - bunkerFloorY;
     const redStrobe = createStrobeBeacon('#EF4444');
-    redStrobe.group.position.set(-10.5, bunkerFloorY + 7.4, -15.4);
-    redStrobe.group.scale.setScalar(1.15);
-    sceneryGroup.add(redStrobe.group);
+    redStrobe.group.position.set(-6.8, 3.8, -12.8);
+    redStrobe.group.scale.setScalar(1.1);
+    const redMast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, strobeMastH, 10), darkSteelMat);
+    redMast.position.set(-6.8, bunkerFloorY + strobeMastH / 2, -12.8);
+    sceneryGroup.add(redStrobe.group, redMast);
 
     const amberStrobe = createStrobeBeacon('#F59E0B');
-    amberStrobe.group.position.set(10.5, bunkerFloorY + 7.4, -15.4);
-    amberStrobe.group.scale.setScalar(1.15);
-    sceneryGroup.add(amberStrobe.group);
+    amberStrobe.group.position.set(6.8, 3.8, -12.8);
+    amberStrobe.group.scale.setScalar(1.1);
+    const amberMast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, strobeMastH, 10), darkSteelMat);
+    amberMast.position.set(6.8, bunkerFloorY + strobeMastH / 2, -12.8);
+    sceneryGroup.add(amberStrobe.group, amberMast);
 
-    // Ticking 3D Dynamite Bomb Centerpiece
+    // Ticking 3D Dynamite Bomb Centerpiece (origin at Y = 0.05 flush on bunkerTop)
     const bombGroup = new THREE.Group();
-    bombGroup.position.set(0, 0.22, -0.3);
+    bombGroup.position.set(0, 0.05, -0.3);
     const stickMat = new THREE.MeshStandardMaterial({
       color: '#DC2626',
       roughness: 0.38,
@@ -869,44 +944,46 @@ export function ExplodingKittens3DView({
       metalness: 0.7,
     });
 
+    // Clean triangle stack: 2 bottom sticks at ox = ±0.185, world y = 0.23 (bottom = 0.05); top stick at ox = 0, world y = 0.54
     const stickGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.05, 18);
-    const offsets: Array<[number, number]> = [
-      [-0.2, 0],
-      [0.2, 0],
-      [0, 0.24],
+    const stickLayout: Array<[number, number]> = [
+      [-0.185, 0.18],
+      [0.185, 0.18],
+      [0, 0.49],
     ];
-    for (const [ox, oy] of offsets) {
+    for (const [oz, localY] of stickLayout) {
       const stick = new THREE.Mesh(stickGeo, stickMat);
       stick.rotation.z = Math.PI / 2;
-      stick.position.set(0, oy, ox * 0.8);
+      stick.position.set(0, localY, oz);
       stick.castShadow = true;
       bombGroup.add(stick);
     }
 
+    // Binding straps (depth 0.76, world y = 0.24, bottom = 0.05 flush on bunkerTop)
     for (const bx of [-0.3, 0.3]) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.64), bandMat);
-      strap.position.set(bx, 0.12, 0);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.76), bandMat);
+      strap.position.set(bx, 0.19, 0);
       bombGroup.add(strap);
     }
 
-    // Glowing timer screen on bomb
+    // Glowing timer screen resting atop top stick
     const timerBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.22, 0.24),
+      new THREE.BoxGeometry(0.42, 0.2, 0.24),
       new THREE.MeshStandardMaterial({
         color: '#0F172A',
         emissive: '#EF4444',
-        emissiveIntensity: 0.7,
+        emissiveIntensity: 0.75,
         roughness: 0.25,
       })
     );
-    timerBox.position.set(0, 0.48, 0.06);
+    timerBox.position.set(0, 0.74, 0.04);
     bombGroup.add(timerBox);
 
-    // Curved Fuse
+    // Curved Fuse emerging from top stick
     const fuseCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.48, 0.25, 0),
-      new THREE.Vector3(0.75, 0.56, 0.12),
-      new THREE.Vector3(0.92, 0.82, -0.05),
+      new THREE.Vector3(0.5, 0.49, 0),
+      new THREE.Vector3(0.76, 0.78, 0.1),
+      new THREE.Vector3(0.94, 1.02, -0.05),
     ]);
     const fuseMesh = new THREE.Mesh(
       new THREE.TubeGeometry(fuseCurve, 18, 0.032, 8, false),
@@ -916,7 +993,7 @@ export function ExplodingKittens3DView({
 
     // Sparking fuse particles
     const sparkGroup = new THREE.Group();
-    sparkGroup.position.set(0.92, 0.82, -0.05);
+    sparkGroup.position.set(0.94, 1.02, -0.05);
     const sparkCore = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 12, 12),
       new THREE.MeshStandardMaterial({
@@ -1010,7 +1087,7 @@ export function ExplodingKittens3DView({
       const h = Math.max(Math.floor(entry.contentRect.height), 200);
       const aspect = w / h;
       camera.aspect = aspect;
-      camera.fov = aspect < 1 ? Math.min(68, 44 / Math.pow(aspect, 0.55)) : 44;
+      camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
@@ -1158,7 +1235,7 @@ export function ExplodingKittens3DView({
         edgeMat,
         edgeMat,
       ]);
-      body.position.set(-1.55, 0.06 + h / 2, 0.55);
+      body.position.set(-1.55, 0.05 + h / 2, 0.55);
       body.rotation.y = 0.14;
       body.castShadow = true;
       body.receiveShadow = true;
@@ -1173,7 +1250,7 @@ export function ExplodingKittens3DView({
         edgeMat,
         edgeMat,
       ]);
-      const baseY = 0.08 + h + 0.02;
+      const baseY = 0.05 + h + 0.016;
       topCard.position.set(-1.55, baseY, 0.55);
       topCard.rotation.y = 0.14;
       topCard.castShadow = true;
@@ -1185,7 +1262,7 @@ export function ExplodingKittens3DView({
       drawTopMeshRef.current = null;
     }
 
-    // 2. Discard Pile (right of bomb)
+    // 2. Discard Pile (right of bomb, flush on +0.05 bunkerTop -> center y = 0.07)
     if (state.topDiscard) {
       const faceTex = createEKCardTexture(state.topDiscard);
       const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.3 });
@@ -1197,7 +1274,7 @@ export function ExplodingKittens3DView({
         edgeMat,
         edgeMat,
       ]);
-      disc.position.set(1.55, 0.09, 0.55);
+      disc.position.set(1.55, 0.07, 0.55);
       disc.rotation.y = -0.14 + ((state.moveCount % 5) - 2) * 0.04;
       disc.castShadow = true;
       disc.receiveShadow = true;
@@ -1221,8 +1298,8 @@ export function ExplodingKittens3DView({
       const ang = Math.PI + (frac - 0.5) * Math.PI * 0.92;
       const radius = 3.85;
       const oppGroup = new THREE.Group();
-      oppGroup.position.set(Math.sin(ang) * radius, 0.06, Math.cos(ang) * radius);
-      oppGroup.lookAt(0, 0.06, 0);
+      oppGroup.position.set(Math.sin(ang) * radius, 0.05, Math.cos(ang) * radius);
+      oppGroup.lookAt(0, 0.05, 0);
 
       const isTurn = state.currentSeat === opp.seatIndex && state.phase !== 'GAME_OVER';
 
@@ -1237,7 +1314,7 @@ export function ExplodingKittens3DView({
           })
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.01;
+        ring.position.y = 0.005;
         oppGroup.add(ring);
 
         const count = Math.min(9, opp.handCount);
@@ -1264,7 +1341,7 @@ export function ExplodingKittens3DView({
           new THREE.MeshStandardMaterial({ color: '#09090B', roughness: 0.95 })
         );
         scorch.rotation.x = -Math.PI / 2;
-        scorch.position.y = 0.01;
+        scorch.position.y = 0.005;
         oppGroup.add(scorch);
 
         const stoneMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85 });
@@ -1441,8 +1518,8 @@ export function ExplodingKittens3DView({
 
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 8.4, 8.6);
-    controlsRef.current.target.set(0, 0.25, 0.3);
+    cameraRef.current.position.set(0, 5.6, 10.0);
+    controlsRef.current.target.set(0, 0.3, -0.25);
     controlsRef.current.update();
   };
 

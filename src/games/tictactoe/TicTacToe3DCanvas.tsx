@@ -7,6 +7,7 @@ import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
 import {
   createBambooCluster,
   createBatTrangBrickTexture,
+  createSeatProp,
   createSkyDomeMesh,
   createTableUnderframe,
 } from '../sceneryBuilders';
@@ -148,40 +149,64 @@ export function TicTacToe3DCanvas({
     scene.background = new THREE.Color('#E8D4B0');
     scene.fog = new THREE.Fog('#E8D4B0', is25 ? 32 : 18, is25 ? 82 : 54);
 
+    const baseFov = is25 ? 45 : 44;
     const camera = new THREE.PerspectiveCamera(
-      40,
+      baseFov,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       175
     );
-    const defaultCam = is25
-      ? new THREE.Vector3(0, 9.5, 6.2)
-      : new THREE.Vector3(0, 5.4, 4.3);
-    const introStartCam = is25
-      ? new THREE.Vector3(0.8, 11.4, 7.6)
-      : new THREE.Vector3(0.65, 6.8, 5.5);
-    camera.position.copy(introStartCam);
+    const baseTarget = is25 ? new THREE.Vector3(0, 0.25, -0.45) : new THREE.Vector3(0, 0.35, -0.45);
+    const baseCam = is25
+      ? new THREE.Vector3(0, 14.0, 16.2)
+      : new THREE.Vector3(0, 3.15, 6.0);
+    const baseIntroCam = is25
+      ? new THREE.Vector3(0.9, 15.8, 18.0)
+      : new THREE.Vector3(0.6, 4.1, 7.1);
+    const defaultCam = baseCam.clone();
+    const introStartCam = baseIntroCam.clone();
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = is25;
     controls.maxPolarAngle = Math.PI / 2.25;
-    controls.minDistance = is25 ? 4.2 : 3.8;
-    controls.maxDistance = is25 ? 24 : 11;
-    controls.target.set(0, 0.1, 0);
+    controls.minDistance = is25 ? 4.2 : 3.6;
+    controls.maxDistance = is25 ? 30.0 : 10.5;
+    controls.target.copy(baseTarget);
 
     let introActive = true;
+    let userOrbited = false;
     const introStartTime = performance.now();
     const cancelIntro = () => {
       introActive = false;
+      userOrbited = true;
     };
     controls.addEventListener('start', cancelIntro);
 
+    const updateCameraFraming = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      const maxPScale = is25 ? 1.28 : 1.32;
+      const pScale = aspect < 1.15 ? Math.min(maxPScale, 1.18 / Math.max(0.62, aspect)) : 1;
+      defaultCam.copy(baseCam).multiplyScalar(pScale);
+      introStartCam.copy(baseIntroCam).multiplyScalar(pScale);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.15 ? Math.min(66, baseFov / Math.pow(Math.max(0.55, aspect), 0.66)) : baseFov;
+      camera.updateProjectionMatrix();
+      if (!introActive && !userOrbited) {
+        camera.position.copy(defaultCam);
+        controls.update();
+      }
+    };
+    updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
+    camera.position.copy(introStartCam);
+
     resetCamRef.current = () => {
       introActive = false;
+      userOrbited = false;
+      updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.1, 0);
+      controls.target.copy(baseTarget);
       controls.update();
     };
 
@@ -257,86 +282,249 @@ export function TicTacToe3DCanvas({
     patioFloor.receiveShadow = true;
     sceneryGroup.add(patioFloor);
 
-    // Nostalgic low tabletop props strictly outside board clearance
+    // 2 Vietnamese wooden veranda stools flanking the table
+    const stoolZ = is25 ? 11.4 : 5.1;
+    for (const sz of [-stoolZ, stoolZ]) {
+      const stool = createSeatProp('wood-stool');
+      stool.position.set(0, floorY, sz);
+      sceneryGroup.add(stool);
+    }
+
+    // Nostalgic low tabletop props strictly outside board clearance (tableTop top = -0.20)
     const propOffset = is25 ? 9.0 : 2.95;
+    const coasterMat = new THREE.MeshStandardMaterial({ color: '#C9A461', roughness: 0.85 });
     const glassMat = new THREE.MeshStandardMaterial({
+      color: '#E0F2FE',
+      transparent: true,
+      opacity: 0.36,
+      roughness: 0.08,
+      metalness: 0.08,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const glassBaseMat = new THREE.MeshStandardMaterial({
       color: '#BAE6FD',
       transparent: true,
-      opacity: 0.55,
-      roughness: 0.12,
+      opacity: 0.48,
+      roughness: 0.1,
     });
-    const teaLiquidMat = new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.22 });
-    for (const dz of [-0.65, 0.55]) {
+    const teaLiquidMat = new THREE.MeshStandardMaterial({
+      color: '#B45309',
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.16,
+    });
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: '#F0F9FF',
+      transparent: true,
+      opacity: 0.64,
+      roughness: 0.08,
+      metalness: 0.05,
+    });
+    const strawMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.38 });
+
+    // Rebuilt Trà Đá: woven coaster + open-ended fluted glass + amber tea + 3 floating ice cubes + green straw
+    for (let ci = 0; ci < 2; ci++) {
+      const dz = ci === 0 ? -0.65 : 0.55;
       const cupGrp = new THREE.Group();
-      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 12), glassMat);
-      glass.position.y = 0.21;
-      const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.28, 12), teaLiquidMat);
-      tea.position.y = 0.16;
-      cupGrp.add(glass, tea);
+
+      const coaster = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.024, 18), coasterMat);
+      coaster.position.y = 0.012;
+      cupGrp.add(coaster);
+
+      const glassBase = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.132, 0.032, 12), glassBaseMat);
+      glassBase.position.y = 0.04;
+      cupGrp.add(glassBase);
+
+      const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.118, 0.3, 12), teaLiquidMat);
+      tea.position.y = 0.205;
+      cupGrp.add(tea);
+
+      // 3 tilted translucent ice cubes floating near the top of the iced tea
+      const iceSpecs: Array<[number, number, number, number, number]> = [
+        [-0.045, 0.33, 0.035, 0.35, 0.4],
+        [0.055, 0.34, -0.02, -0.28, 0.9],
+        [-0.01, 0.355, -0.055, 0.45, -0.3],
+      ];
+      for (const [ix, iy, iz, rx, rz] of iceSpecs) {
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.072, 0.082), iceMat);
+        cube.position.set(ix, iy, iz);
+        cube.rotation.set(rx, ci * 0.6 + rx, rz);
+        cupGrp.add(cube);
+      }
+
+      // Open-ended fluted glass shell + rim ring
+      const glassShell = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.135, 0.44, 12, 1, true),
+        glassMat
+      );
+      glassShell.position.y = 0.255;
+      glassShell.renderOrder = 3;
+      const glassRim = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.01, 8, 16), glassBaseMat);
+      glassRim.rotation.x = Math.PI / 2;
+      glassRim.position.y = 0.472;
+      cupGrp.add(glassShell, glassRim);
+
+      // Green drinking straw
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.58, 8), strawMat);
+      straw.position.set(0.045, 0.33, 0.02);
+      straw.rotation.z = -0.22;
+      straw.rotation.x = 0.1;
+      cupGrp.add(straw);
+
       cupGrp.position.set(propOffset, -0.2, dz);
       sceneryGroup.add(cupGrp);
     }
 
-    // Classic school notebook + red/blue pens on opposite margin
+    // Classic school notebook + detailed red & blue ballpoint pens resting flush on tableTop (y = -0.175)
     const notebook = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 0.06, 1.05),
+      new THREE.BoxGeometry(0.75, 0.05, 1.05),
       new THREE.MeshStandardMaterial({ color: '#FEF9C3', roughness: 0.78 })
     );
-    notebook.position.set(-propOffset, -0.17, 0.25);
+    notebook.position.set(-propOffset, -0.175, 0.25);
     notebook.rotation.y = 0.22;
-    const redPen = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
-      new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.35 })
-    );
-    redPen.rotation.z = Math.PI / 2;
-    redPen.rotation.y = 0.4;
-    redPen.position.set(-propOffset + 0.05, -0.12, -0.48);
-    const bluePen = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
-      new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.35 })
-    );
-    bluePen.rotation.z = Math.PI / 2;
-    bluePen.rotation.y = 0.15;
-    bluePen.position.set(-propOffset - 0.08, -0.12, -0.62);
-    sceneryGroup.add(notebook, redPen, bluePen);
+    sceneryGroup.add(notebook);
 
-    // Outer Vietnamese garden perimeter (strictly outside maxDistance + 2.5!)
-    const outerR = is25 ? 27.5 : 14.5;
+    const penMetalMat = new THREE.MeshStandardMaterial({
+      color: '#CBD5E1',
+      roughness: 0.24,
+      metalness: 0.78,
+    });
+    const penTipMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.3 });
+    const buildDetailedPen = (bodyHex: string): THREE.Group => {
+      const pGrp = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.32, metalness: 0.12 });
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 10), bodyMat);
+      barrel.rotation.z = Math.PI / 2;
+      const nib = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.13, 10), penMetalMat);
+      nib.rotation.z = -Math.PI / 2;
+      nib.position.x = 0.375;
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), penTipMat);
+      tip.position.x = 0.44;
+      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.05, 10), penMetalMat);
+      capRing.rotation.z = Math.PI / 2;
+      capRing.position.x = -0.32;
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.009, 0.014), penMetalMat);
+      clip.position.set(-0.18, 0.028, 0);
+      pGrp.add(barrel, nib, tip, capRing, clip);
+      return pGrp;
+    };
+
+    const redPen = buildDetailedPen('#DC2626');
+    redPen.position.set(-propOffset + 0.06, -0.175, -0.48);
+    redPen.rotation.y = 0.38;
+    const bluePen = buildDetailedPen('#2563EB');
+    bluePen.position.set(-propOffset - 0.08, -0.175, -0.63);
+    bluePen.rotation.y = 0.14;
+    sceneryGroup.add(redPen, bluePen);
+
+    // Outer Vietnamese garden perimeter (3x3: r = 10.6..12.2, 25x25: r = 24.5..26.5)
+    const bambooR = is25 ? 24.8 : 10.8;
+    const wallDist = is25 ? 25.8 : 11.7;
     const bambooList: Array<{ grp: THREE.Group; phase: number }> = [];
     for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + 0.25;
-      const grove = createBambooCluster(6, is25 ? 9.5 : 7.5, 19 + i * 13);
-      grove.position.set(Math.cos(ang) * outerR, floorY, Math.sin(ang) * outerR);
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      const grove = createBambooCluster(6, is25 ? 9.5 : 7.2, 19 + i * 13);
+      grove.position.set(Math.cos(ang) * bambooR, floorY, Math.sin(ang) * bambooR);
       sceneryGroup.add(grove);
       bambooList.push({ grp: grove, phase: i * 1.15 });
     }
 
-    // Rustic brick garden wall draped with vibrant magenta Bougainvillea (Giàn hoa giấy)
+    // Rebuilt Giàn Hoa Giấy: brick wall + dark-timber pergola trellis + woody vines + organic faceted magenta/crimson/coral bracts
     const wallMat = new THREE.MeshStandardMaterial({
       map: createBatTrangBrickTexture(4),
       roughness: 0.88,
     });
-    const bougMat = new THREE.MeshStandardMaterial({
-      color: '#EC4899',
-      emissive: '#9D174D',
-      emissiveIntensity: 0.22,
-      roughness: 0.62,
-    });
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.75 });
+    const copingMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.85 });
+    const timberMat = new THREE.MeshStandardMaterial({ color: '#3E2212', roughness: 0.72 });
+    const vineWoodMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.84 });
+    const bractMats = [
+      new THREE.MeshStandardMaterial({ color: '#DB2777', emissive: '#831843', emissiveIntensity: 0.18, roughness: 0.62 }),
+      new THREE.MeshStandardMaterial({ color: '#EC4899', emissive: '#9D174D', emissiveIntensity: 0.2, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: '#F43F5E', emissive: '#881337', emissiveIntensity: 0.18, roughness: 0.62 }),
+    ];
+    const vineLeafMats = [
+      new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.74 }),
+      new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.78 }),
+    ];
+
+    const wallW = is25 ? 18.0 : 11.8;
+    const bractGeoA = new THREE.DodecahedronGeometry(0.24, 0);
+    const bractGeoB = new THREE.OctahedronGeometry(0.22, 0);
+    const leafGeo = new THREE.DodecahedronGeometry(0.2, 0);
+
     for (const side of [-1, 1]) {
       const wallGrp = new THREE.Group();
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.8, 0.75), wallMat);
-      wall.position.y = 1.9;
-      wallGrp.add(wall);
-      for (let b = 0; b < 6; b++) {
-        const bx = -4.5 + b * 1.8;
-        const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), leafMat);
-        foliage.position.set(bx, 3.9, 0.2);
-        const blossom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 1), bougMat);
-        blossom.position.set(bx + 0.25, 4.15, 0.45);
-        wallGrp.add(foliage, blossom);
+      const wallH = is25 ? 3.2 : 2.1;
+      const postH = is25 ? 5.0 : 3.4;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH, 0.7), wallMat);
+      wall.position.y = wallH / 2;
+      const coping = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.25, 0.16, 0.86), copingMat);
+      coping.position.y = wallH + 0.08;
+      wallGrp.add(wall, coping);
+
+      // Overhead dark-timber pergola trellis frame
+      const postCount = 4;
+      for (let p = 0; p < postCount; p++) {
+        const px = -wallW * 0.44 + (p / (postCount - 1)) * (wallW * 0.88);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, postH, 0.22), timberMat);
+        post.position.set(px, postH / 2, 0.1);
+        wallGrp.add(post);
+
+        // Climbing woody vine trunk twisting up each post
+        const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, postH - 0.15, 6), vineWoodMat);
+        vine.position.set(px + 0.14, (postH - 0.15) / 2, 0.34);
+        vine.rotation.z = (p % 2 === 0 ? 1 : -1) * 0.08;
+        wallGrp.add(vine);
       }
-      wallGrp.position.set(0, floorY, side * (outerR + 1.5));
+
+      // Main longitudinal pergola beams & forward-cantilevered cross-rafters
+      for (const bz of [-0.45, 1.35]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.9, 0.2, 0.18), timberMat);
+        beam.position.set(0, postH - 0.05, bz);
+        wallGrp.add(beam);
+      }
+      const rafterCount = is25 ? 11 : 8;
+      for (let r = 0; r < rafterCount; r++) {
+        const rx = -wallW * 0.47 + (r / (rafterCount - 1)) * (wallW * 0.94);
+        const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.55), timberMat);
+        rafter.position.set(rx, postH + 0.1, 0.48);
+        wallGrp.add(rafter);
+      }
+
+      // Organic deterministic cascading bougainvillea bract clusters + trailing green leaves
+      let s = side === -1 ? 1337 : 4242;
+      const rand = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      const clusterCount = is25 ? 26 : 18;
+      for (let c = 0; c < clusterCount; c++) {
+        const cx = (rand() - 0.5) * (wallW * 0.92);
+        const cascadeDepth = rand() * (is25 ? 1.65 : 1.15);
+        const cz = 0.25 + rand() * 1.45;
+        const baseY = postH + 0.15 - cascadeDepth * 0.85;
+        const subCount = 4 + Math.floor(rand() * 4);
+        for (let k = 0; k < subCount; k++) {
+          const isFlower = rand() < 0.7;
+          const ox = (rand() - 0.5) * 0.85;
+          const oy = -k * 0.22 + (rand() - 0.5) * 0.28;
+          const oz = (rand() - 0.5) * 0.65;
+          const sc = 0.55 + rand() * 0.95;
+          const mesh = new THREE.Mesh(
+            isFlower ? (k % 2 === 0 ? bractGeoA : bractGeoB) : leafGeo,
+            isFlower
+              ? bractMats[Math.floor(rand() * bractMats.length)]
+              : vineLeafMats[Math.floor(rand() * vineLeafMats.length)]
+          );
+          mesh.scale.set(sc * (0.9 + rand() * 0.35), sc * 0.78, sc * (0.9 + rand() * 0.35));
+          mesh.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+          mesh.position.set(cx + ox, baseY + oy, cz + oz);
+          wallGrp.add(mesh);
+        }
+      }
+
+      wallGrp.position.set(0, floorY, side * wallDist);
       if (side === 1) wallGrp.rotation.y = Math.PI;
       sceneryGroup.add(wallGrp);
     }
@@ -475,8 +663,7 @@ export function TicTacToe3DCanvas({
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      updateCameraFraming(w, h);
       renderer.setSize(w, h);
       renderer.render(scene, camera);
     });
@@ -683,11 +870,15 @@ export function TicTacToe3DCanvas({
     });
     prevBoardRef.current = [...board];
 
-    // Last Move Golden Ring
+    // Last Move Golden Ring (strictly inside 3x3 raised dividers: 0.42..0.52 < 0.585)
     if (lastMoveIndex !== null && board[lastMoveIndex]) {
       const { x, z } = cellToWorld(lastMoveIndex);
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(shared.cellSize * 0.39, shared.cellSize * 0.47, 28),
+        new THREE.RingGeometry(
+          is25 ? shared.cellSize * 0.39 : 0.42,
+          is25 ? shared.cellSize * 0.47 : 0.52,
+          28
+        ),
         new THREE.MeshBasicMaterial({ color: '#FACC15', side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
@@ -718,11 +909,12 @@ export function TicTacToe3DCanvas({
       effectsGroup.add(beam);
       winBeamRef.current = beam;
 
-      // Emerald glow plates under each winning cell
+      // Emerald glow plates under each winning cell (1.10 on 3x3 clears the 0.11 dividers)
+      const padSize = is25 ? shared.cellSize * 0.92 : 1.1;
       for (const idx of winLine) {
         const { x, z } = cellToWorld(idx);
         const pad = new THREE.Mesh(
-          new THREE.PlaneGeometry(shared.cellSize * 0.92, shared.cellSize * 0.92),
+          new THREE.PlaneGeometry(padSize, padSize),
           new THREE.MeshBasicMaterial({
             color: '#10B981',
             transparent: true,

@@ -140,7 +140,7 @@ export function Xiangqi2DView({ room, mySeatIndex, onAction, onRematch }: Props)
           />
         </Suspense>
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[#141B2D] p-3 pt-16 pb-10">
+        <div className="flex h-full w-full items-center justify-center bg-[#141B2D] p-3 pt-20 sm:pt-16 pb-10">
           <svg
             viewBox="0 0 536 592"
             className="h-full max-h-[500px] w-auto max-w-full rounded-2xl border-4 border-[#78350F] bg-[#E8C58E] shadow-2xl select-none"

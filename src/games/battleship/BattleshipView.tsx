@@ -400,8 +400,22 @@ function buildWarshipMesh(
     }
   }
 
-  // Slight dramatic sinking tilt if sunk
+  // Slight dramatic sinking tilt + glowing ember damage accents if sunk
   if (ship.sunk || isEnemySunk) {
+    const emberMat = new THREE.MeshStandardMaterial({
+      color: '#EA580C',
+      emissive: '#F97316',
+      emissiveIntensity: 1.55,
+      roughness: 0.35,
+    });
+    const emberCount = Math.min(3, Math.max(2, ship.length - 1));
+    for (let i = 0; i < emberCount; i++) {
+      const ex = ((i / Math.max(1, emberCount - 1)) - 0.5) * len * 0.58;
+      const ember = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, hullW * 0.56), emberMat);
+      ember.position.set(ex, hullH + 0.045, (i % 2 === 0 ? 1 : -1) * 0.03);
+      ember.rotation.y = (i % 2 === 0 ? 1 : -1) * 0.25;
+      grp.add(ember);
+    }
     grp.rotation.z = 0.08;
     grp.rotation.x = 0.1;
   }
@@ -519,20 +533,28 @@ function Battleship3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#071728');
-    scene.fog = new THREE.Fog('#071728', 30, 76);
+    scene.background = new THREE.Color('#0E2138');
+    scene.fog = new THREE.Fog('#132944', 24, 68);
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 185);
-    const defaultCam = new THREE.Vector3(0, 11.4, 9.6);
-    camera.position.set(0.6, 13.0, 11.2);
+    const initAspect = initW / initH;
+    const camera = new THREE.PerspectiveCamera(
+      initAspect < 1 ? Math.min(68, 45 / Math.pow(initAspect, 0.55)) : 45,
+      initAspect,
+      0.1,
+      185
+    );
+    const defaultCam = new THREE.Vector3(0, 7.6, 12.2);
+    const introStartCam = new THREE.Vector3(0.6, 9.2, 13.8);
+    const defaultTarget = new THREE.Vector3(0, 0.2, -0.55);
+    camera.position.copy(introStartCam);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minDistance = 6.5;
-    controls.maxDistance = 24;
-    controls.target.set(0, 0.15, 0.25);
+    controls.maxDistance = 16.2;
+    controls.target.copy(defaultTarget);
 
     let introActive = true;
     const introStart = performance.now();
@@ -544,15 +566,15 @@ function Battleship3DCanvas({
     resetCamRef.current = () => {
       introActive = false;
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.15, 0.25);
+      controls.target.copy(defaultTarget);
       controls.update();
     };
 
-    // Naval command deck lighting
-    scene.add(new THREE.AmbientLight('#D8ECFF', 0.64));
-    scene.add(new THREE.HemisphereLight('#7DD3FC', '#0F172A', 0.58));
+    // Naval command deck lighting (lifted contrast for gunmetal hardware & silhouettes)
+    scene.add(new THREE.AmbientLight('#DBEAFE', 0.78));
+    scene.add(new THREE.HemisphereLight('#93C5FD', '#1E293B', 0.72));
 
-    const sun = new THREE.DirectionalLight('#FFF7ED', 1.4);
+    const sun = new THREE.DirectionalLight('#FFF7ED', 1.48);
     sun.position.set(8, 16, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -565,9 +587,13 @@ function Battleship3DCanvas({
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
-    const sonarGlow = new THREE.PointLight('#38BDF8', 0.9, 18);
+    const sonarGlow = new THREE.PointLight('#38BDF8', 1.05, 20);
     sonarGlow.position.set(RIGHT_CENTER_X, 3.2, 0);
     scene.add(sonarGlow);
+
+    const bridgeRimLight = new THREE.DirectionalLight('#60A5FA', 0.55);
+    bridgeRimLight.position.set(-10, 9, -12);
+    scene.add(bridgeRimLight);
 
     // =========================================================================
     // Naval CIC Command Bridge (Trung Tâm Chỉ Huy Chiến Hạm)
@@ -575,21 +601,21 @@ function Battleship3DCanvas({
     const sceneryGroup = new THREE.Group();
     scene.add(sceneryGroup);
 
-    // Dark stormy naval ocean horizon sky dome (disposed cleanly with scene)
-    sceneryGroup.add(createSkyDomeMesh('#040B16', '#0A1D33', '#133452', 110));
+    // Moonlit naval ocean horizon sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#091628', '#122742', '#1B3654', 110));
 
     const DECK_FLOOR_Y = -2.15;
     const OCEAN_Y = -3.4;
 
     const steelMat = new THREE.MeshStandardMaterial({
-      color: '#1E293B',
-      roughness: 0.44,
-      metalness: 0.68,
+      color: '#3E506B',
+      roughness: 0.38,
+      metalness: 0.62,
     });
     const darkSteelMat = new THREE.MeshStandardMaterial({
-      color: '#0F172A',
-      roughness: 0.5,
-      metalness: 0.72,
+      color: '#283548',
+      roughness: 0.45,
+      metalness: 0.64,
     });
     const cyanGlowMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
     const amberGlowMat = new THREE.MeshBasicMaterial({ color: '#F59E0B' });
@@ -612,14 +638,14 @@ function Battleship3DCanvas({
       sceneryGroup.add(pedStrip);
     }
 
-    // Octagonal Armored Steel Bridge Deck (r = 16.5 at Y = -2.15)
-    const deckPlateTex = createCobbleTexture('#1E293B', '#0F172A', 6);
+    // Octagonal Armored Steel Bridge Deck (r = 20.2 at Y = -2.15 so CIC consoles & pillars stand solidly on deck)
+    const deckPlateTex = createCobbleTexture('#33445C', '#1E293B', 7);
     const bridgeDeck = new THREE.Mesh(
-      new THREE.CylinderGeometry(16.5, 17.2, 0.36, 8),
+      new THREE.CylinderGeometry(20.2, 20.8, 0.36, 8),
       new THREE.MeshStandardMaterial({
         map: deckPlateTex,
-        roughness: 0.52,
-        metalness: 0.56,
+        roughness: 0.48,
+        metalness: 0.52,
       })
     );
     bridgeDeck.position.y = DECK_FLOOR_Y - 0.18;
@@ -642,8 +668,8 @@ function Battleship3DCanvas({
       sceneryGroup.add(radialBar);
     }
 
-    // Low perimeter steel deck guardrails (height = 0.85, strictly below console bottom Y = -0.43)
-    const railR = 15.85;
+    // Low perimeter steel deck guardrails around outer edge (r = 19.6)
+    const railR = 19.6;
     const octVerts: THREE.Vector3[] = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -668,20 +694,20 @@ function Battleship3DCanvas({
       }
     }
 
-    // Surrounding dark stormy open ocean (r = 58 at Y = -3.4)
+    // Surrounding moonlit open ocean (r = 62 at Y = -3.4)
     const openOcean = new THREE.Mesh(
-      new THREE.CircleGeometry(58, 64),
+      new THREE.CircleGeometry(62, 64),
       new THREE.MeshStandardMaterial({
-        color: '#06192C',
+        color: '#0E2944',
         roughness: 0.24,
-        metalness: 0.65,
+        metalness: 0.62,
       })
     );
     openOcean.rotation.x = -Math.PI / 2;
     openOcean.position.y = OCEAN_Y;
     sceneryGroup.add(openOcean);
 
-    // Console back-left props: Brass Naval Binoculars & Tactical Headset at (-7.35, 0.08, -3.55)
+    // Console back-left props seated flush on consoleDeck top (Y = 0.07)
     const brassPropMat = new THREE.MeshStandardMaterial({
       color: '#D4AF37',
       roughness: 0.28,
@@ -702,7 +728,7 @@ function Battleship3DCanvas({
     const binoBridge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.14), brassPropMat);
     binoBridge.position.set(0, 0.1, 0);
     binoGrp.add(binoBridge);
-    binoGrp.position.set(-7.35, 0.08, -3.55);
+    binoGrp.position.set(-7.35, 0.07, -3.55);
     binoGrp.rotation.y = 0.48;
     sceneryGroup.add(binoGrp);
 
@@ -727,86 +753,86 @@ function Battleship3DCanvas({
     micBoom.rotation.z = 0.32;
     micBoom.position.set(-0.15, 0.06, 0.16);
     headsetGrp.add(headband, micBoom);
-    headsetGrp.position.set(-6.52, 0.08, -3.62);
+    headsetGrp.position.set(-6.52, 0.07, -3.62);
     headsetGrp.rotation.y = -0.35;
     sceneryGroup.add(headsetGrp);
 
-    // Outer Naval Bridge & Fleet Horizon (r = 27..42, strictly outside maxDistance = 24, castShadow = false)
+    // Outer Naval Bridge & Fleet Horizon (CIC consoles/arch r = 18.0..19.5, destroyers r = 23.5..26.0, castShadow = false)
     // Angled steel bridge window pillars & armored perimeter bulkhead sill
-    const bridgeR = 27.6;
+    const bridgeR = 18.8;
     const pillarAngles = [-2.68, -2.18, -1.62, -1.02, 1.02, 1.62, 2.18, 2.68];
     for (const ang of pillarAngles) {
       const pGrp = new THREE.Group();
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.2, 1.15), darkSteelMat);
-      strut.position.y = 4.9;
-      strut.rotation.x = -0.14; // Outward canted warship bridge window mullion
-      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.14, 9.4, 0.12), cyanGlowMat);
-      accent.position.set(0, 4.9, 0.56);
-      accent.rotation.x = -0.14;
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.85, 9.6, 1.1), darkSteelMat);
+      strut.position.y = 4.65;
+      strut.rotation.x = -0.12; // Outward canted warship bridge window mullion
+      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.14, 8.8, 0.12), cyanGlowMat);
+      accent.position.set(0, 4.65, 0.54);
+      accent.rotation.x = -0.12;
       pGrp.add(strut, accent);
       pGrp.position.set(Math.sin(ang) * bridgeR, DECK_FLOOR_Y, Math.cos(ang) * bridgeR);
       pGrp.lookAt(0, DECK_FLOOR_Y, 0);
       sceneryGroup.add(pGrp);
     }
 
-    // Forward Bridge Arch Beam supporting the rotating 3D radar dish at (0, 7.5, -28)
-    const forwardArch = new THREE.Mesh(new THREE.BoxGeometry(28.5, 1.15, 1.45), darkSteelMat);
-    forwardArch.position.set(0, 6.75, -28.0);
+    // Forward Bridge Arch Beam supporting the rotating 3D radar dish at (0, 6.95, -19.2)
+    const forwardArch = new THREE.Mesh(new THREE.BoxGeometry(22.4, 1.05, 1.35), darkSteelMat);
+    forwardArch.position.set(0, 6.25, -19.2);
     sceneryGroup.add(forwardArch);
 
-    const archGlowStrip = new THREE.Mesh(new THREE.BoxGeometry(26.0, 0.12, 0.12), cyanGlowMat);
-    archGlowStrip.position.set(0, 6.18, -27.25);
+    const archGlowStrip = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.12, 0.12), cyanGlowMat);
+    archGlowStrip.position.set(0, 5.72, -18.5);
     sceneryGroup.add(archGlowStrip);
 
-    // Rotating 3D Naval Radar Dish perched atop the forward bridge arch at (0, 7.5, -28)
+    // Rotating 3D Naval Radar Dish perched atop the forward bridge arch at (0, 6.95, -19.2)
     const radarTower = new THREE.Group();
-    radarTower.position.set(0, 7.5, -28.0);
-    const radarPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.82, 1.4, 12), steelMat);
-    radarPedestal.position.y = 0.5;
+    radarTower.position.set(0, 6.95, -19.2);
+    const radarPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.82, 1.3, 12), steelMat);
+    radarPedestal.position.y = 0.45;
     radarTower.add(radarPedestal);
 
     const radarRotor = new THREE.Group();
-    radarRotor.position.y = 1.45;
+    radarRotor.position.y = 1.35;
     const dishHub = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.65, 12), darkSteelMat);
     radarRotor.add(dishHub);
 
     // Wide parabolic/bar naval search radar reflector array
-    const radarBar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.95, 0.28), steelMat);
+    const radarBar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.9, 0.28), steelMat);
     radarBar.position.set(0, 0.22, 0);
-    const radarRimTop = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.14, 0.48), cyanGlowMat);
-    radarRimTop.position.set(0, 0.72, 0.08);
-    const radarRimBot = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.14, 0.48), cyanGlowMat);
-    radarRimBot.position.set(0, -0.28, 0.08);
-    const feedHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.25, 10), steelMat);
+    const radarRimTop = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.14, 0.46), cyanGlowMat);
+    radarRimTop.position.set(0, 0.7, 0.08);
+    const radarRimBot = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.14, 0.46), cyanGlowMat);
+    radarRimBot.position.set(0, -0.26, 0.08);
+    const feedHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.2, 10), steelMat);
     feedHorn.rotation.x = Math.PI / 2;
-    feedHorn.position.set(0, 0.22, 0.72);
+    feedHorn.position.set(0, 0.22, 0.7);
     const beaconTip = new THREE.Mesh(
       new THREE.SphereGeometry(0.2, 10, 8),
       new THREE.MeshBasicMaterial({ color: '#EF4444' })
     );
-    beaconTip.position.set(0, 1.08, 0);
+    beaconTip.position.set(0, 1.05, 0);
     radarRotor.add(radarBar, radarRimTop, radarRimBot, feedHorn, beaconTip);
     radarTower.add(radarRotor);
     sceneryGroup.add(radarTower);
 
-    // Glowing cyan/amber tactical telemetry console banks with blinking LEDs (r = 27.0)
+    // Glowing cyan/amber tactical telemetry console banks with blinking LEDs (r = 18.2)
     const blinkingLeds: Array<{ mat: THREE.MeshBasicMaterial; phase: number; onHex: string }> = [];
     const consoleAngles = [-2.42, -1.32, 1.32, 2.42, -0.58, 0.58];
     consoleAngles.forEach((ang, idx) => {
       const cGrp = new THREE.Group();
       const accentHex = idx % 2 === 0 ? '#38BDF8' : '#F59E0B';
-      const desk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 1.55), darkSteelMat);
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.2, 1.45), darkSteelMat);
       desk.position.y = 1.1;
-      const screenHood = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.0, 0.45), steelMat);
-      screenHood.position.set(0, 2.95, -0.22);
+      const screenHood = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.9, 0.45), steelMat);
+      screenHood.position.set(0, 2.9, -0.2);
       screenHood.rotation.x = 0.16;
 
       const screenTex = createTelemetryScreenTexture(accentHex, idx * 1.3 + 0.5);
       const screenMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.75, 1.65),
+        new THREE.PlaneGeometry(4.4, 1.55),
         new THREE.MeshBasicMaterial({ map: screenTex })
       );
-      screenMesh.position.set(0, 2.95, 0.04);
+      screenMesh.position.set(0, 2.9, 0.05);
       screenMesh.rotation.x = 0.16;
       cGrp.add(desk, screenHood, screenMesh);
 
@@ -815,32 +841,32 @@ function Battleship3DCanvas({
         const onHex = k % 2 === 0 ? '#38BDF8' : '#F59E0B';
         const ledMat = new THREE.MeshBasicMaterial({ color: onHex });
         const led = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.12), ledMat);
-        led.position.set(-1.65 + k * 1.1, 2.22, 0.72);
+        led.position.set(-1.55 + k * 1.03, 2.22, 0.68);
         cGrp.add(led);
         blinkingLeds.push({ mat: ledMat, phase: idx * 1.7 + k * 1.1, onHex });
       }
 
-      const r = 27.0;
+      const r = 18.2;
       cGrp.position.set(Math.sin(ang) * r, DECK_FLOOR_Y, Math.cos(ang) * r);
       cGrp.lookAt(0, DECK_FLOOR_Y, 0);
       sceneryGroup.add(cGrp);
     });
 
-    // 3 Distant Grey Allied Destroyer Silhouettes on the Ocean Horizon (r = 32..38) with sweeping searchlights
+    // 3 Distant Grey Allied Destroyer Silhouettes on the Ocean Horizon (r = 23.5..26.0) with forward-sweeping searchlights
     const destroyerHullMat = new THREE.MeshStandardMaterial({
-      color: '#475569',
-      roughness: 0.62,
-      metalness: 0.38,
+      color: '#64748B',
+      roughness: 0.56,
+      metalness: 0.36,
     });
     const destroyerSuperMat = new THREE.MeshStandardMaterial({
-      color: '#64748B',
-      roughness: 0.58,
+      color: '#94A3B8',
+      roughness: 0.52,
       metalness: 0.32,
     });
     const searchlightMat = new THREE.MeshBasicMaterial({
       color: '#BAE6FD',
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.18,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -850,11 +876,14 @@ function Battleship3DCanvas({
       const dGrp = new THREE.Group();
       const hull = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.35, 2.3), destroyerHullMat);
       hull.position.y = 0.62;
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.2, 4), destroyerHullMat);
-      bow.rotation.y = Math.PI / 4;
-      bow.rotation.z = -Math.PI / 2;
-      bow.scale.set(1, 0.68, 0.82);
-      bow.position.set(7.2, 0.72, 0);
+
+      // Rotate ConeGeometry vertices BEFORE non-uniform scale so bow points straight ahead flush with hull
+      const bowGeo = new THREE.ConeGeometry(1.45, 3.2, 4);
+      bowGeo.rotateY(Math.PI / 4);
+      bowGeo.rotateZ(-Math.PI / 2);
+      const bow = new THREE.Mesh(bowGeo, destroyerHullMat);
+      bow.scale.set(1, 1.35 / (1.45 * Math.SQRT2), 2.3 / (1.45 * Math.SQRT2));
+      bow.position.set(7.32, 0.62, 0);
 
       const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.1, 1.65), destroyerSuperMat);
       bridge.position.set(0.8, 2.15, 0);
@@ -879,13 +908,18 @@ function Battleship3DCanvas({
       const mastLight = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), amberGlowMat);
       mastLight.position.set(1.2, 6.25, 0);
 
-      // Sweeping searchlight beam pivot
+      // Sweeping searchlight beam pivot (rotation.z = +PI/2 so narrow apex starts at housing x = 0 and widens outward!)
       const slPivot = new THREE.Group();
       slPivot.position.set(2.2, 3.1, 0);
+      slPivot.rotation.z = 0.08;
+      const lampHousing = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 10, 8),
+        new THREE.MeshBasicMaterial({ color: '#E0F2FE' })
+      );
+      slPivot.add(lampHousing);
       const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 15.5, 16, 1, true), searchlightMat);
-      cone.rotation.z = -Math.PI / 2;
-      cone.rotation.x = 0.12;
-      cone.position.set(7.75, 0.9, 0);
+      cone.rotation.z = Math.PI / 2;
+      cone.position.set(7.75, 0, 0);
       slPivot.add(cone);
       searchlightPivots.push({ pivot: slPivot, baseYaw: 0, phase });
 
@@ -894,9 +928,9 @@ function Battleship3DCanvas({
     };
 
     const destroyerSpecs: Array<[number, number, number]> = [
-      [-23.5, -26.5, 0.42],
-      [25.5, -24.5, Math.PI - 0.52],
-      [2.5, 35.5, 0.18],
+      [-14.2, -20.5, 0.36],
+      [14.8, -20.0, Math.PI - 0.38],
+      [2.5, 24.8, 0.18],
     ];
     destroyerSpecs.forEach(([dx, dz, rotY], idx) => {
       const ship = buildDestroyerSilhouette(idx * 2.1);
@@ -905,43 +939,91 @@ function Battleship3DCanvas({
       sceneryGroup.add(ship);
     });
 
-    // Command table wooden mahogany/steel console deck
-    const deckTex = createWoodTexture('#1A2332', '#0D131D', 2, 31);
+    // Command table brushed gunmetal console deck (top Y = +0.07, bottom Y = -0.43 flush on steel-cic pedestal)
+    const deckTex = createWoodTexture('#3E506B', '#283548', 2, 31);
     const consoleDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(BASIN_SPAN * 2 + BASIN_GAP + 1.5, 0.5, BASIN_SPAN + 1.85),
+      new THREE.BoxGeometry(BASIN_SPAN * 2 + BASIN_GAP + 1.6, 0.5, BASIN_SPAN + 2.05),
       new THREE.MeshStandardMaterial({
         map: deckTex,
-        roughness: 0.55,
-        metalness: 0.32,
+        roughness: 0.46,
+        metalness: 0.48,
       })
     );
-    consoleDeck.position.set(0, -0.18, 0.12);
+    consoleDeck.position.set(0, -0.18, 0);
     consoleDeck.receiveShadow = true;
     scene.add(consoleDeck);
 
-    // Metallic rim borders around both basins
-    const buildBasinRim = (cx: number, accentHex: string, title: string, isRadar: boolean) => {
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(BASIN_SPAN + 0.36, 0.22, BASIN_SPAN + 0.36),
-        new THREE.MeshStandardMaterial({
-          color: '#1E293B',
-          roughness: 0.4,
-          metalness: 0.62,
-        })
-      );
-      frame.position.set(cx, 0.015, 0);
-      frame.receiveShadow = true;
-      scene.add(frame);
+    // Recessed ocean basins enclosed by 4 raised gunmetal bezel rails (bottom +0.07 -> top +0.21 above WATER_Y = 0.14)
+    const bezelRailMat = new THREE.MeshStandardMaterial({
+      color: '#3E506B',
+      roughness: 0.34,
+      metalness: 0.68,
+    });
+    const plaqueEdgeMat = new THREE.MeshStandardMaterial({
+      color: '#283548',
+      roughness: 0.42,
+      metalness: 0.66,
+    });
+    const basinFloorMat = new THREE.MeshStandardMaterial({
+      color: '#071B2C',
+      roughness: 0.85,
+      metalness: 0.15,
+    });
 
-      // Accent LED trim bar along front rim
+    const buildBasinRim = (cx: number, accentHex: string, title: string, isRadar: boolean) => {
+      const railT = 0.18;
+      const railH = 0.14; // sits from consoleDeck top +0.07 up to +0.21 (recesses WATER_Y = 0.14!)
+      const railCenterY = 0.07 + railH / 2;
+
+      // Dark solid basin floor pad underneath water surface (flush on consoleDeck +0.07 -> top +0.125)
+      const basinPad = new THREE.Mesh(
+        new THREE.BoxGeometry(BASIN_SPAN + 0.06, 0.055, BASIN_SPAN + 0.06),
+        basinFloorMat
+      );
+      basinPad.position.set(cx, 0.0975, 0);
+      scene.add(basinPad);
+
+      // 4 physical gunmetal bezel frame rails enclosing the ocean basin
+      const northRail = new THREE.Mesh(
+        new THREE.BoxGeometry(BASIN_SPAN + railT * 2, railH, railT),
+        bezelRailMat
+      );
+      northRail.position.set(cx, railCenterY, -(BASIN_SPAN / 2 + railT / 2));
+      northRail.receiveShadow = true;
+
+      const southRail = new THREE.Mesh(
+        new THREE.BoxGeometry(BASIN_SPAN + railT * 2, railH, railT),
+        bezelRailMat
+      );
+      southRail.position.set(cx, railCenterY, BASIN_SPAN / 2 + railT / 2);
+      southRail.receiveShadow = true;
+
+      const westRail = new THREE.Mesh(
+        new THREE.BoxGeometry(railT, railH, BASIN_SPAN),
+        bezelRailMat
+      );
+      westRail.position.set(cx - (BASIN_SPAN / 2 + railT / 2), railCenterY, 0);
+      westRail.receiveShadow = true;
+
+      const eastRail = new THREE.Mesh(
+        new THREE.BoxGeometry(railT, railH, BASIN_SPAN),
+        bezelRailMat
+      );
+      eastRail.position.set(cx + (BASIN_SPAN / 2 + railT / 2), railCenterY, 0);
+      eastRail.receiveShadow = true;
+
+      scene.add(northRail, southRail, westRail, eastRail);
+
+      // Accent LED trim strip seated directly ON TOP of front bezel rail (bottom Y = +0.21)
+      const ledH = 0.036;
       const led = new THREE.Mesh(
-        new THREE.BoxGeometry(BASIN_SPAN + 0.2, 0.04, 0.06),
+        new THREE.BoxGeometry(BASIN_SPAN + 0.24, ledH, 0.07),
         new THREE.MeshBasicMaterial({ color: accentHex })
       );
-      led.position.set(cx, 0.17, BASIN_SPAN / 2 + 0.16);
+      led.position.set(cx, 0.21 + ledH / 2, BASIN_SPAN / 2 + railT / 2);
       scene.add(led);
 
-      // Ocean water surface with engraved 10x10 grid
+      // Ocean water surface with engraved 10x10 grid recessed inside bezel rails
       const waterTex = createOceanGridTexture(isRadar);
       const waterMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(BASIN_SPAN, BASIN_SPAN),
@@ -956,17 +1038,34 @@ function Battleship3DCanvas({
       waterMesh.receiveShadow = true;
       scene.add(waterMesh);
 
-      // Basin nameplate plaque on back edge
-      const plaqueTex = createBasinTitleTexture(title, accentHex);
-      const plaque = new THREE.Mesh(
-        new THREE.BoxGeometry(3.8, 0.06, 0.58),
-        new THREE.MeshStandardMaterial({
-          map: plaqueTex,
-          roughness: 0.35,
-          metalness: 0.2,
-        })
+      // Angled nameplate plaque mounted flush on consoleDeck (plinth bottom Y = +0.07, texture ONLY on top face)
+      const plaqueBase = new THREE.Mesh(
+        new THREE.BoxGeometry(3.88, 0.07, 0.58),
+        plaqueEdgeMat
       );
-      plaque.position.set(cx, 0.18, -BASIN_SPAN / 2 - 0.46);
+      plaqueBase.position.set(cx, 0.07 + 0.035, -BASIN_SPAN / 2 - 0.52);
+      plaqueBase.receiveShadow = true;
+      scene.add(plaqueBase);
+
+      const plaqueTex = createBasinTitleTexture(title, accentHex);
+      const plaqueFaceMat = new THREE.MeshStandardMaterial({
+        map: plaqueTex,
+        roughness: 0.34,
+        metalness: 0.18,
+      });
+      const plaque = new THREE.Mesh(
+        new THREE.BoxGeometry(3.8, 0.05, 0.52),
+        [
+          plaqueEdgeMat,
+          plaqueEdgeMat,
+          plaqueFaceMat,
+          plaqueEdgeMat,
+          plaqueEdgeMat,
+          plaqueEdgeMat,
+        ]
+      );
+      plaque.position.set(cx, 0.145, -BASIN_SPAN / 2 - 0.52);
+      plaque.rotation.x = 0.16;
       scene.add(plaque);
 
       return waterMesh;
@@ -975,12 +1074,12 @@ function Battleship3DCanvas({
     const leftWater = buildBasinRim(LEFT_CENTER_X, '#38BDF8', 'HẠM ĐỘI CỦA BẠN', false);
     const rightWater = buildBasinRim(RIGHT_CENTER_X, '#F43F5E', 'RADAR MỤC TIÊU ĐỊCH', true);
 
-    // Center tactical bridge divider
+    // Center tactical bridge divider seated flush on consoleDeck (+0.07)
     const divider = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.36, BASIN_SPAN + 0.6),
-      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.7 })
+      new THREE.BoxGeometry(0.28, 0.26, BASIN_SPAN + 0.6),
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.35, metalness: 0.68 })
     );
-    divider.position.set(0, 0.16, 0);
+    divider.position.set(0, 0.07 + 0.13, 0);
     divider.castShadow = true;
     scene.add(divider);
 
@@ -1181,7 +1280,7 @@ function Battleship3DCanvas({
         const h = Math.max(1, Math.floor(entry.contentRect.height));
         const aspect = w / h;
         camera.aspect = aspect;
-        camera.fov = aspect < 1 ? Math.min(68, 40 / Math.pow(aspect, 0.55)) : 40;
+        camera.fov = aspect < 1 ? Math.min(68, 45 / Math.pow(aspect, 0.55)) : 45;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = '100%';
@@ -1199,7 +1298,7 @@ function Battleship3DCanvas({
       if (introActive) {
         const t = Math.min(1, (now - introStart) / 680);
         const eased = 1 - Math.pow(1 - t, 3);
-        camera.position.lerpVectors(new THREE.Vector3(0.6, 13.0, 11.2), defaultCam, eased);
+        camera.position.lerpVectors(introStartCam, defaultCam, eased);
         if (t >= 1) introActive = false;
       }
 
