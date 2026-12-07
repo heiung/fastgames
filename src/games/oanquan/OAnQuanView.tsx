@@ -265,7 +265,7 @@ function OAnQuan3DCanvas({
     controls.minPolarAngle = 0.14;
     controls.minDistance = 4.8;
     controls.maxDistance = 17.5;
-    controls.target.set(0, 0.55, -0.55 * zSign);
+    controls.target.set(0, 0.72, -0.55 * zSign);
 
     let introActive = true;
     let userOrbited = false;
@@ -297,7 +297,7 @@ function OAnQuan3DCanvas({
       userOrbited = false;
       updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCam);
-      controls.target.set(0, 0.55, -0.55 * zSign);
+      controls.target.set(0, 0.72, -0.55 * zSign);
       controls.update();
     };
 
@@ -368,10 +368,10 @@ function OAnQuan3DCanvas({
       sceneryGroup.add(cushion);
     }
 
-    // Outer Village Ring (r >= 14.8, cleanly outside controls.maxDistance = 13.0)
+    // Outer Village Ring (r >= 14.8, cleanly outside default camera, full roof + golden ridge in frame)
     const dinh = createDinhLangPavilion();
-    dinh.group.scale.setScalar(0.68);
-    dinh.group.position.set(0, -0.29, -14.8);
+    dinh.group.scale.setScalar(0.55);
+    dinh.group.position.set(0, -0.29, -15.6);
     sceneryGroup.add(dinh.group);
 
     const gate = createVillageGate();

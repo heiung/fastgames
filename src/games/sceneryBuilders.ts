@@ -1087,6 +1087,151 @@ export function createHoiAnLantern(colorHex = '#DC2626', scale = 1): THREE.Group
 }
 
 /** Traditional Vietnamese Đình Làng (Communal Temple Porch with curved terracotta eaves) */
+/** Shared terracotta scalloped tile texture (ngói mũi hài) with horizontal courses */
+function createTerracottaRoofTileTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#9A2E1B';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rowH = 32;
+  const colW = 32;
+  for (let row = 0; row < 8; row++) {
+    const y0 = row * rowH;
+    const offsetX = (row % 2) * (colW / 2);
+
+    // Subtle per-course shading gradient (darker under overlapping upper tile lip)
+    const grad = ctx.createLinearGradient(0, y0, 0, y0 + rowH);
+    grad.addColorStop(0, '#6B1C10');
+    grad.addColorStop(0.22, '#A5321E');
+    grad.addColorStop(0.82, '#B63A22');
+    grad.addColorStop(1, '#7D2214');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, y0, 256, rowH);
+
+    // Scalloped shoe-tip arches (ngói mũi hài) along each horizontal course
+    for (let c = -1; c <= 8; c++) {
+      const cx = c * colW + offsetX + colW / 2;
+      ctx.strokeStyle = 'rgba(42, 10, 5, 0.55)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - colW / 2, y0);
+      ctx.lineTo(cx - colW / 2, y0 + rowH * 0.58);
+      ctx.quadraticCurveTo(cx, y0 + rowH * 1.06, cx + colW / 2, y0 + rowH * 0.58);
+      ctx.lineTo(cx + colW / 2, y0);
+      ctx.stroke();
+
+      // Subtle warm clay highlight on each tile belly
+      ctx.strokeStyle = 'rgba(254, 215, 170, 0.16)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, y0 + rowH * 0.56, colW * 0.34, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+  }
+
+  return finalizeCanvasTexture(canvas, 1, 1);
+}
+
+/**
+ * True symmetric 4-sloped Vietnamese hipped roof geometry (mái bốn mái có bờ nóc ngang).
+ * Subdivided with mirror-symmetric triangulation & world-projected UVs so tile courses
+ * remain 100% horizontal with zero trapezoid affine UV skew.
+ */
+function createVietnameseHippedRoofGeometry(
+  baseW: number,
+  baseD: number,
+  ridgeW: number,
+  height: number
+): THREE.BufferGeometry {
+  const rows = 12;
+  const cols = 16;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const addFace = (
+    evalPoint: (s: number, t: number) => [number, number, number],
+    evalU: (x: number, z: number) => number
+  ) => {
+    const baseVertex = positions.length / 3;
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      for (let c = 0; c <= cols; c++) {
+        const s = c / cols;
+        const [x, y, z] = evalPoint(s, t);
+        positions.push(x, y, z);
+        uvs.push(evalU(x, z), t * 3.6);
+      }
+    }
+    const stride = cols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const p00 = baseVertex + r * stride + c;
+        const p10 = p00 + 1;
+        const p01 = p00 + stride;
+        const p11 = p01 + 1;
+        // Mirror-symmetric diagonal split around center column (c < cols/2 vs c >= cols/2)
+        if (c < cols / 2) {
+          indices.push(p00, p10, p11, p00, p11, p01);
+        } else {
+          indices.push(p00, p10, p01, p10, p11, p01);
+        }
+      }
+    }
+  };
+
+  const evalY = (t: number) => height * Math.pow(t, 1.15);
+  const evalHalfW = (t: number) => THREE.MathUtils.lerp(baseW / 2, ridgeW / 2, t);
+  const evalHalfD = (t: number) => (1 - t) * (baseD / 2);
+
+  // Front (+Z) slope
+  addFace(
+    (s, t) => {
+      const hw = evalHalfW(t);
+      return [THREE.MathUtils.lerp(-hw, hw, s), evalY(t), evalHalfD(t)];
+    },
+    (x) => x * 0.42
+  );
+
+  // Back (-Z) slope
+  addFace(
+    (s, t) => {
+      const hw = evalHalfW(t);
+      return [THREE.MathUtils.lerp(hw, -hw, s), evalY(t), -evalHalfD(t)];
+    },
+    (x) => -x * 0.42
+  );
+
+  // Right (+X) hip slope
+  addFace(
+    (s, t) => {
+      const hd = evalHalfD(t);
+      return [evalHalfW(t), evalY(t), THREE.MathUtils.lerp(hd, -hd, s)];
+    },
+    (_x, z) => -z * 0.42
+  );
+
+  // Left (-X) hip slope
+  addFace(
+    (s, t) => {
+      const hd = evalHalfD(t);
+      return [-evalHalfW(t), evalY(t), THREE.MathUtils.lerp(-hd, hd, s)];
+    },
+    (_x, z) => z * 0.42
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createDinhLangPavilion(): {
   group: THREE.Group;
   lanterns: THREE.Group[];
@@ -1169,55 +1314,65 @@ export function createDinhLangPavilion(): {
     grp.add(rafter);
   }
 
-  // Tiered terracotta tiled roof (rotate geometry BEFORE scaling to avoid 45-deg shear!)
-  const tileCanvas = document.createElement('canvas');
-  tileCanvas.width = 256;
-  tileCanvas.height = 256;
-  const tCtx = tileCanvas.getContext('2d')!;
-  tCtx.fillStyle = '#9A2E1B';
-  tCtx.fillRect(0, 0, 256, 256);
-  tCtx.strokeStyle = 'rgba(40, 12, 6, 0.45)';
-  tCtx.lineWidth = 3;
-  for (let y = 0; y < 256; y += 24) {
-    tCtx.beginPath();
-    tCtx.moveTo(0, y);
-    tCtx.lineTo(256, y);
-    tCtx.stroke();
-  }
-  for (let x = 0; x < 256; x += 18) {
-    tCtx.beginPath();
-    tCtx.moveTo(x, 0);
-    tCtx.lineTo(x, 256);
-    tCtx.stroke();
-  }
+  // True symmetric 4-sloped Vietnamese hipped terracotta roof (mái bốn mái tàu đao)
   const roofTiledMat = new THREE.MeshStandardMaterial({
-    map: finalizeCanvasTexture(tileCanvas, 4, 2),
-    roughness: 0.68,
+    map: createTerracottaRoofTileTexture(),
+    roughness: 0.66,
+    side: THREE.DoubleSide,
   });
 
-  const lowerRoof = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.44, 7.8), roofTiledMat);
-  lowerRoof.position.set(0, 6.08, 0);
-  lowerRoof.rotation.x = 0.06;
+  // Level dark ironwood eave fascia & terracotta drip trim (zero forward tilt / zero Z offset)
+  const lowerRoof = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.36, 8.0), ironwoodMat);
+  lowerRoof.position.set(0, 5.98, 0);
+  const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(17.0, 0.22, 8.3), roofMat);
+  eaveTrim.position.set(0, 6.18, 0);
 
-  const upperRoofGeo = new THREE.CylinderGeometry(0.16, 5.4, 2.8, 4);
-  upperRoofGeo.rotateY(Math.PI / 4);
-  const upperRoof = new THREE.Mesh(upperRoofGeo, roofTiledMat);
-  upperRoof.scale.set(2.05, 1, 0.94);
-  upperRoof.position.set(0, 7.52, -0.15);
-  grp.add(lowerRoof, upperRoof);
+  const roofBaseY = 6.22;
+  const roofH = 2.55;
+  const roofBaseW = 17.0;
+  const roofBaseD = 8.3;
+  const roofRidgeW = 9.4;
 
-  // Golden roof ridge & graceful curved corner eaves (đao cong)
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 0.38), ridgeMat);
-  ridge.position.set(0, 8.95, -0.15);
+  const upperRoof = new THREE.Mesh(
+    createVietnameseHippedRoofGeometry(roofBaseW, roofBaseD, roofRidgeW, roofH),
+    roofTiledMat
+  );
+  upperRoof.position.set(0, roofBaseY, 0);
+  grp.add(lowerRoof, eaveTrim, upperRoof);
+
+  // Flush horizontal golden-terracotta ridge (bờ nóc), end finials (kìm nóc) & center lotus pearl
+  const ridgeY = roofBaseY + roofH + 0.12;
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(roofRidgeW + 0.24, 0.32, 0.34), ridgeMat);
+  ridge.position.set(0, ridgeY, 0);
   grp.add(ridge);
 
   for (const sx of [-1, 1]) {
+    const finial = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.54, 0.36), ridgeMat);
+    finial.position.set(sx * (roofRidgeW / 2 + 0.02), ridgeY + 0.24, 0);
+    grp.add(finial);
+  }
+  const pearlBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.16, 10), ridgeMat);
+  pearlBase.position.set(0, ridgeY + 0.2, 0);
+  const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), ridgeMat);
+  pearl.position.set(0, ridgeY + 0.42, 0);
+  grp.add(pearlBase, pearl);
+
+  // 4 seamless hip ribs (bờ chảy) sweeping up into curved Vietnamese corner blades (đao cong)
+  const upVec = new THREE.Vector3(0, 1, 0);
+  for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const eave = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 8), ridgeMat);
-      eave.position.set(sx * 8.2, 6.52, sz * 3.85);
-      eave.rotation.z = -sx * 0.62;
-      eave.rotation.x = sz * 0.42;
-      grp.add(eave);
+      const p0 = new THREE.Vector3(sx * (roofRidgeW / 2), roofBaseY + roofH + 0.04, 0);
+      const p1 = new THREE.Vector3(sx * (roofBaseW * 0.43), roofBaseY + roofH * 0.22, sz * (roofBaseD * 0.39));
+      const p2 = new THREE.Vector3(sx * (roofBaseW * 0.535), roofBaseY + 0.62, sz * (roofBaseD * 0.54));
+      const hipCurve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+      const hipRib = new THREE.Mesh(new THREE.TubeGeometry(hipCurve, 14, 0.13, 8, false), ridgeMat);
+      grp.add(hipRib);
+
+      const tipDir = hipCurve.getTangent(1).normalize();
+      const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.56, 6), ridgeMat);
+      tipCone.position.copy(p2).addScaledVector(tipDir, 0.22);
+      tipCone.quaternion.setFromUnitVectors(upVec, tipDir);
+      grp.add(tipCone);
     }
   }
 
@@ -1252,19 +1407,38 @@ export function createVillageGate(): THREE.Group {
   lintel.position.set(0, 4.65, 0);
   grp.add(lintel);
 
-  const roofGeo = new THREE.CylinderGeometry(0.2, 3.6, 1.8, 4);
-  roofGeo.rotateY(Math.PI / 4);
-  const roof = new THREE.Mesh(roofGeo, roofMat);
-  roof.scale.set(1.55, 1, 0.58);
-  roof.position.set(0, 6.1, 0);
-  grp.add(roof);
+  const gateRoofMat = new THREE.MeshStandardMaterial({
+    map: createTerracottaRoofTileTexture(),
+    roughness: 0.66,
+    side: THREE.DoubleSide,
+  });
+  const gateRidgeMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.45, metalness: 0.25 });
 
-  const ridge = new THREE.Mesh(
-    new THREE.BoxGeometry(4.6, 0.24, 0.28),
-    new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.45 })
-  );
-  ridge.position.set(0, 7.05, 0);
+  const gateEave = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.2, 2.8), roofMat);
+  gateEave.position.set(0, 5.2, 0);
+  const gateRoof = new THREE.Mesh(createVietnameseHippedRoofGeometry(7.6, 2.8, 4.4, 1.45), gateRoofMat);
+  gateRoof.position.set(0, 5.25, 0);
+  grp.add(gateEave, gateRoof);
+
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.24, 0.28), gateRidgeMat);
+  ridge.position.set(0, 6.76, 0);
   grp.add(ridge);
+
+  const gateUp = new THREE.Vector3(0, 1, 0);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const p0 = new THREE.Vector3(sx * 2.2, 6.72, 0);
+      const p1 = new THREE.Vector3(sx * 3.3, 5.6, sz * 1.12);
+      const p2 = new THREE.Vector3(sx * 4.05, 5.62, sz * 1.52);
+      const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+      grp.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.085, 6, false), gateRidgeMat));
+      const tipDir = curve.getTangent(1).normalize();
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 6), gateRidgeMat);
+      tip.position.copy(p2).addScaledVector(tipDir, 0.14);
+      tip.quaternion.setFromUnitVectors(gateUp, tipDir);
+      grp.add(tip);
+    }
+  }
 
   return grp;
 }
