@@ -242,7 +242,7 @@ export function RoomView({
     room.seats.length >= meta.minPlayers && room.seats.length <= meta.maxPlayers;
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-3.5 px-3 py-3 sm:gap-5 sm:px-6 sm:py-6">
+    <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3.5 px-3 py-3 sm:gap-5 sm:px-6 sm:py-6">
       {/* Room Top Bar (Compact 2-row on mobile, inline on desktop) */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-4 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5 shadow-sm animate-fg-fade-up">
         <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 min-w-0">
@@ -280,7 +280,7 @@ export function RoomView({
           </div>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5">
           {room.supportsChat && (
             <Button
               variant="secondary"

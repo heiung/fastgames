@@ -30,7 +30,20 @@ import {
 } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
-import { createFeltTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createBambooCluster,
+  createBanyanTree,
+  createBatTrangBrickTexture,
+  createBrickVillageWell,
+  createCeramicTeaTray,
+  createConicalHat,
+  createDinhLangPavilion,
+  createSedgeMatTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createVillageGate,
+} from '../sceneryBuilders';
 
 const PIT_PITCH_X = 1.24;
 const ROW_OFFSET_Z = 0.78;
@@ -229,18 +242,18 @@ function OAnQuan3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#E8D5B5');
+    scene.fog = new THREE.Fog('#E8D5B5', 22, 64);
 
     const camera = new THREE.PerspectiveCamera(
       40,
       (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480),
       0.1,
-      100
+      165
     );
     const zSign = flipView ? -1 : 1;
     const defaultCam = new THREE.Vector3(0, 7.6, 5.4 * zSign);
     const introStartCam = new THREE.Vector3(0.6 * zSign, 9.6, 6.8 * zSign);
-    camera.position.copy(introStartCam);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -249,28 +262,48 @@ function OAnQuan3DCanvas({
     controls.maxPolarAngle = Math.PI / 2.25;
     controls.minPolarAngle = 0.14;
     controls.minDistance = 4.8;
-    controls.maxDistance = 15;
+    controls.maxDistance = 16.2;
     controls.target.set(0, 0.1, 0);
 
     let introActive = true;
+    let userOrbited = false;
     const introStart = performance.now();
     const cancelIntro = () => {
       introActive = false;
+      userOrbited = true;
     };
     controls.addEventListener('start', cancelIntro);
 
+    const updateCameraFraming = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      const pScale = aspect < 1.22 ? Math.min(1.56, 1.22 / Math.max(0.64, aspect)) : 1;
+      defaultCam.set(0, 7.6 * pScale, 5.4 * pScale * zSign);
+      introStartCam.set(0.6 * zSign, 9.6 * pScale, 6.8 * pScale * zSign);
+      camera.aspect = aspect;
+      camera.fov = aspect < 1.22 ? Math.min(58, 40 / Math.pow(aspect, 0.72)) : 40;
+      camera.updateProjectionMatrix();
+      if (!introActive && !userOrbited) {
+        camera.position.copy(defaultCam);
+        controls.update();
+      }
+    };
+    updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
+    camera.position.copy(introStartCam);
+
     resetCamRef.current = () => {
       introActive = false;
+      userOrbited = false;
+      updateCameraFraming(container.clientWidth || 640, container.clientHeight || 480);
       camera.position.copy(defaultCam);
       controls.target.set(0, 0.1, 0);
       controls.update();
     };
 
-    // Warm folk studio lighting
-    const hemi = new THREE.HemisphereLight('#FFFBEB', '#1E293B', 0.9);
+    // Warm late-afternoon Vietnamese courtyard sunlight
+    const hemi = new THREE.HemisphereLight('#FFFBEB', '#78350F', 1.05);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF3D6', 1.5);
+    const keyLight = new THREE.DirectionalLight('#FFE8B6', 1.55);
     keyLight.position.set(5, 11, 5.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -284,19 +317,109 @@ function OAnQuan3DCanvas({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#93C5FD', 0.4);
+    const rimLight = new THREE.DirectionalLight('#BAE6FD', 0.48);
     rimLight.position.set(-6, 7, -6);
     scene.add(rimLight);
 
-    // Woven mat tabletop
-    const matTex = createFeltTexture('#142033', '#0B1320', 4);
-    const tableMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(9.6, 9.9, 0.25, 48),
-      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.9, metalness: 0.02 })
+    // === VIETNAMESE FOLK COURTYARD DIORAMA (Sân Đình Làng Việt & Chiếu Cói) ===
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Golden-hour Vietnamese countryside sky dome
+    sceneryGroup.add(createSkyDomeMesh('#2563EB', '#93C5FD', '#FDE68A', 76));
+
+    // Bát Tràng Red-Brick Courtyard Floor (Sân gạch đỏ)
+    const brickTex = createBatTrangBrickTexture(12);
+    const courtyardFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(36, 36, 0.32, 48),
+      new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.88, metalness: 0.02 })
     );
-    tableMesh.position.y = -0.34;
-    tableMesh.receiveShadow = true;
-    scene.add(tableMesh);
+    courtyardFloor.position.y = -0.45;
+    courtyardFloor.receiveShadow = true;
+    sceneryGroup.add(courtyardFloor);
+
+    // Traditional Woven Sedge Mat with crimson borders (Chiếu cói hoa văn đỏ)
+    const sedgeTex = createSedgeMatTexture();
+    const sedgeMat = new THREE.Mesh(
+      new THREE.BoxGeometry(13.2, 0.06, 7.2),
+      new THREE.MeshStandardMaterial({ map: sedgeTex, roughness: 0.86 })
+    );
+    sedgeMat.position.y = -0.265;
+    sedgeMat.receiveShadow = true;
+    sceneryGroup.add(sedgeMat);
+
+    // Low tabletop / mat folk props strictly outside board clearance (X: ±5.28, Z: ±2.03)
+    const teaTray = createCeramicTeaTray('#F1F5F9', '#1D4ED8');
+    teaTray.position.set(-5.85, -0.235, -2.55);
+    teaTray.rotation.y = 0.35;
+    sceneryGroup.add(teaTray);
+
+    const nonLa = createConicalHat(0.95);
+    nonLa.position.set(5.95, -0.235, 2.55);
+    nonLa.rotation.y = -0.5;
+    sceneryGroup.add(nonLa);
+
+    // Low village wooden stools on both player sides
+    for (const sz of [-4.25, 4.25]) {
+      const stool = createSeatProp('wood-stool');
+      stool.scale.set(0.9, 0.55, 0.9);
+      stool.position.set(0, -0.29, sz);
+      sceneryGroup.add(stool);
+    }
+
+    // Outer Village Ring (r >= 17.8, strictly outside controls.maxDistance = 15)
+    const dinh = createDinhLangPavilion();
+    dinh.group.position.set(0, -0.29, -20.8);
+    sceneryGroup.add(dinh.group);
+
+    const gate = createVillageGate();
+    gate.position.set(0, -0.29, 21.8);
+    sceneryGroup.add(gate);
+
+    const banyan = createBanyanTree();
+    banyan.position.set(-18.5, -0.29, -8.5);
+    sceneryGroup.add(banyan);
+
+    const well = createBrickVillageWell();
+    well.position.set(17.8, -0.29, -7.8);
+    sceneryGroup.add(well);
+
+    const bambooGroves: Array<{ grp: THREE.Group; phase: number }> = [];
+    const bambooCoords: Array<[number, number, number, number]> = [
+      [-16.5, 9.5, 7.2, 11],
+      [-21.0, 1.5, 8.2, 23],
+      [-13.5, 16.5, 6.8, 37],
+      [16.5, 9.5, 7.4, 41],
+      [21.2, 2.0, 8.0, 53],
+      [13.8, 16.2, 6.8, 67],
+    ];
+    for (let i = 0; i < bambooCoords.length; i++) {
+      const [bx, bz, bh, seed] = bambooCoords[i];
+      const grove = createBambooCluster(6, bh, seed);
+      grove.position.set(bx, -0.29, bz);
+      sceneryGroup.add(grove);
+      bambooGroves.push({ grp: grove, phase: i * 1.1 });
+    }
+
+    // Subtle warm sunlight dust motes floating above the courtyard
+    const moteGeo = new THREE.SphereGeometry(0.055, 6, 6);
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: '#FEF3C7',
+      transparent: true,
+      opacity: 0.55,
+    });
+    const motes: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      const rad = 7.5 + (i % 4) * 2.4;
+      const m = new THREE.Mesh(moteGeo, moteMat);
+      const bx = Math.cos(ang) * rad;
+      const by = 1.6 + (i % 5) * 0.7;
+      const bz = Math.sin(ang) * rad;
+      m.position.set(bx, by, bz);
+      sceneryGroup.add(m);
+      motes.push({ mesh: m, baseX: bx, baseY: by, baseZ: bz, phase: i * 0.9 });
+    }
 
     // Carved Rosewood outer base + Bamboo deck (stadium silhouette with semicircular ends)
     const rosewoodTex = createWoodTexture('#6B341E', '#3A180B', 2, 33);
@@ -665,10 +788,7 @@ function OAnQuan3DCanvas({
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w > 0 && h > 0) {
-        const aspect = w / h;
-        camera.aspect = aspect;
-        camera.fov = aspect < 1 ? Math.min(68, 40 / Math.pow(aspect, 0.55)) : 40;
-        camera.updateProjectionMatrix();
+        updateCameraFraming(w, h);
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = '100%';
         renderer.domElement.style.height = '100%';
@@ -746,6 +866,19 @@ function OAnQuan3DCanvas({
           animatedPitsRef.current.delete(pitIdx);
         }
       });
+
+      // Gentle Vietnamese village breeze: sway lanterns, bamboo groves, and warm motes
+      const tSec = now * 0.001;
+      for (let i = 0; i < dinh.lanterns.length; i++) {
+        dinh.lanterns[i].rotation.z = Math.sin(tSec * 1.45 + i * 0.9) * 0.08;
+      }
+      for (const b of bambooGroves) {
+        b.grp.rotation.z = Math.sin(tSec * 0.95 + b.phase) * 0.032;
+      }
+      for (const m of motes) {
+        m.mesh.position.y = m.baseY + Math.sin(tSec * 0.8 + m.phase) * 0.35;
+        m.mesh.position.x = m.baseX + Math.cos(tSec * 0.55 + m.phase) * 0.25;
+      }
 
       controls.update();
       renderer.render(scene, camera);

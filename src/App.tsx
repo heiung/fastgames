@@ -401,7 +401,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col">
       <Header
         playerName={playerName}
         onUpdateName={handleUpdateName}
@@ -461,7 +461,7 @@ export function App() {
         </div>
       )}
 
-      <div className="flex-1">
+      <div className="flex-1 w-full min-w-0">
         {roomState ? (
           <RoomView
             room={roomState}

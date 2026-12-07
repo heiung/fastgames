@@ -43,6 +43,13 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createCobbleTexture,
+  createOrientalRugTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createStandingCandelabra,
+} from '../sceneryBuilders';
 
 function buildGoldenCrown(): THREE.Group {
   const crown = new THREE.Group();
@@ -525,11 +532,11 @@ export function Avalon3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0C1021');
-    scene.fog = new THREE.Fog('#0C1021', 18, 40);
+    scene.fog = new THREE.Fog('#0C1021', 25, 62);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
     camera.position.set(0, 10.2, 11.8);
     cameraRef.current = camera;
 
@@ -566,32 +573,321 @@ export function Avalon3DView({
     mysticRim.position.set(0, 8, -10);
     scene.add(mysticRim);
 
-    // Stone Castle Floor & Pillars
+    // Stone Castle Floor & Pillars (widened to r = 34 with flagstone masonry)
+    const flagstoneTex = createCobbleTexture('#272E42', '#111524', 9);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(15, 48),
-      new THREE.MeshStandardMaterial({ color: '#171C2E', roughness: 0.92 })
+      new THREE.CircleGeometry(34, 64),
+      new THREE.MeshStandardMaterial({ map: flagstoneTex, roughness: 0.88, metalness: 0.08 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const pillarMat = new THREE.MeshStandardMaterial({ color: '#272E44', roughness: 0.88 });
-    const flameMat = new THREE.MeshStandardMaterial({
-      color: '#FDBA74',
-      emissive: '#F97316',
-      emissiveIntensity: 2.2,
+    // Torchlit Great Hall of Camelot Environment (isolated sceneryGroup)
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Starry cathedral vault dome
+    sceneryGroup.add(createSkyDomeMesh('#060814', '#101633', '#1B234A', 84));
+
+    // Royal Gold & Sapphire Pendragon Medallion Carpet (r = 6.6 at Y = 0.008)
+    const carpetTex = createOrientalRugTexture('#1E3A8A', '#D4AF37', '#7F1D1D');
+    const royalCarpet = new THREE.Mesh(
+      new THREE.CircleGeometry(6.6, 64),
+      new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.9 })
+    );
+    royalCarpet.rotation.x = -Math.PI / 2;
+    royalCarpet.position.y = 0.008;
+    royalCarpet.receiveShadow = true;
+    sceneryGroup.add(royalCarpet);
+
+    // 6 Carved Oak Camelot Thrones in a ring around the Round Table (r = 5.65)
+    for (let i = 0; i < 6; i++) {
+      const ta = (i / 6) * Math.PI * 2 + Math.PI / 2;
+      const throne = createSeatProp('throne', '#7F1D1D');
+      throne.position.set(Math.cos(ta) * 5.65, 0, Math.sin(ta) * 5.65);
+      throne.lookAt(0, 0, 0);
+      throne.scale.setScalar(0.86);
+      sceneryGroup.add(throne);
+    }
+
+    // 6 Enriched Stone Pillars at r = 10.2 with plinths, capitals, flickering 3D torches & heraldic banners
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#272E44', roughness: 0.86 });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: '#39425E', roughness: 0.82 });
+    const ironMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.42,
+      metalness: 0.78,
     });
+    const bannerGoldMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.3,
+      metalness: 0.8,
+    });
+    const bannerCobaltMat = new THREE.MeshStandardMaterial({
+      color: '#1D4ED8',
+      roughness: 0.75,
+      side: THREE.DoubleSide,
+    });
+    const bannerCrimsonMat = new THREE.MeshStandardMaterial({
+      color: '#991B1B',
+      roughness: 0.75,
+      side: THREE.DoubleSide,
+    });
+    const outerFlameMat = new THREE.MeshBasicMaterial({
+      color: '#F97316',
+      transparent: true,
+      opacity: 0.9,
+    });
+    const innerFlameMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+    const animatedFlames: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
+
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
       const px = Math.cos(a) * 10.2;
       const pz = Math.sin(a) * 10.2;
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 7.5, 10), pillarMat);
-      pillar.position.set(px, 3.75, pz);
-      scene.add(pillar);
 
-      const sconce = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), flameMat);
-      sconce.position.set(Math.cos(a) * 9.5, 4.1, Math.sin(a) * 9.5);
-      scene.add(sconce);
+      const pillarGrp = new THREE.Group();
+      pillarGrp.position.set(px, 0, pz);
+      pillarGrp.lookAt(0, 0, 0);
+
+      // Carved stone plinth base
+      const plinthBot = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 1.5), stoneTrimMat);
+      plinthBot.position.y = 0.21;
+      const plinthTop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.28, 1.22), pillarMat);
+      plinthTop.position.y = 0.56;
+
+      // Fluted stone shaft
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 7.6, 12), pillarMat);
+      pillar.position.y = 4.45;
+
+      // Carved stone capital + gold necking ring
+      const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 8, 16), bannerGoldMat);
+      neckRing.rotation.x = Math.PI / 2;
+      neckRing.position.y = 8.05;
+      const capital = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.52, 1.48), stoneTrimMat);
+      capital.position.y = 8.42;
+
+      // Wrought-iron wall torch bracket + flickering 3D torch flame cone
+      const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.65), ironMat);
+      bracketArm.position.set(0, 3.85, 0.6);
+      const torchCup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.09, 0.34, 10), ironMat);
+      torchCup.position.set(0, 4.02, 0.85);
+      const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.56, 8), outerFlameMat);
+      flameOuter.position.set(0, 4.42, 0.85);
+      const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 7), innerFlameMat);
+      flameInner.position.set(0, 4.35, 0.85);
+      animatedFlames.push({ mesh: flameOuter, phase: i * 1.15, baseY: 4.42 });
+
+      // Royal Cobalt / Crimson Heraldic Banner hanging from gold crossbar
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.38, 8), bannerGoldMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0, 6.85, 0.62);
+      const clothMat = i % 2 === 0 ? bannerCobaltMat : bannerCrimsonMat;
+      const bannerCloth = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.35, 0.04), clothMat);
+      bannerCloth.position.set(0, 5.65, 0.62);
+      const bannerPoint = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.62, 4), clothMat);
+      bannerPoint.rotation.y = Math.PI / 4;
+      bannerPoint.rotation.x = Math.PI;
+      bannerPoint.scale.set(1.4, 1, 0.08);
+      bannerPoint.position.set(0, 4.16, 0.62);
+      const crestDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.06), bannerGoldMat);
+      crestDiamond.rotation.z = Math.PI / 4;
+      crestDiamond.position.set(0, 5.8, 0.63);
+
+      pillarGrp.add(
+        plinthBot,
+        plinthTop,
+        pillar,
+        neckRing,
+        capital,
+        bracketArm,
+        torchCup,
+        flameOuter,
+        flameInner,
+        rod,
+        bannerCloth,
+        bannerPoint,
+        crestDiamond
+      );
+      sceneryGroup.add(pillarGrp);
+    }
+
+    // Procedural Stained-Glass Lancet Window Texture (Sapphire, Gold & Ruby)
+    const sgCanvas = document.createElement('canvas');
+    sgCanvas.width = 256;
+    sgCanvas.height = 512;
+    const sgCtx = sgCanvas.getContext('2d')!;
+    sgCtx.fillStyle = '#0B1024';
+    sgCtx.fillRect(0, 0, 256, 512);
+
+    const sgGrad = sgCtx.createLinearGradient(0, 0, 0, 512);
+    sgGrad.addColorStop(0, '#1D4ED8');
+    sgGrad.addColorStop(0.35, '#2563EB');
+    sgGrad.addColorStop(0.68, '#991B1B');
+    sgGrad.addColorStop(1, '#1E3A8A');
+    sgCtx.fillStyle = sgGrad;
+    sgCtx.beginPath();
+    sgCtx.moveTo(24, 500);
+    sgCtx.lineTo(24, 175);
+    sgCtx.quadraticCurveTo(24, 48, 128, 16);
+    sgCtx.quadraticCurveTo(232, 48, 232, 175);
+    sgCtx.lineTo(232, 500);
+    sgCtx.closePath();
+    sgCtx.fill();
+
+    // Jewel-toned geometric stained glass diamonds & rose medallion
+    sgCtx.fillStyle = '#F59E0B';
+    sgCtx.beginPath();
+    sgCtx.arc(128, 138, 46, 0, Math.PI * 2);
+    sgCtx.fill();
+    sgCtx.fillStyle = '#DC2626';
+    sgCtx.beginPath();
+    sgCtx.arc(128, 138, 28, 0, Math.PI * 2);
+    sgCtx.fill();
+    sgCtx.fillStyle = '#FEF08A';
+    sgCtx.beginPath();
+    sgCtx.arc(128, 138, 12, 0, Math.PI * 2);
+    sgCtx.fill();
+
+    for (let row = 0; row < 4; row++) {
+      const cy = 235 + row * 68;
+      sgCtx.fillStyle = row % 2 === 0 ? '#FACC15' : '#38BDF8';
+      sgCtx.beginPath();
+      sgCtx.moveTo(128, cy - 22);
+      sgCtx.lineTo(156, cy);
+      sgCtx.lineTo(128, cy + 22);
+      sgCtx.lineTo(100, cy);
+      sgCtx.closePath();
+      sgCtx.fill();
+    }
+
+    // Lead mullion tracery lines
+    sgCtx.strokeStyle = '#0F172A';
+    sgCtx.lineWidth = 8;
+    sgCtx.beginPath();
+    sgCtx.moveTo(128, 18);
+    sgCtx.lineTo(128, 500);
+    for (let y = 195; y <= 465; y += 68) {
+      sgCtx.moveTo(24, y);
+      sgCtx.lineTo(232, y);
+    }
+    sgCtx.stroke();
+
+    const stainedGlassTex = new THREE.CanvasTexture(sgCanvas);
+    stainedGlassTex.colorSpace = THREE.SRGBColorSpace;
+    const stainedGlassMat = new THREE.MeshStandardMaterial({
+      map: stainedGlassTex,
+      emissiveMap: stainedGlassTex,
+      emissive: '#FFFFFF',
+      emissiveIntensity: 0.92,
+      roughness: 0.22,
+    });
+
+    // Outer Great Hall (r = 22.5..30, strictly outside maxDistance = 20, castShadow = false)
+    const hallBayCount = 8;
+    const hallR = 24.2;
+    const hallWallMat = new THREE.MeshStandardMaterial({ color: '#1A2034', roughness: 0.9 });
+    const shieldSilverMat = new THREE.MeshStandardMaterial({
+      color: '#CBD5E1',
+      roughness: 0.3,
+      metalness: 0.82,
+    });
+
+    for (let i = 0; i < hallBayCount; i++) {
+      const ang = (i / hallBayCount) * Math.PI * 2;
+      const bay = new THREE.Group();
+      bay.position.set(Math.cos(ang) * hallR, 0, Math.sin(ang) * hallR);
+      bay.lookAt(0, 0, 0);
+
+      // Castle stone backing wall
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 14.5, 1.2), hallWallMat);
+      wall.position.set(0, 7.25, -0.6);
+      bay.add(wall);
+
+      // Left & right gothic buttress piers
+      for (const sx of [-6.8, 6.8]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.4, 14.5, 2.2), pillarMat);
+        pier.position.set(sx, 7.25, 0.2);
+        bay.add(pier);
+
+        // Mounted heraldic shield + crossed swords on alternating piers
+        if (sx > 0) {
+          const shield = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.92, 0.62, 0.16, 6),
+            i % 2 === 0 ? bannerCobaltMat : bannerCrimsonMat
+          );
+          shield.rotation.x = Math.PI / 2;
+          shield.position.set(sx, 5.1, 1.38);
+          const shieldRim = new THREE.Mesh(
+            new THREE.TorusGeometry(0.84, 0.08, 8, 6),
+            bannerGoldMat
+          );
+          shieldRim.position.set(sx, 5.1, 1.44);
+          for (const dir of [-1, 1]) {
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 0.05), shieldSilverMat);
+            blade.position.set(sx, 5.1, 1.34);
+            blade.rotation.z = dir * 0.55;
+            bay.add(blade);
+          }
+          bay.add(shield, shieldRim);
+        }
+      }
+
+      // Gothic pointed arch lintel framing the lancet window
+      const archCrown = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.4, 1.8), stoneTrimMat);
+      archCrown.position.set(0, 13.8, 0.1);
+      bay.add(archCrown);
+
+      // Twin Stained-Glass Lancet Windows inside the gothic bay
+      for (const wx of [-2.35, 2.35]) {
+        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(3.5, 8.8, 0.35), stoneTrimMat);
+        winFrame.position.set(wx, 7.3, 0.12);
+        const winPane = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 8.1), stainedGlassMat);
+        winPane.position.set(wx, 7.3, 0.34);
+        bay.add(winFrame, winPane);
+      }
+
+      sceneryGroup.add(bay);
+    }
+
+    // 4 Flaming Iron Floor Braziers around the hall perimeter (r = 18.8)
+    for (let i = 0; i < 4; i++) {
+      const ba = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const brazier = new THREE.Group();
+      brazier.position.set(Math.cos(ba) * 18.8, 0, Math.sin(ba) * 18.8);
+
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.82, 1.45, 8), ironMat);
+      pedestal.position.y = 0.725;
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.5, 0.62, 12), ironMat);
+      bowl.position.y = 1.65;
+      const coal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.82, 0.82, 0.16, 12),
+        new THREE.MeshStandardMaterial({
+          color: '#7C2D12',
+          emissive: '#EA580C',
+          emissiveIntensity: 1.4,
+        })
+      );
+      coal.position.y = 1.92;
+      const bFlameOut = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.35, 8), outerFlameMat);
+      bFlameOut.position.y = 2.52;
+      const bFlameIn = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 7), innerFlameMat);
+      bFlameIn.position.y = 2.34;
+      animatedFlames.push({ mesh: bFlameOut, phase: i * 1.7 + 0.5, baseY: 2.52 });
+
+      brazier.add(pedestal, bowl, coal, bFlameOut, bFlameIn);
+      sceneryGroup.add(brazier);
+    }
+
+    // 2 Golden Standing Candelabras flanking the rear royal archway
+    for (const cx of [-5.8, 5.8]) {
+      const cand = createStandingCandelabra();
+      cand.group.position.set(cx, 0, -21.2);
+      sceneryGroup.add(cand.group);
+      cand.flames.forEach((fl, fi) => {
+        animatedFlames.push({ mesh: fl, phase: cx + fi * 0.9, baseY: fl.position.y });
+      });
     }
 
     // Arthurian Round Table
@@ -804,9 +1100,15 @@ export function Avalon3DView({
       const speaking = speakingRef.current;
       const assTarget = assassinTargetRef.current;
 
-      // Subtle torch flicker
+      // Subtle torch, brazier & candelabra flame flicker
       torchLeft.intensity = 2.2 + Math.sin(t * 7.2) * 0.28;
       torchRight.intensity = 2.2 + Math.cos(t * 6.4) * 0.28;
+      for (let i = 0; i < animatedFlames.length; i++) {
+        const fl = animatedFlames[i];
+        const flick = 1 + Math.sin(t * 9.5 + fl.phase) * 0.16 + Math.cos(t * 14.2 + fl.phase) * 0.08;
+        fl.mesh.scale.set(1 + Math.sin(t * 7.0 + fl.phase) * 0.07, flick, 1);
+        fl.mesh.position.y = fl.baseY + (flick - 1) * 0.14;
+      }
 
       if (cur) {
         // Update 5 Quest Grails

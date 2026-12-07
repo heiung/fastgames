@@ -4,6 +4,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Compass, Crosshair } from 'lucide-react';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createBambooCluster,
+  createBatTrangBrickTexture,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 
 export interface TicTacToe3DCanvasProps {
   board: ('X' | 'O' | null)[];
@@ -139,13 +145,14 @@ export function TicTacToe3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#E8D4B0');
+    scene.fog = new THREE.Fog('#E8D4B0', is25 ? 32 : 18, is25 ? 82 : 54);
 
     const camera = new THREE.PerspectiveCamera(
       40,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      100
+      175
     );
     const defaultCam = is25
       ? new THREE.Vector3(0, 9.5, 6.2)
@@ -189,9 +196,9 @@ export function TicTacToe3DCanvas({
       controls.update();
     };
 
-    // Studio Lighting
-    scene.add(new THREE.HemisphereLight('#FFFBEB', '#1E293B', 1.2));
-    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.45);
+    // Warm Vietnamese afternoon porch lighting
+    scene.add(new THREE.HemisphereLight('#FFFBEB', '#78350F', 1.15));
+    const keyLight = new THREE.DirectionalLight('#FFF3D6', 1.5);
     keyLight.position.set(6, 14, 7);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -203,9 +210,136 @@ export function TicTacToe3DCanvas({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#BAE6FD', 0.45);
+    const rimLight = new THREE.DirectionalLight('#BAE6FD', 0.48);
     rimLight.position.set(-7, 8, -7);
     scene.add(rimLight);
+
+    // === VIETNAMESE BAMBOO TEA VERANDA & SCHOOLYARD PATIO (Hiên Trà Tre Quê Nhà) ===
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+    sceneryGroup.add(createSkyDomeMesh('#0284C7', '#7DD3FC', '#FDE68A', 76));
+
+    const tableSpan = is25 ? 19.6 : 7.8;
+    const floorY = -2.25;
+    const bambooTableMat = new THREE.MeshStandardMaterial({
+      map: createWoodTexture('#B6834B', '#7A4F22', 2, 83),
+      roughness: 0.56,
+    });
+
+    const tableTop = new THREE.Mesh(
+      new RoundedBoxGeometry(tableSpan, 0.24, tableSpan, 2, 0.05),
+      bambooTableMat
+    );
+    tableTop.position.y = -0.32;
+    tableTop.receiveShadow = true;
+    sceneryGroup.add(tableTop);
+
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: tableSpan * 0.92,
+        depth: tableSpan * 0.92,
+        topY: -0.44,
+        floorY,
+        mat: bambooTableMat,
+        style: 'four-leg',
+      })
+    );
+
+    // Sunlit Bát Tràng terracotta patio floor
+    const patioFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(42, 42, 0.35, 48),
+      new THREE.MeshStandardMaterial({
+        map: createBatTrangBrickTexture(13),
+        roughness: 0.88,
+      })
+    );
+    patioFloor.position.y = floorY - 0.175;
+    patioFloor.receiveShadow = true;
+    sceneryGroup.add(patioFloor);
+
+    // Nostalgic low tabletop props strictly outside board clearance
+    const propOffset = is25 ? 9.0 : 2.95;
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#BAE6FD',
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.12,
+    });
+    const teaLiquidMat = new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.22 });
+    for (const dz of [-0.65, 0.55]) {
+      const cupGrp = new THREE.Group();
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 12), glassMat);
+      glass.position.y = 0.21;
+      const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.28, 12), teaLiquidMat);
+      tea.position.y = 0.16;
+      cupGrp.add(glass, tea);
+      cupGrp.position.set(propOffset, -0.2, dz);
+      sceneryGroup.add(cupGrp);
+    }
+
+    // Classic school notebook + red/blue pens on opposite margin
+    const notebook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.06, 1.05),
+      new THREE.MeshStandardMaterial({ color: '#FEF9C3', roughness: 0.78 })
+    );
+    notebook.position.set(-propOffset, -0.17, 0.25);
+    notebook.rotation.y = 0.22;
+    const redPen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
+      new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.35 })
+    );
+    redPen.rotation.z = Math.PI / 2;
+    redPen.rotation.y = 0.4;
+    redPen.position.set(-propOffset + 0.05, -0.12, -0.48);
+    const bluePen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
+      new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.35 })
+    );
+    bluePen.rotation.z = Math.PI / 2;
+    bluePen.rotation.y = 0.15;
+    bluePen.position.set(-propOffset - 0.08, -0.12, -0.62);
+    sceneryGroup.add(notebook, redPen, bluePen);
+
+    // Outer Vietnamese garden perimeter (strictly outside maxDistance + 2.5!)
+    const outerR = is25 ? 27.5 : 14.5;
+    const bambooList: Array<{ grp: THREE.Group; phase: number }> = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.25;
+      const grove = createBambooCluster(6, is25 ? 9.5 : 7.5, 19 + i * 13);
+      grove.position.set(Math.cos(ang) * outerR, floorY, Math.sin(ang) * outerR);
+      sceneryGroup.add(grove);
+      bambooList.push({ grp: grove, phase: i * 1.15 });
+    }
+
+    // Rustic brick garden wall draped with vibrant magenta Bougainvillea (Giàn hoa giấy)
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: createBatTrangBrickTexture(4),
+      roughness: 0.88,
+    });
+    const bougMat = new THREE.MeshStandardMaterial({
+      color: '#EC4899',
+      emissive: '#9D174D',
+      emissiveIntensity: 0.22,
+      roughness: 0.62,
+    });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.75 });
+    for (const side of [-1, 1]) {
+      const wallGrp = new THREE.Group();
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.8, 0.75), wallMat);
+      wall.position.y = 1.9;
+      wallGrp.add(wall);
+      for (let b = 0; b < 6; b++) {
+        const bx = -4.5 + b * 1.8;
+        const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), leafMat);
+        foliage.position.set(bx, 3.9, 0.2);
+        const blossom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 1), bougMat);
+        blossom.position.set(bx + 0.25, 4.15, 0.45);
+        wallGrp.add(foliage, blossom);
+      }
+      wallGrp.position.set(0, floorY, side * (outerR + 1.5));
+      if (side === 1) wallGrp.rotation.y = Math.PI;
+      sceneryGroup.add(wallGrp);
+    }
 
     // Outer Walnut Frame
     const frameTex = createWoodTexture('#4E2814', '#261107', 2, 151);
@@ -423,6 +557,11 @@ export function TicTacToe3DCanvas({
           }
         }
         ripplesRef.current = alive;
+      }
+
+      const tSec = now * 0.001;
+      for (const b of bambooList) {
+        b.grp.rotation.z = Math.sin(tSec * 0.9 + b.phase) * 0.032;
       }
 
       controls.update();

@@ -23,6 +23,56 @@ import {
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createBambooCluster,
+  createCeramicTeaTray,
+  createSeatProp,
+  createShojiScreen,
+  createSkyDomeMesh,
+  createStoneLantern,
+  createTatamiTexture,
+  createTetBlossomTree,
+} from '../sceneryBuilders';
+
+function createZenGravelTexture(): THREE.CanvasTexture {
+  const S = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#E6DEC8';
+  ctx.fillRect(0, 0, S, S);
+
+  // Concentric raked Karesansui gravel grooves
+  const cx = S / 2;
+  const cy = S / 2;
+  for (let r = 24; r < S * 0.72; r += 12) {
+    ctx.strokeStyle = r % 24 === 0 ? 'rgba(148, 134, 108, 0.34)' : 'rgba(255, 252, 240, 0.32)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Fine mineral gravel speckles
+  let seed = 881;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(110, 98, 78, 0.16)' : 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 const GO_COLS = 'ABCDEFGHJKLMNOPQRST'; // Standard Go omits 'I'
 const BOARD_WORLD_SPAN = 9.2;
@@ -271,9 +321,10 @@ function Go3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#D8CFC2');
+    scene.fog = new THREE.Fog('#D8CFC2', 26, 66);
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 165);
     const defaultCam = new THREE.Vector3(0, 10.6, 7.6);
     camera.position.set(0.7, 12.1, 8.8);
 
@@ -322,19 +373,227 @@ function Go3DCanvas({
     rimLight.position.set(-8, 7, -7);
     scene.add(rimLight);
 
-    // Dark walnut parlor table surface underneath the Goban
-    const tableTex = createWoodTexture('#221A15', '#120D0A', 2, 19);
-    const tableMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(12.2, 12.6, 0.45, 48),
-      new THREE.MeshStandardMaterial({
-        map: tableTex,
-        roughness: 0.72,
-        metalness: 0.06,
-      })
+    // =========================================================================
+    // Serene Japanese Zen Tatami & Sakura Garden (Thiền Viện Trà Thất Nhật Bản)
+    // =========================================================================
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Tranquil misty-dawn sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#64748B', '#CBD5E1', '#F5E6D3', 82));
+
+    const PLATFORM_TOP_Y = -0.63;
+    const GARDEN_Y = -1.25;
+
+    // Raised Wooden Engawa & Woven Tatami Platform (16.8 x 0.42 x 14.2 at Y = -0.84)
+    const cedarTex = createWoodTexture('#5C361D', '#321B0D', 3, 29);
+    const cedarMat = new THREE.MeshStandardMaterial({
+      map: cedarTex,
+      roughness: 0.62,
+      metalness: 0.04,
+    });
+    const engawaDeck = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.42, 14.2), cedarMat);
+    engawaDeck.position.y = -0.84;
+    engawaDeck.receiveShadow = true;
+    sceneryGroup.add(engawaDeck);
+
+    // Woven Tatami inset surface on top of the Engawa deck
+    const tatamiTex = createTatamiTexture(3);
+    const tatamiTop = new THREE.Mesh(
+      new THREE.BoxGeometry(15.2, 0.024, 12.6),
+      new THREE.MeshStandardMaterial({ map: tatamiTex, roughness: 0.86, metalness: 0.02 })
     );
-    tableMesh.position.y = -GOBAN_HEIGHT / 2 - 0.52;
-    tableMesh.receiveShadow = true;
-    scene.add(tableMesh);
+    tatamiTop.position.y = PLATFORM_TOP_Y + 0.002;
+    tatamiTop.receiveShadow = true;
+    sceneryGroup.add(tatamiTop);
+
+    // Low cedar veranda stilts & stepping beam connecting deck down to gravel
+    const stiltMat = new THREE.MeshStandardMaterial({ color: '#3B2010', roughness: 0.72 });
+    for (const sx of [-7.6, -2.5, 2.5, 7.6]) {
+      for (const sz of [-6.3, 6.3]) {
+        const stilt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.42), stiltMat);
+        stilt.position.set(sx, -1.14, sz);
+        sceneryGroup.add(stilt);
+      }
+    }
+
+    // Two Indigo Silk Zabuton floor cushions
+    for (const zPos of [-5.9, 5.9]) {
+      const cushion = createSeatProp('silk-cushion', '#1E3A5F');
+      cushion.position.set(0, PLATFORM_TOP_Y, zPos);
+      sceneryGroup.add(cushion);
+    }
+
+    // Low black cast-iron Tetsubin teapot tray on cedar engawa edge
+    const teaTray = createCeramicTeaTray('#1E293B', '#D97706');
+    teaTray.position.set(-7.25, PLATFORM_TOP_Y, -2.6);
+    teaTray.rotation.y = 0.22;
+    sceneryGroup.add(teaTray);
+
+    // Subtle brass incense burner on opposite engawa corner
+    const incenseBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.16, 16),
+      new THREE.MeshStandardMaterial({ color: '#27272A', roughness: 0.45, metalness: 0.65 })
+    );
+    incenseBase.position.set(7.28, PLATFORM_TOP_Y + 0.08, 2.75);
+    const incenseAsh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.18, 14),
+      new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.9 })
+    );
+    incenseAsh.rotation.x = -Math.PI / 2;
+    incenseAsh.position.set(7.28, PLATFORM_TOP_Y + 0.165, 2.75);
+    sceneryGroup.add(incenseBase, incenseAsh);
+
+    // Surrounding Karesansui Zen Gravel Garden (r = 38 at Y = -1.25)
+    const gravelTex = createZenGravelTexture();
+    const gravelGround = new THREE.Mesh(
+      new THREE.CircleGeometry(38, 64),
+      new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.95, metalness: 0.0 })
+    );
+    gravelGround.rotation.x = -Math.PI / 2;
+    gravelGround.position.y = GARDEN_Y;
+    gravelGround.receiveShadow = true;
+    sceneryGroup.add(gravelGround);
+
+    // Sculpted mossy Zen boulders & concentric rake rings (r = 12..18, low height <= 1.0)
+    const zenRockMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.92 });
+    const zenMossMat = new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.9 });
+    const rakeRingMat = new THREE.MeshStandardMaterial({ color: '#D6CCB6', roughness: 0.95 });
+    const boulderSpecs: Array<[number, number, number, number]> = [
+      [-13.5, -10.2, 1.35, 0.62],
+      [-11.8, -11.4, 0.82, 0.55],
+      [13.8, -9.8, 1.25, 0.65],
+      [14.4, 9.6, 1.4, 0.58],
+      [-13.2, 10.4, 1.15, 0.64],
+      [0.8, -14.8, 1.3, 0.56],
+      [-2.1, 14.5, 1.1, 0.58],
+    ];
+    for (const [bx, bz, rad, sy] of boulderSpecs) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), zenRockMat);
+      rock.scale.set(1.15, sy, 0.92);
+      rock.position.set(bx, GARDEN_Y + rad * sy * 0.42, bz);
+      rock.rotation.y = bx * 0.7 + bz * 0.3;
+      sceneryGroup.add(rock);
+
+      const moss = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.12, rad * 1.22, 0.08, 16), zenMossMat);
+      moss.position.set(bx, GARDEN_Y + 0.04, bz);
+      sceneryGroup.add(moss);
+
+      for (const ringMult of [1.55, 2.05]) {
+        const rakeRing = new THREE.Mesh(
+          new THREE.TorusGeometry(rad * ringMult, 0.055, 6, 28),
+          rakeRingMat
+        );
+        rakeRing.rotation.x = Math.PI / 2;
+        rakeRing.scale.set(1, 1, 0.42);
+        rakeRing.position.set(bx, GARDEN_Y + 0.02, bz);
+        sceneryGroup.add(rakeRing);
+      }
+    }
+
+    // Outer Zen Sanctuary Ring (r = 22.5..31, strictly outside maxDistance = 19.5, castShadow = false)
+    // 4 warmly glowing Shoji sliding screens
+    for (const ang of [-2.52, -0.68, 0.68, 2.52]) {
+      const shoji = createShojiScreen(6.4, 6.2);
+      const r = 23.6;
+      shoji.position.set(Math.sin(ang) * r, GARDEN_Y, Math.cos(ang) * r);
+      shoji.lookAt(0, GARDEN_Y, 0);
+      sceneryGroup.add(shoji);
+    }
+
+    // 3 blooming pink Sakura trees
+    const sakuraSpots: Array<[number, number, number]> = [
+      [0, -26.2, 0.2],
+      [25.6, -2.5, -1.1],
+      [-25.8, 1.8, 0.9],
+    ];
+    for (const [sx, sz, rotY] of sakuraSpots) {
+      const tree = createTetBlossomTree('dao', 1.45);
+      tree.position.set(sx, GARDEN_Y, sz);
+      tree.rotation.y = rotY;
+      sceneryGroup.add(tree);
+    }
+
+    // 4 carved Tōrō stone lanterns
+    for (const ang of [-1.96, -1.14, 1.14, 1.96]) {
+      const lantern = createStoneLantern(1.15);
+      const r = 22.9;
+      lantern.position.set(Math.sin(ang) * r, GARDEN_Y, Math.cos(ang) * r);
+      sceneryGroup.add(lantern);
+    }
+
+    // 4 swaying green bamboo groves
+    const bambooClusters: Array<{ group: THREE.Group; phase: number }> = [];
+    const bambooSpecs: Array<[number, number, number]> = [
+      [-2.14, 28.4, 17],
+      [2.14, 28.4, 31],
+      [-0.24, 29.2, 47],
+      [0.24, 29.2, 63],
+    ];
+    for (let i = 0; i < bambooSpecs.length; i++) {
+      const [ang, r, seed] = bambooSpecs[i];
+      const grove = createBambooCluster(6, 7.2, seed);
+      grove.position.set(Math.sin(ang) * r, GARDEN_Y, Math.cos(ang) * r);
+      sceneryGroup.add(grove);
+      bambooClusters.push({ group: grove, phase: i * 1.45 });
+    }
+
+    // Low traditional Zen plaster garden perimeter wall with dark tile coping
+    const gardenWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(31.2, 31.2, 3.1, 40, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#D6CEBF', roughness: 0.9, side: THREE.BackSide })
+    );
+    gardenWall.position.y = GARDEN_Y + 1.55;
+    sceneryGroup.add(gardenWall);
+
+    const wallCoping = new THREE.Mesh(
+      new THREE.TorusGeometry(31.05, 0.24, 6, 40),
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.72 })
+    );
+    wallCoping.rotation.x = Math.PI / 2;
+    wallCoping.position.y = GARDEN_Y + 3.15;
+    sceneryGroup.add(wallCoping);
+
+    // 28 tiny floating pink sakura petals gently drifting down in the perimeter breeze
+    const petalGeo = new THREE.PlaneGeometry(0.18, 0.11);
+    const petalMatA = new THREE.MeshBasicMaterial({
+      color: '#F9A8D4',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const petalMatB = new THREE.MeshBasicMaterial({
+      color: '#FBCFE8',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const sakuraPetals: Array<{
+      mesh: THREE.Mesh;
+      baseAngle: number;
+      radius: number;
+      fallSpeed: number;
+      driftSpeed: number;
+      phase: number;
+      y: number;
+    }> = [];
+    for (let i = 0; i < 28; i++) {
+      const mesh = new THREE.Mesh(petalGeo, i % 2 === 0 ? petalMatA : petalMatB);
+      const baseAngle = (i / 28) * Math.PI * 2 + (i % 5) * 0.23;
+      const radius = 9.2 + ((i * 3.7) % 13.5);
+      const y = -0.5 + ((i * 1.9) % 10.5);
+      mesh.position.set(Math.cos(baseAngle) * radius, y, Math.sin(baseAngle) * radius);
+      sceneryGroup.add(mesh);
+      sakuraPetals.push({
+        mesh,
+        baseAngle,
+        radius,
+        fallSpeed: 0.36 + (i % 4) * 0.1,
+        driftSpeed: 0.18 + (i % 3) * 0.07,
+        phase: i * 0.9,
+        y,
+      });
+    }
 
     // Thick Golden Kaya Goban body
     const sideWoodTex = createWoodTexture('#CFA04B', '#8E5E1D', 1, 77);
@@ -669,6 +928,27 @@ function Go3DCanvas({
           rp.mesh.scale.set(scale, scale, scale);
           (rp.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.82;
         }
+      }
+
+      // Gentle breeze swaying bamboo groves & drifting pink sakura petals
+      const tSec = now * 0.001;
+      for (const b of bambooClusters) {
+        b.group.rotation.z = Math.sin(tSec * 0.85 + b.phase) * 0.028;
+        b.group.rotation.x = Math.cos(tSec * 0.65 + b.phase) * 0.018;
+      }
+      for (const p of sakuraPetals) {
+        p.y -= p.fallSpeed * 0.016;
+        if (p.y < GARDEN_Y + 0.15) {
+          p.y = 9.8;
+        }
+        const ang = p.baseAngle + Math.sin(tSec * p.driftSpeed + p.phase) * 0.22 + tSec * 0.03;
+        const r = p.radius + Math.cos(tSec * 0.7 + p.phase) * 0.45;
+        p.mesh.position.set(Math.cos(ang) * r, p.y, Math.sin(ang) * r);
+        p.mesh.rotation.set(
+          tSec * 1.1 + p.phase,
+          tSec * 0.8 + p.phase * 1.3,
+          Math.sin(tSec * 1.4 + p.phase) * 0.9
+        );
       }
 
       renderer.render(scene, camera);

@@ -37,6 +37,12 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createParquetTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 
 const UNO_HEX: Record<UnoColor, string> = {
   RED: '#DC2626',
@@ -550,10 +556,10 @@ export function Uno3DView({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B1220');
-    scene.fog = new THREE.Fog('#0B1220', 16, 32);
+    scene.background = new THREE.Color('#0B1022');
+    scene.fog = new THREE.Fog('#0B1022', 22, 54);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 155);
     camera.position.set(0, 8.6, 8.8);
     cameraRef.current = camera;
 
@@ -618,6 +624,281 @@ export function Uno3DView({
     brassTrim.rotation.x = Math.PI / 2;
     brassTrim.position.y = 0.05;
     scene.add(brassTrim);
+
+    // Modern Neon Game Lounge Environment (isolated sceneryGroup)
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Sleek dark-indigo lounge dome
+    sceneryGroup.add(createSkyDomeMesh('#060914', '#0E1630', '#171F3E', 78));
+
+    const loungeFloorY = -2.35;
+    const darkMetalMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.34,
+      metalness: 0.78,
+    });
+    const warmWoodSlatMat = new THREE.MeshStandardMaterial({
+      color: '#3B2316',
+      roughness: 0.62,
+      metalness: 0.08,
+    });
+    const wallBackingMat = new THREE.MeshStandardMaterial({
+      color: '#0D1428',
+      roughness: 0.88,
+      metalness: 0.1,
+    });
+
+    // Brushed-metal central lounge pedestal beneath table (topY = -0.60, floorY = -2.35)
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: 9.0,
+        depth: 9.0,
+        topY: -0.6,
+        floorY: loungeFloorY,
+        mat: darkMetalMat,
+        style: 'pedestal',
+      })
+    );
+
+    // Subtle brushed-chrome base collar ring on pedestal foot
+    const pedestalGlowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.85, 0.045, 10, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#38BDF8',
+        emissive: '#0284C7',
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      })
+    );
+    pedestalGlowRing.rotation.x = Math.PI / 2;
+    pedestalGlowRing.position.y = loungeFloorY + 0.06;
+    sceneryGroup.add(pedestalGlowRing);
+
+    // Dark lounge parquet floor (r = 30)
+    const parquetTex = createParquetTexture('#1E263D', '#101627', 9);
+    const loungeFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(30, 30, 0.2, 64),
+      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.72, metalness: 0.08 })
+    );
+    loungeFloor.position.y = loungeFloorY - 0.1;
+    loungeFloor.receiveShadow = true;
+    sceneryGroup.add(loungeFloor);
+
+    // Circular plush lounge rug (r = 8.4) trimmed with 4 glowing UNO-color neon arc segments
+    const loungeRug = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.4, 8.48, 0.05, 64),
+      new THREE.MeshStandardMaterial({ color: '#131C36', roughness: 0.94, metalness: 0.02 })
+    );
+    loungeRug.position.y = loungeFloorY + 0.025;
+    loungeRug.receiveShadow = true;
+    sceneryGroup.add(loungeRug);
+
+    const rugInnerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(6.4, 0.035, 8, 64),
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.4 })
+    );
+    rugInnerRing.rotation.x = Math.PI / 2;
+    rugInnerRing.position.y = loungeFloorY + 0.055;
+    sceneryGroup.add(rugInnerRing);
+
+    const unoNeonHexes = ['#EF4444', '#3B82F6', '#22C55E', '#EAB308'];
+    unoNeonHexes.forEach((hex, i) => {
+      const arcMat = new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 1.25,
+        roughness: 0.2,
+      });
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(8.34, 0.075, 10, 32, Math.PI * 0.44),
+        arcMat
+      );
+      arc.rotation.x = Math.PI / 2;
+      arc.rotation.z = i * (Math.PI / 2) + 0.09;
+      arc.position.y = loungeFloorY + 0.065;
+      sceneryGroup.add(arc);
+    });
+
+    // 6 Curved Lounge Pod Chairs around r = 7.3
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const pod = createSeatProp('pod-chair', '#1E293B');
+      pod.position.set(Math.cos(ang) * 7.3, loungeFloorY, Math.sin(ang) * 7.3);
+      pod.lookAt(0, loungeFloorY, 0);
+      pod.scale.setScalar(1.06);
+      sceneryGroup.add(pod);
+    }
+
+    // Outer Neon Lounge (r = 18.5..25, strictly outside maxDistance = 15.5, castShadow = false)
+    const neonHaloMats: THREE.MeshStandardMaterial[] = [];
+    const wallBayCount = 8;
+    const wallRadius = 21.8;
+    const wallHeight = 13.0;
+    const slatGeo = new THREE.BoxGeometry(0.24, wallHeight - 1.2, 0.22);
+
+    for (let i = 0; i < wallBayCount; i++) {
+      const ang = (i / wallBayCount) * Math.PI * 2;
+      const bay = new THREE.Group();
+      bay.position.set(Math.cos(ang) * wallRadius, loungeFloorY, Math.sin(ang) * wallRadius);
+      bay.lookAt(0, loungeFloorY, 0);
+
+      // Backing acoustic wall panel
+      const backPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(15.6, wallHeight, 0.45),
+        wallBackingMat
+      );
+      backPanel.position.set(0, wallHeight / 2, -0.35);
+      bay.add(backPanel);
+
+      // Baseboard & crown rail
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.55, 0.65), darkMetalMat);
+      baseboard.position.set(0, 0.275, -0.1);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.5, 0.65), darkMetalMat);
+      crown.position.set(0, wallHeight - 0.25, -0.1);
+      bay.add(baseboard, crown);
+
+      // Vertical acoustic wood slats flanking the bay
+      for (let s = -10; s <= 10; s++) {
+        if (i % 2 === 0 && Math.abs(s) <= 4) continue;
+        const slat = new THREE.Mesh(slatGeo, warmWoodSlatMat);
+        slat.position.set(s * 0.68, wallHeight / 2, -0.04);
+        bay.add(slat);
+      }
+
+      if (i % 2 === 0) {
+        // 4 glowing Red/Blue/Green/Yellow neon halo wall panels
+        const colorHex = unoNeonHexes[(i / 2) % 4];
+        const haloMat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          emissive: colorHex,
+          emissiveIntensity: 1.35,
+          roughness: 0.18,
+        });
+        neonHaloMats.push(haloMat);
+
+        const recess = new THREE.Mesh(
+          new THREE.BoxGeometry(6.2, 6.2, 0.18),
+          new THREE.MeshStandardMaterial({ color: '#090E1C', roughness: 0.75 })
+        );
+        recess.position.set(0, 6.0, -0.08);
+        bay.add(recess);
+
+        const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.11, 12, 48), haloMat);
+        outerHalo.position.set(0, 6.0, 0.12);
+        bay.add(outerHalo);
+
+        const innerOval = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.065, 10, 36), haloMat);
+        innerOval.scale.set(0.75, 1.15, 1);
+        innerOval.rotation.z = -0.38;
+        innerOval.position.set(0, 6.0, 0.15);
+        bay.add(innerOval);
+      } else {
+        // Sleek lounge sideboards with illuminated display shelf & bottles/game boxes
+        const credenza = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.0, 1.5), darkMetalMat);
+        credenza.position.set(0, 1.0, 0.85);
+        const topSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(6.6, 0.14, 1.65),
+          new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.3, metalness: 0.55 })
+        );
+        topSlab.position.set(0, 2.06, 0.85);
+        bay.add(credenza, topSlab);
+
+        const stripHex = unoNeonHexes[((i - 1) / 2) % 4];
+        const shelfStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(5.6, 0.09, 0.12),
+          new THREE.MeshStandardMaterial({
+            color: stripHex,
+            emissive: stripHex,
+            emissiveIntensity: 1.1,
+          })
+        );
+        shelfStrip.position.set(0, 4.4, 0.15);
+        bay.add(shelfStrip);
+
+        // Decorative lounge glassware & board-game boxes atop sideboard
+        for (let b = 0; b < 4; b++) {
+          const boxColor = unoNeonHexes[(b + i) % 4];
+          const propBox = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.42 + (b % 2) * 0.25, 0.52),
+            new THREE.MeshStandardMaterial({ color: boxColor, roughness: 0.45 })
+          );
+          propBox.position.set(-2.1 + b * 1.4, 2.34 + (b % 2) * 0.12, 0.85);
+          bay.add(propBox);
+        }
+      }
+
+      sceneryGroup.add(bay);
+    }
+
+    // Floating glowing ring chandelier overhead (Y = 10.2)
+    const chandelierGroup = new THREE.Group();
+    chandelierGroup.position.set(0, 10.2, 0);
+    const outerChandelierMat = new THREE.MeshStandardMaterial({
+      color: '#F8FAFC',
+      emissive: '#93C5FD',
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    });
+    const innerChandelierMat = new THREE.MeshStandardMaterial({
+      color: '#FDE68A',
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.05,
+      roughness: 0.22,
+    });
+    const outerChandelierRing = new THREE.Mesh(
+      new THREE.TorusGeometry(5.2, 0.14, 12, 64),
+      outerChandelierMat
+    );
+    outerChandelierRing.rotation.x = Math.PI / 2;
+    const innerChandelierRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.0, 0.1, 10, 48),
+      innerChandelierMat
+    );
+    innerChandelierRing.rotation.x = Math.PI / 2;
+    innerChandelierRing.position.y = -0.35;
+    chandelierGroup.add(outerChandelierRing, innerChandelierRing);
+
+    const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 5.2, 6);
+    for (let c = 0; c < 4; c++) {
+      const ca = (c / 4) * Math.PI * 2 + Math.PI / 4;
+      const rod = new THREE.Mesh(cableGeo, darkMetalMat);
+      rod.position.set(Math.cos(ca) * 5.2, 2.6, Math.sin(ca) * 5.2);
+      chandelierGroup.add(rod);
+    }
+    sceneryGroup.add(chandelierGroup);
+
+    // 20 subtle floating colorful bokeh orbs
+    const bokehOrbs: Array<{
+      mesh: THREE.Mesh;
+      baseY: number;
+      phase: number;
+      speed: number;
+      amp: number;
+    }> = [];
+    const bokehPalette = ['#EF4444', '#3B82F6', '#22C55E', '#EAB308', '#A855F7'];
+    const bokehGeo = new THREE.SphereGeometry(0.22, 12, 10);
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2 + (i % 3) * 0.22;
+      const dist = 11.8 + (i % 5) * 1.65;
+      const baseY = 1.4 + (i % 6) * 1.15;
+      const orbMat = new THREE.MeshBasicMaterial({
+        color: bokehPalette[i % bokehPalette.length],
+        transparent: true,
+        opacity: 0.34 + (i % 3) * 0.08,
+      });
+      const orb = new THREE.Mesh(bokehGeo, orbMat);
+      orb.position.set(Math.cos(ang) * dist, baseY, Math.sin(ang) * dist);
+      orb.scale.setScalar(0.75 + (i % 4) * 0.25);
+      sceneryGroup.add(orb);
+      bokehOrbs.push({
+        mesh: orb,
+        baseY,
+        phase: i * 0.9,
+        speed: 0.55 + (i % 4) * 0.18,
+        amp: 0.28 + (i % 3) * 0.14,
+      });
+    }
 
     // Animated 3D Glowing Direction Ring
     const dirRingGroup = new THREE.Group();
@@ -775,6 +1056,17 @@ export function Uno3DView({
           anim.customTex?.dispose();
           flights.splice(i, 1);
         }
+      }
+
+      // Subtle Neon Lounge animations (wall halo pulse + floating bokeh orbs + chandelier drift)
+      const sec = now * 0.001;
+      for (let i = 0; i < neonHaloMats.length; i++) {
+        neonHaloMats[i].emissiveIntensity = 1.15 + Math.sin(sec * 1.6 + i * 1.55) * 0.38;
+      }
+      chandelierGroup.rotation.y = sec * 0.08;
+      for (let i = 0; i < bokehOrbs.length; i++) {
+        const b = bokehOrbs[i];
+        b.mesh.position.y = b.baseY + Math.sin(sec * b.speed + b.phase) * b.amp;
       }
 
       controls.update();

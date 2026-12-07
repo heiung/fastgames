@@ -29,6 +29,13 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createEncausticTileTexture,
+  createHoiAnLantern,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 
 const PIP_POSITIONS: Record<number, Array<[number, number]>> = {
   0: [],
@@ -433,10 +440,10 @@ export function Dominoes3DView({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B1419');
-    scene.fog = new THREE.Fog('#0B1419', 18, 36);
+    scene.background = new THREE.Color('#241812');
+    scene.fog = new THREE.Fog('#241812', 24, 62);
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 90);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
     camera.position.set(0, 10.6, 8.2);
     cameraRef.current = camera;
 
@@ -451,8 +458,9 @@ export function Dominoes3DView({
     controls.update();
     controlsRef.current = controls;
 
-    // Warm classic parlor lighting
-    scene.add(new THREE.AmbientLight('#E2E8F0', 0.85));
+    // Warm golden Indochine / Havana courtyard café lighting
+    scene.add(new THREE.AmbientLight('#FDEBD0', 0.88));
+    scene.add(new THREE.HemisphereLight('#FDBA74', '#3B1E10', 0.35));
     const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.45);
     keyLight.position.set(5, 14, 6);
     keyLight.castShadow = true;
@@ -463,7 +471,7 @@ export function Dominoes3DView({
     keyLight.shadow.camera.bottom = -9;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.4);
+    const fillLight = new THREE.DirectionalLight('#FDBA74', 0.45);
     fillLight.position.set(-7, 6, -5);
     scene.add(fillLight);
 
@@ -528,6 +536,399 @@ export function Dominoes3DView({
       stud.position.set(cx, 0.25, cz);
       scene.add(stud);
     }
+
+    // -------------------------------------------------------------------------
+    // Vintage Courtyard Café Environment (Quán Cà Phê Phố Cổ Đông Dương / Havana)
+    // Strictly isolated inside `sceneryGroup` (never raycasted; disposed with scene)
+    // -------------------------------------------------------------------------
+    const sceneryGroup = new THREE.Group();
+    const FLOOR_Y = -2.55;
+
+    // Warm sunset golden-amber sky dome
+    sceneryGroup.add(createSkyDomeMesh('#1E1B4B', '#6B341E', '#C27846', 84));
+
+    // Carved mahogany table legs & brass foot ferrules
+    const underframe = createTableUnderframe({
+      width: 13.0,
+      depth: 9.0,
+      topY: -0.675,
+      floorY: FLOOR_Y,
+      mat: woodMat,
+      style: 'four-leg',
+    });
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const ferrule = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.15, 0.22, 12),
+          brassMat
+        );
+        ferrule.position.set(sx * 13.0 * 0.43, FLOOR_Y + 0.11, sz * 9.0 * 0.43);
+        underframe.add(ferrule);
+      }
+    }
+    sceneryGroup.add(underframe);
+
+    // Warm Encaustic/Checker Courtyard Floor (Gạch bông cổ điển)
+    const encausticTex = createEncausticTileTexture(9);
+    const courtyardFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(34, 34, 0.18, 64),
+      new THREE.MeshStandardMaterial({
+        map: encausticTex,
+        roughness: 0.62,
+        metalness: 0.04,
+      })
+    );
+    courtyardFloor.position.y = FLOOR_Y - 0.09;
+    courtyardFloor.receiveShadow = true;
+    sceneryGroup.add(courtyardFloor);
+
+    // Terracotta stone curb framing the inner café patio
+    const patioBorder = new THREE.Mesh(
+      new THREE.RingGeometry(20.6, 21.6, 64),
+      new THREE.MeshStandardMaterial({ color: '#7C2D12', roughness: 0.78 })
+    );
+    patioBorder.rotation.x = -Math.PI / 2;
+    patioBorder.position.y = FLOOR_Y + 0.015;
+    sceneryGroup.add(patioBorder);
+
+    // 4 Bentwood bistro chairs around the mahogany table
+    const chairConfigs: Array<{ x: number; z: number; rotY: number }> = [
+      { x: 0, z: -6.1, rotY: 0 },
+      { x: 0, z: 6.1, rotY: Math.PI },
+      { x: -8.1, z: 0, rotY: Math.PI / 2 },
+      { x: 8.1, z: 0, rotY: -Math.PI / 2 },
+    ];
+    for (const cfg of chairConfigs) {
+      const chair = createSeatProp('bistro-chair', '#7C2D12');
+      chair.position.set(cfg.x, FLOOR_Y, cfg.z);
+      chair.rotation.y = cfg.rotY;
+      sceneryGroup.add(chair);
+    }
+
+    // Tiny brass Vietnamese phin coffee cup on the outer corner rail
+    const phinGroup = new THREE.Group();
+    phinGroup.position.set(6.45, 0.23, -4.45);
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: '#F5EFE6', roughness: 0.25 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.14,
+      metalness: 0.1,
+    });
+    const coffeeMat = new THREE.MeshStandardMaterial({ color: '#29150B', roughness: 0.18 });
+
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.035, 18), ceramicMat);
+    saucer.position.y = 0.055;
+    const cupGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.105, 0.24, 16), glassMat);
+    cupGlass.position.y = 0.19;
+    const coffeeLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.14, 16), coffeeMat);
+    coffeeLiquid.position.y = 0.15;
+    const phinRim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.022, 16), brassMat);
+    phinRim.position.y = 0.315;
+    const phinChamber = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.17, 16), brassMat);
+    phinChamber.position.y = 0.405;
+    const phinLid = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.13, 0.024, 16), brassMat);
+    phinLid.position.y = 0.5;
+    const phinKnob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brassMat);
+    phinKnob.position.y = 0.53;
+    const phinHandle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 12), brassMat);
+    phinHandle.position.set(0.135, 0.4, 0);
+    phinGroup.add(saucer, cupGlass, coffeeLiquid, phinRim, phinChamber, phinLid, phinKnob, phinHandle);
+    sceneryGroup.add(phinGroup);
+
+    // Outer Courtyard Colonnade Walls (r = 25.0..26.5, strictly outside maxDistance + 2.5 = 20.5)
+    const ochreStuccoMat = new THREE.MeshStandardMaterial({ color: '#D49A4A', roughness: 0.82 });
+    const ochreTrimMat = new THREE.MeshStandardMaterial({ color: '#E8C58E', roughness: 0.72 });
+    const shutterGreenMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.62 });
+    const shutterLouverMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.68 });
+    const roofTileMat = new THREE.MeshStandardMaterial({ color: '#8C2D19', roughness: 0.72 });
+    const warmWindowMat = new THREE.MeshStandardMaterial({
+      color: '#FDE68A',
+      emissive: '#D97706',
+      emissiveIntensity: 0.75,
+      roughness: 0.35,
+    });
+    const wroughtIronMat = new THREE.MeshStandardMaterial({
+      color: '#1F242B',
+      roughness: 0.4,
+      metalness: 0.75,
+    });
+
+    const bayCount = 12;
+    const wallRadius = 25.2;
+    const bayWidth = 2 * wallRadius * Math.tan(Math.PI / bayCount) + 0.3;
+    const colonnadeHeight = 9.4;
+
+    for (let i = 0; i < bayCount; i++) {
+      const ang = (i / bayCount) * Math.PI * 2;
+      const bay = new THREE.Group();
+      bay.position.set(Math.sin(ang) * wallRadius, FLOOR_Y, Math.cos(ang) * wallRadius);
+      bay.rotation.y = ang + Math.PI;
+
+      // Back ochre stucco wall
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(bayWidth, colonnadeHeight, 0.8),
+        ochreStuccoMat
+      );
+      wall.position.set(0, colonnadeHeight / 2, -0.4);
+      bay.add(wall);
+
+      // Stone dado plinth & upper cornice band
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(bayWidth + 0.12, 1.35, 1.02),
+        ochreTrimMat
+      );
+      plinth.position.set(0, 0.675, -0.35);
+      const cornice = new THREE.Mesh(
+        new THREE.BoxGeometry(bayWidth + 0.25, 0.65, 1.35),
+        ochreTrimMat
+      );
+      cornice.position.set(0, colonnadeHeight - 0.15, -0.2);
+      bay.add(plinth, cornice);
+
+      // Sloped terracotta colonial eave roof overhang
+      const eaveRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(bayWidth + 0.45, 0.42, 3.1),
+        roofTileMat
+      );
+      eaveRoof.position.set(0, colonnadeHeight + 0.42, 0.55);
+      eaveRoof.rotation.x = 0.22;
+      bay.add(eaveRoof);
+
+      // Arched colonnade piers flanking the bay
+      for (const sx of [-bayWidth / 2, bayWidth / 2]) {
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, colonnadeHeight - 0.4, 1.35),
+          ochreTrimMat
+        );
+        pier.position.set(sx, (colonnadeHeight - 0.4) / 2, 0.05);
+        bay.add(pier);
+      }
+
+      // Colonial stucco arch ring above window/archway
+      const archMold = new THREE.Mesh(
+        new THREE.TorusGeometry(2.6, 0.24, 8, 20, Math.PI),
+        ochreTrimMat
+      );
+      archMold.position.set(0, 5.1, 0.12);
+      bay.add(archMold);
+
+      // Warm backlit café window pane
+      const winGlass = new THREE.Mesh(new THREE.BoxGeometry(3.7, 4.1, 0.18), warmWindowMat);
+      winGlass.position.set(0, 4.35, 0.02);
+      bay.add(winGlass);
+
+      // Upper semi-circular fanlight transom
+      const fanlight = new THREE.Mesh(
+        new THREE.CircleGeometry(1.85, 16, 0, Math.PI),
+        warmWindowMat
+      );
+      fanlight.position.set(0, 6.4, 0.14);
+      bay.add(fanlight);
+
+      // Dark-green louvered wooden shutters (cửa chớp xanh cổ điển) swung open
+      for (const sx of [-1, 1]) {
+        const shutter = new THREE.Group();
+        shutter.position.set(sx * 2.05, 4.35, 0.18);
+        shutter.rotation.y = sx * -0.42;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 4.2, 0.14), shutterGreenMat);
+        frame.position.x = sx * 0.78;
+        shutter.add(frame);
+        for (let sl = -1.6; sl <= 1.6; sl += 0.42) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.18), shutterLouverMat);
+          slat.position.set(sx * 0.78, sl, 0.02);
+          slat.rotation.x = 0.25;
+          shutter.add(slat);
+        }
+        bay.add(shutter);
+      }
+
+      // Wrought-iron balcony railing below sill
+      const railBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 0.12), wroughtIronMat);
+      railBar.position.set(0, 2.25, 0.35);
+      bay.add(railBar);
+
+      sceneryGroup.add(bay);
+    }
+
+    // 4 Wrought-iron warm-glowing café street lanterns + hanging silk accents (r = 21.8)
+    const lanternGlowMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+    });
+    const lanternPostPositions: Array<[number, number]> = [];
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const lx = Math.cos(ang) * 21.8;
+      const lz = Math.sin(ang) * 21.8;
+      lanternPostPositions.push([lx, lz]);
+
+      const postGroup = new THREE.Group();
+      postGroup.position.set(lx, FLOOR_Y, lz);
+      postGroup.rotation.y = -ang + Math.PI;
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.48, 0.85, 10),
+        wroughtIronMat
+      );
+      base.position.y = 0.425;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.16, 6.2, 10),
+        wroughtIronMat
+      );
+      shaft.position.y = 3.6;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 0.1), wroughtIronMat);
+      arm.position.set(0.5, 6.6, 0);
+      const lampChamber = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.24, 0.62, 6),
+        lanternGlowMat
+      );
+      lampChamber.position.set(0.95, 6.2, 0);
+      const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.35, 6), wroughtIronMat);
+      lampCap.position.set(0.95, 6.66, 0);
+      postGroup.add(base, shaft, arm, lampChamber, lampCap);
+
+      // Warm silk lantern charm suspended opposite the street lamp arm
+      const silkLantern = createHoiAnLantern(i % 2 === 0 ? '#D97706' : '#B91C1C', 0.65);
+      silkLantern.position.set(-0.55, 5.7, 0);
+      postGroup.add(silkLantern);
+
+      sceneryGroup.add(postGroup);
+    }
+
+    // Potted tropical palm plants in terracotta planters around outer courtyard (r = 21.9)
+    const potMat = new THREE.MeshStandardMaterial({ color: '#9A3412', roughness: 0.76 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.95 });
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: '#6B4423', roughness: 0.88 });
+    const palmLeafDark = new THREE.MeshStandardMaterial({
+      color: '#15803D',
+      roughness: 0.68,
+      side: THREE.DoubleSide,
+    });
+    const palmLeafLight = new THREE.MeshStandardMaterial({
+      color: '#22C55E',
+      roughness: 0.64,
+      side: THREE.DoubleSide,
+    });
+
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.22;
+      const pr = 22.1;
+      const palm = new THREE.Group();
+      palm.position.set(Math.cos(ang) * pr, FLOOR_Y, Math.sin(ang) * pr);
+
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.65, 1.25, 14), potMat);
+      pot.position.y = 0.625;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.08, 8, 16), potMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 1.25;
+      const soil = new THREE.Mesh(new THREE.CircleGeometry(0.84, 14), soilMat);
+      soil.rotation.x = -Math.PI / 2;
+      soil.position.y = 1.22;
+      palm.add(pot, rim, soil);
+
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.22, 3.2, 8),
+        palmTrunkMat
+      );
+      trunk.position.y = 2.65;
+      trunk.rotation.z = 0.08 * (i % 2 === 0 ? 1 : -1);
+      palm.add(trunk);
+
+      for (let f = 0; f < 8; f++) {
+        const fa = (f / 8) * Math.PI * 2;
+        const frondGroup = new THREE.Group();
+        frondGroup.position.set(0, 4.15, 0);
+        frondGroup.rotation.y = fa;
+        const blade = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 2.5, 4),
+          f % 2 === 0 ? palmLeafDark : palmLeafLight
+        );
+        blade.scale.set(1.0, 1.0, 0.22);
+        blade.rotation.x = 1.15;
+        blade.position.set(0, 0.15, 1.15);
+        frondGroup.add(blade);
+        palm.add(frondGroup);
+      }
+
+      sceneryGroup.add(palm);
+    }
+
+    // Warm bistro string-light garlands draped between the 4 street lanterns & colonnade
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: '#FEF9C3',
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    });
+    const bulbGeo = new THREE.SphereGeometry(0.14, 8, 8);
+    const bistroBulbs: THREE.Mesh[] = [];
+
+    for (let i = 0; i < 4; i++) {
+      const p1 = lanternPostPositions[i];
+      const p2 = lanternPostPositions[(i + 1) % 4];
+      const steps = 9;
+      for (let s = 1; s < steps; s++) {
+        const u = s / steps;
+        const bx = p1[0] + (p2[0] - p1[0]) * u;
+        const bz = p1[1] + (p2[1] - p1[1]) * u;
+        // Keep garlands curving smoothly outside r >= 21.5
+        const curR = Math.hypot(bx, bz);
+        const push = curR < 22.0 ? 22.0 / Math.max(curR, 0.001) : 1;
+        const sag = Math.sin(u * Math.PI) * 1.15;
+        const by = FLOOR_Y + 6.75 - sag;
+        const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+        bulb.position.set(bx * push, by, bz * push);
+        sceneryGroup.add(bulb);
+        bistroBulbs.push(bulb);
+      }
+    }
+
+    // Vintage wooden Ceiling Fan rotating slowly high overhead (Y = 11.4)
+    const ceilingFanGroup = new THREE.Group();
+    ceilingFanGroup.position.set(0, 11.4, 0);
+    const fanWoodMat = new THREE.MeshStandardMaterial({ color: '#4A200E', roughness: 0.45 });
+
+    const downrod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 10), wroughtIronMat);
+    downrod.position.y = 1.1;
+    const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.22, 0.25, 14), brassMat);
+    canopy.position.y = 2.15;
+    const motorHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.58, 0.42, 18), brassMat);
+    const lightGlobe = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: '#FEF3C7',
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      })
+    );
+    lightGlobe.position.y = -0.34;
+    ceilingFanGroup.add(downrod, canopy, motorHousing, lightGlobe);
+
+    const fanBladesGroup = new THREE.Group();
+    for (let b = 0; b < 5; b++) {
+      const ba = (b / 5) * Math.PI * 2;
+      const bladeWrap = new THREE.Group();
+      bladeWrap.rotation.y = ba;
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.55), brassMat);
+      bracket.position.set(0, 0.02, 0.62);
+      const blade = new THREE.Mesh(
+        new RoundedBoxGeometry(0.62, 0.045, 2.45, 2, 0.02),
+        fanWoodMat
+      );
+      blade.position.set(0, 0.02, 1.95);
+      blade.rotation.z = 0.14;
+      bladeWrap.add(bracket, blade);
+      fanBladesGroup.add(bladeWrap);
+    }
+    ceilingFanGroup.add(fanBladesGroup);
+    sceneryGroup.add(ceilingFanGroup);
+
+    scene.add(sceneryGroup);
 
     const dynamicGroup = new THREE.Group();
     const padsGroup = new THREE.Group();
@@ -606,6 +1007,20 @@ export function Dominoes3DView({
     let rafId = 0;
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
+      const tSec = now * 0.001;
+
+      // Subtle overhead vintage ceiling fan rotation (auto-hide only if camera zooms high directly above)
+      fanBladesGroup.rotation.y = tSec * 0.95;
+      ceilingFanGroup.visible =
+        camera.position.y < 10.9 || Math.hypot(camera.position.x, camera.position.z) > 6.2;
+
+      // Gentle warm shimmer on bistro string bulbs
+      bulbMat.emissiveIntensity = 1.3 + Math.sin(tSec * 2.2) * 0.18;
+      for (let i = 0; i < bistroBulbs.length; i++) {
+        const s = 0.94 + Math.sin(tSec * 2.4 + i * 0.65) * 0.08;
+        bistroBulbs[i].scale.setScalar(s);
+      }
+
       for (const pad of padMeshesRef.current) {
         pad.position.y = 0.09 + Math.sin(now * 0.006) * 0.035;
       }

@@ -35,6 +35,8 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
@@ -42,6 +44,14 @@
     min-height: 100vh;
     background-color: var(--color-background);
     color: var(--color-foreground);
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  canvas {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
   }
 
   h1, h2, h3, h4 {

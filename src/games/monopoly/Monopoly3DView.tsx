@@ -35,6 +35,12 @@ import {
   rotationForDieTop,
   type MonopolyTileIconKind,
 } from '../threeHelpers';
+import {
+  createMarbleCheckerTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -535,14 +541,14 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
-    scene.fog = new THREE.Fog('#0E1626', 25, 55);
+    scene.background = new THREE.Color('#16243D');
+    scene.fog = new THREE.Fog('#16243D', 34, 92);
 
     const camera = new THREE.PerspectiveCamera(
       43,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      120
+      195
     );
     const defaultCamPos = new THREE.Vector3(0, 14.5, 13.5);
     const introStartPos = new THREE.Vector3(1.2, 16.6, 15.2);
@@ -592,6 +598,192 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
     // Beveled Mahogany Table Frame
     const woodTex = createWoodTexture('#5A2E1A', '#2B1308', 2, 11);
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.48, metalness: 0.08 });
+
+    // === VIETNAMESE HERITAGE & METROPOLIS PENTHOUSE DIORAMA (Đô Thị Di Sản Việt Nam) ===
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+    sceneryGroup.add(createSkyDomeMesh('#0B152C', '#1D3557', '#C07A48', 88));
+
+    const floorY = -2.55;
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: 12.6,
+        depth: 12.6,
+        topY: -0.56,
+        floorY,
+        mat: woodMat,
+        style: 'four-leg',
+      })
+    );
+
+    // Circular Luxury Marble Penthouse Terrace + low brass rail
+    const terraceFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(19.5, 20.2, 0.55, 48),
+      new THREE.MeshStandardMaterial({
+        map: createMarbleCheckerTexture('#EAE3D5', '#1F2937', '#D4AF37', 8),
+        roughness: 0.36,
+        metalness: 0.12,
+      })
+    );
+    terraceFloor.position.y = floorY - 0.275;
+    terraceFloor.receiveShadow = true;
+    sceneryGroup.add(terraceFloor);
+
+    const brassRailMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.28,
+      metalness: 0.82,
+    });
+    const terraceRail = new THREE.Mesh(new THREE.TorusGeometry(19.1, 0.09, 8, 48), brassRailMat);
+    terraceRail.rotation.x = Math.PI / 2;
+    terraceRail.position.y = floorY + 0.78;
+    sceneryGroup.add(terraceRail);
+
+    // 4 Executive Leather Chairs around the Monopoly table
+    for (const [cx, cz, ry] of [
+      [0, 8.4, Math.PI],
+      [0, -8.4, 0],
+      [8.4, 0, -Math.PI / 2],
+      [-8.4, 0, Math.PI / 2],
+    ]) {
+      const chair = createSeatProp('leather-chair', '#1E293B');
+      chair.position.set(cx, floorY, cz);
+      chair.rotation.y = ry;
+      sceneryGroup.add(chair);
+    }
+
+    // Shimmering Saigon River & Halong Bay water plane surrounding the terrace
+    const riverY = floorY - 0.65;
+    const riverWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(58, 58, 0.3, 48),
+      new THREE.MeshStandardMaterial({ color: '#0B2E4E', roughness: 0.18, metalness: 0.45 })
+    );
+    riverWater.position.y = riverY - 0.15;
+    sceneryGroup.add(riverWater);
+
+    // Outer 360° Vietnamese Skyline & Landmarks Ring (r = 30..44, strictly outside maxDistance = 26)
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#0369A1',
+      emissiveIntensity: 0.32,
+      roughness: 0.18,
+      metalness: 0.65,
+    });
+    const spireMat = new THREE.MeshBasicMaterial({ color: '#E0F2FE' });
+    const cityBlockMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.55 });
+    const windowGoldMat = new THREE.MeshBasicMaterial({ color: '#FDE68A' });
+
+    // 1) Landmark 81 Stepped Glass Spire
+    const l81 = new THREE.Group();
+    const l81Heights = [14.5, 11.8, 10.2, 8.6, 7.2];
+    const l81Offsets: Array<[number, number]> = [
+      [0, 0],
+      [-1.1, 0],
+      [1.1, 0],
+      [0, -1.1],
+      [0, 1.1],
+    ];
+    l81Heights.forEach((h, i) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.15), glassMat);
+      col.position.set(l81Offsets[i][0], h / 2, l81Offsets[i][1]);
+      l81.add(col);
+    });
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.18, 3.2, 8), spireMat);
+    spire.position.y = 16.0;
+    l81.add(spire);
+    l81.position.set(-10, riverY, -33.5);
+    sceneryGroup.add(l81);
+
+    // 2) Bitexco Lotus Tower + Helipad Disc
+    const bitexco = new THREE.Group();
+    const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.75, 11.5, 14), glassMat);
+    bBody.position.y = 5.75;
+    const helipad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.16, 16), brassRailMat);
+    helipad.position.set(1.4, 8.6, 0);
+    bitexco.add(bBody, helipad);
+    bitexco.position.set(12, riverY, -32.5);
+    sceneryGroup.add(bitexco);
+
+    // 3) Chợ Bến Thành Heritage Clock Tower
+    const benThanh = new THREE.Group();
+    const marketHall = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 3.6, 4.4),
+      new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.72 })
+    );
+    marketHall.position.y = 1.8;
+    const marketRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.65, 4.8),
+      new THREE.MeshStandardMaterial({ color: '#9A2E1B', roughness: 0.65 })
+    );
+    marketRoof.position.y = 3.85;
+    const clockTower = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 6.2, 1.6),
+      new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.65 })
+    );
+    clockTower.position.y = 3.1;
+    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), windowGoldMat);
+    clockFace.position.set(-0.82, 4.8, 0);
+    clockFace.rotation.y = -Math.PI / 2;
+    benThanh.add(marketHall, marketRoof, clockTower, clockFace);
+    benThanh.position.set(33, riverY, -4);
+    sceneryGroup.add(benThanh);
+
+    // 4) Golden Cable-Stayed Bridge Span
+    const bridge = new THREE.Group();
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 20), cityBlockMat);
+    bridgeDeck.position.y = 3.2;
+    bridge.add(bridgeDeck);
+    for (const pz of [-5.2, 5.2]) {
+      const pylon = new THREE.Mesh(new THREE.ConeGeometry(0.55, 9.2, 4), brassRailMat);
+      pylon.position.set(0, 4.6, pz);
+      bridge.add(pylon);
+    }
+    bridge.position.set(-34, riverY, 4);
+    sceneryGroup.add(bridge);
+
+    // 5) Halong Bay Limestone Karsts + Background City Towers
+    const karstMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 });
+    const lushMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.78 });
+    for (let i = 0; i < 6; i++) {
+      const ang = Math.PI * 0.22 + (i / 5) * Math.PI * 0.56;
+      const rx = Math.cos(ang) * 35.5;
+      const rz = Math.sin(ang) * 35.5;
+      const h = 4.2 + (i % 3) * 1.8;
+      const islet = new THREE.Mesh(new THREE.ConeGeometry(2.8, h, 7), karstMat);
+      islet.position.set(rx, riverY + h / 2, rz);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), lushMat);
+      crown.scale.set(1.2, 0.55, 1.2);
+      crown.position.set(rx, riverY + h * 0.82, rz);
+      sceneryGroup.add(islet, crown);
+    }
+
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI * 0.92 + (i / 9) * Math.PI * 0.84;
+      const dist = 36 + (i % 2) * 3.5;
+      const th = 5.5 + ((i * 7) % 5) * 1.6;
+      const tw = 1.9 + (i % 3) * 0.55;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), cityBlockMat);
+      tower.position.set(Math.cos(ang) * dist, riverY + th / 2, Math.sin(ang) * dist);
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.72, 0.25, tw * 0.72), windowGoldMat);
+      beacon.position.set(tower.position.x, riverY + th + 0.14, tower.position.z);
+      sceneryGroup.add(tower, beacon);
+    }
+
+    // Animated River Cruise Boats gliding around the penthouse bay
+    const boats: Array<{ grp: THREE.Group; radius: number; speed: number; offset: number }> = [];
+    for (let i = 0; i < 3; i++) {
+      const bGrp = new THREE.Group();
+      const hull = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.35, 2.2),
+        new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.4 })
+      );
+      hull.position.y = 0.2;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 1.25), windowGoldMat);
+      cabin.position.y = 0.5;
+      bGrp.add(hull, cabin);
+      sceneryGroup.add(bGrp);
+      boats.push({ grp: bGrp, radius: 23.5 + i * 2.1, speed: 0.08 + i * 0.025, offset: i * 2.1 });
+    }
     const tableBase = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.48, 13.2), woodMat);
     tableBase.position.y = -0.32;
     tableBase.receiveShadow = true;
@@ -1119,6 +1311,14 @@ export function Monopoly3DView({ room, mySeatIndex, onAction, onRematch }: Props
           m2.rotation.y += (ry2 - m2.rotation.y) * 0.22;
           m2.rotation.z += (rz2 - m2.rotation.z) * 0.22;
         }
+      }
+
+      // Animate gliding river cruise boats around the penthouse bay
+      const tSec = now * 0.001;
+      for (const b of boats) {
+        const a = tSec * b.speed + b.offset;
+        b.grp.position.set(Math.cos(a) * b.radius, riverY + 0.06, Math.sin(a) * b.radius);
+        b.grp.rotation.y = -a;
       }
 
       controls.update();

@@ -35,6 +35,12 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createOrientalRugTexture,
+  createParquetTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+} from '../sceneryBuilders';
 
 function formatCountdown(ms: number): string {
   const sec = Math.max(0, Math.ceil(ms / 1000));
@@ -381,11 +387,11 @@ export function Spyfall3DView({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#090E1A');
-    scene.fog = new THREE.Fog('#090E1A', 16, 36);
+    scene.fog = new THREE.Fog('#090E1A', 22, 56);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 165);
     camera.position.set(0, 9.6, 11.4);
     cameraRef.current = camera;
 
@@ -471,14 +477,294 @@ export function Spyfall3DView({
     beamCone.position.set(0, 5.2, 0);
     scene.add(beamCone);
 
-    // Room floor
+    // Room floor (widened to r = 32 with dark walnut herringbone parquet)
+    const parquetTex = createParquetTexture('#2A1E17', '#17100C', 9);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(14, 48),
-      new THREE.MeshStandardMaterial({ color: '#0B1120', roughness: 0.92 })
+      new THREE.CircleGeometry(32, 64),
+      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.78, metalness: 0.06 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    // 1960s Noir Detective Safe-House Environment (isolated sceneryGroup)
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Moody noir sky dome
+    sceneryGroup.add(createSkyDomeMesh('#050811', '#0D1528', '#17223B', 82));
+
+    // Vintage Crimson Oriental Rug beneath round table & agents (r = 6.3 at Y = 0.008)
+    const rugTex = createOrientalRugTexture('#6B1818', '#CA8A04', '#0F172A');
+    const orientalRug = new THREE.Mesh(
+      new THREE.CircleGeometry(6.3, 64),
+      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92 })
+    );
+    orientalRug.rotation.x = -Math.PI / 2;
+    orientalRug.position.y = 0.008;
+    orientalRug.receiveShadow = true;
+    sceneryGroup.add(orientalRug);
+
+    // Outer Noir Office (r = 21.5..28, strictly outside maxDistance = 19, castShadow = false)
+    const noirWallMat = new THREE.MeshStandardMaterial({
+      color: '#171E2E',
+      roughness: 0.88,
+      side: THREE.BackSide,
+    });
+    const wainscotMat = new THREE.MeshStandardMaterial({
+      color: '#2A1A10',
+      roughness: 0.62,
+      side: THREE.BackSide,
+    });
+    const officeWoodMat = new THREE.MeshStandardMaterial({ color: '#3B2314', roughness: 0.56 });
+    const steelFileMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.45,
+      metalness: 0.62,
+    });
+    const noirBrassMat = new THREE.MeshStandardMaterial({
+      color: '#CA8A04',
+      roughness: 0.32,
+      metalness: 0.78,
+    });
+
+    // Cylindrical safe-house upper plaster wall + wooden wainscoting lower band (r = 24.4)
+    const upperWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(24.4, 24.4, 10.4, 20, 1, true),
+      noirWallMat
+    );
+    upperWall.position.y = 7.4;
+    const lowerWainscot = new THREE.Mesh(
+      new THREE.CylinderGeometry(24.25, 24.25, 2.4, 20, 1, true),
+      wainscotMat
+    );
+    lowerWainscot.position.y = 1.2;
+    sceneryGroup.add(upperWall, lowerWainscot);
+
+    // Structural pilasters around the office wall
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + Math.PI / 10;
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.95, 12.6, 0.85), officeWoodMat);
+      pilaster.position.set(Math.cos(ang) * 23.9, 6.3, Math.sin(ang) * 23.9);
+      pilaster.lookAt(0, 6.3, 0);
+      sceneryGroup.add(pilaster);
+    }
+
+    // Tall Backlit Venetian-Blind Noir Windows (center rear + left & right walls)
+    const blindGlowMat = new THREE.MeshStandardMaterial({
+      color: '#93C5FD',
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.85,
+      roughness: 0.3,
+    });
+    const blindSlatMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.7 });
+    const windowCoords: Array<[number, number, number]> = [
+      [0, 5.2, -23.3],
+      [-22.6, 5.2, -6.0],
+      [22.6, 5.2, -6.0],
+    ];
+    for (const [wx, wy, wz] of windowCoords) {
+      const win = new THREE.Group();
+      win.position.set(wx, wy, wz);
+      win.lookAt(0, wy, 0);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(4.9, 7.2, 0.36), officeWoodMat);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 6.6), blindGlowMat);
+      pane.position.z = 0.2;
+      win.add(frame, pane);
+
+      // Horizontal venetian blind slats casting iconic noir stripes
+      for (let s = 0; s < 14; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 0.16), blindSlatMat);
+        slat.position.set(0, -3.0 + s * 0.46, 0.28);
+        slat.rotation.x = 0.35;
+        win.add(slat);
+      }
+      sceneryGroup.add(win);
+    }
+
+    // Conspiracy Evidence Pinboard (cork board with pinned paper notes & red yarn lines)
+    const pinboard = new THREE.Group();
+    pinboard.position.set(-8.6, 3.8, -21.2);
+    pinboard.lookAt(0, 3.8, 0);
+
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(6.0, 3.8, 0.24), officeWoodMat);
+    const corkMat = new THREE.MeshStandardMaterial({ color: '#8C5B32', roughness: 0.92 });
+    const corkBack = new THREE.Mesh(new THREE.BoxGeometry(5.55, 3.35, 0.28), corkMat);
+    pinboard.add(boardFrame, corkBack);
+
+    const noteMat = new THREE.MeshStandardMaterial({ color: '#FEF3C7', roughness: 0.85 });
+    const photoMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.65 });
+    const pinMat = new THREE.MeshStandardMaterial({
+      color: '#EF4444',
+      emissive: '#991B1B',
+      emissiveIntensity: 0.45,
+    });
+    const noteCoords: Array<[number, number, number, number]> = [
+      [-2.05, 0.95, 0.86, 0.64],
+      [-0.85, 1.05, 0.72, 0.88],
+      [0.45, 0.92, 0.92, 0.62],
+      [1.85, 0.98, 0.76, 0.82],
+      [-1.75, -0.15, 0.78, 0.72],
+      [-0.15, 0.02, 1.02, 0.76],
+      [1.45, -0.12, 0.82, 0.68],
+      [-1.1, -1.05, 0.94, 0.62],
+      [0.85, -1.02, 0.84, 0.64],
+    ];
+    noteCoords.forEach(([nx, ny, nw, nh], idx) => {
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(nw, nh, 0.04),
+        idx % 3 === 0 ? photoMat : noteMat
+      );
+      card.position.set(nx, ny, 0.16);
+      card.rotation.z = ((idx % 5) - 2) * 0.06;
+      const tack = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), pinMat);
+      tack.position.set(nx, ny + nh * 0.36, 0.2);
+      pinboard.add(card, tack);
+    });
+
+    // Red conspiracy yarn connecting pinned evidence cards
+    const yarnPairs: Array<[number, number]> = [
+      [0, 5],
+      [1, 5],
+      [2, 5],
+      [3, 6],
+      [4, 5],
+      [5, 6],
+      [5, 7],
+      [5, 8],
+      [4, 7],
+      [2, 3],
+    ];
+    const yarnPoints: THREE.Vector3[] = [];
+    for (const [a, b] of yarnPairs) {
+      const na = noteCoords[a];
+      const nb = noteCoords[b];
+      yarnPoints.push(
+        new THREE.Vector3(na[0], na[1] + na[3] * 0.36, 0.21),
+        new THREE.Vector3(nb[0], nb[1] + nb[3] * 0.36, 0.21)
+      );
+    }
+    const yarnGeo = new THREE.BufferGeometry().setFromPoints(yarnPoints);
+    const yarnLines = new THREE.LineSegments(
+      yarnGeo,
+      new THREE.LineBasicMaterial({ color: '#EF4444' })
+    );
+    pinboard.add(yarnLines);
+    sceneryGroup.add(pinboard);
+
+    // Reel-to-Reel Wiretap Recorder on a Vintage Detective Desk (8.6, 0, -20.6)
+    const wiretapDesk = new THREE.Group();
+    wiretapDesk.position.set(8.6, 0, -20.6);
+    wiretapDesk.lookAt(0, 0, 0);
+
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 2.2), officeWoodMat);
+    deskTop.position.y = 2.05;
+    wiretapDesk.add(deskTop);
+    for (const dx of [-1.65, 1.65]) {
+      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.0, 1.95), officeWoodMat);
+      pedestal.position.set(dx, 1.0, 0);
+      wiretapDesk.add(pedestal);
+    }
+
+    // Brushed-steel reel-to-reel wiretap chassis atop desk
+    const deckChassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.05, 1.15), steelFileMat);
+    deckChassis.position.set(-0.25, 2.68, 0);
+    const vuMeter = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.24, 0.08),
+      new THREE.MeshStandardMaterial({
+        color: '#FEF08A',
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.9,
+      })
+    );
+    vuMeter.position.set(-0.25, 2.52, 0.58);
+    wiretapDesk.add(deckChassis, vuMeter);
+
+    // Spinning wiretap tape reels
+    const wiretapReels: THREE.Group[] = [];
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: '#E2E8F0',
+      roughness: 0.24,
+      metalness: 0.88,
+    });
+    const tapeBlackMat = new THREE.MeshStandardMaterial({ color: '#09090B', roughness: 0.55 });
+    for (const rx of [-0.82, 0.32]) {
+      const reel = new THREE.Group();
+      reel.position.set(rx, 3.02, 0.64);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.07, 18), chromeMat);
+      wheel.rotation.x = Math.PI / 2;
+      const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.09, 14), tapeBlackMat);
+      spool.rotation.x = Math.PI / 2;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.1), tapeBlackMat);
+      reel.add(wheel, spool, bar);
+      wiretapDesk.add(reel);
+      wiretapReels.push(reel);
+    }
+
+    // Vintage desk microphone beside wiretap recorder
+    const micBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 12), steelFileMat);
+    micBase.position.set(1.42, 2.19, 0.25);
+    const micStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 8), chromeMat);
+    micStem.position.set(1.42, 2.44, 0.25);
+    const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), chromeMat);
+    micHead.position.set(1.42, 2.72, 0.25);
+    wiretapDesk.add(micBase, micStem, micHead);
+    sceneryGroup.add(wiretapDesk);
+
+    // Tall metal filing cabinets flanking the safe-house (r = 22.4..23.2)
+    const fileCabinets: Array<[number, number]> = [
+      [-16.8, -15.4],
+      [-15.4, -16.8],
+      [15.4, -16.8],
+      [16.8, -15.4],
+      [-21.8, 5.2],
+      [21.8, 5.2],
+    ];
+    for (const [fx, fz] of fileCabinets) {
+      const cab = new THREE.Group();
+      cab.position.set(fx, 0, fz);
+      cab.lookAt(0, 0, 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.38, 4.4, 1.6), steelFileMat);
+      body.position.y = 2.2;
+      cab.add(body);
+      for (let d = 0; d < 4; d++) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.1), noirBrassMat);
+        handle.position.set(0, 0.72 + d * 1.02, 0.84);
+        cab.add(handle);
+      }
+      sceneryGroup.add(cab);
+    }
+
+    // Vintage Coat Stand with Noir Fedora Silhouette (-13.6, 0, -17.8)
+    const coatStand = new THREE.Group();
+    coatStand.position.set(-13.6, 0, -17.8);
+    const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.1, 10), officeWoodMat);
+    standPole.position.y = 2.55;
+    coatStand.add(standPole);
+    for (let l = 0; l < 4; l++) {
+      const la = (l / 4) * Math.PI * 2;
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.15), officeWoodMat);
+      leg.position.set(Math.cos(la) * 0.45, 0.25, Math.sin(la) * 0.45);
+      leg.rotation.y = -la;
+      leg.rotation.x = 0.28;
+      coatStand.add(leg);
+    }
+    const drapedCoat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.62, 2.7, 12),
+      new THREE.MeshStandardMaterial({ color: '#1E2430', roughness: 0.85 })
+    );
+    drapedCoat.position.set(0.18, 2.7, 0.08);
+    drapedCoat.rotation.z = -0.06;
+    const fedoraMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.7 });
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.06, 18), fedoraMat);
+    hatBrim.position.set(0, 5.15, 0);
+    hatBrim.rotation.z = 0.18;
+    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.36, 16), fedoraMat);
+    hatCrown.position.set(-0.04, 5.34, 0);
+    hatCrown.rotation.z = 0.18;
+    coatStand.add(drapedCoat, hatBrim, hatCrown);
+    sceneryGroup.add(coatStand);
 
     // Round Noir Agency Table
     const woodTex = createWoodTexture('#3D2212', '#1B0D06', 2, 31);
@@ -549,6 +835,13 @@ export function Spyfall3DView({
       built.group.lookAt(0, 0, 0);
       built.hitMesh.userData = { playerId: p.playerId };
       scene.add(built.group);
+
+      // Low-back leather swivel chair tucked cleanly behind each agent (backrest <= 1.15)
+      const seat = createSeatProp('swivel-chair', '#3B2314');
+      seat.position.set(Math.cos(angle) * 5.15, 0, Math.sin(angle) * 5.15);
+      seat.lookAt(0, 0, 0);
+      seat.scale.set(0.92, 0.82, 0.92);
+      sceneryGroup.add(seat);
 
       hitTargets.push(built.hitMesh);
       records.push({
@@ -649,9 +942,12 @@ export function Spyfall3DView({
       const speaking = speakingRef.current;
       const selId = selectedIdRef.current;
 
-      // Subtle overhead noir lamp swing
+      // Subtle overhead noir lamp swing & wiretap tape reels
       lampPivot.rotation.z = Math.sin(t * 0.85) * 0.045;
       lampPivot.rotation.x = Math.cos(t * 0.65) * 0.03;
+      for (let r = 0; r < wiretapReels.length; r++) {
+        wiretapReels[r].rotation.z += dt * (r % 2 === 0 ? 1.2 : -1.05);
+      }
 
       // Aim spotlight at active questioner (or accused suspect during vote)
       let focusRec: AgentVisualRecord | undefined;

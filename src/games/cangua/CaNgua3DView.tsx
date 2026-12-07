@@ -23,6 +23,16 @@ import {
   disposeSceneResources,
   rotationForDieTop,
 } from '../threeHelpers';
+import {
+  createCeramicTeaTray,
+  createDinhLangPavilion,
+  createEncausticTileTexture,
+  createHoiAnLantern,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+  createTetBlossomTree,
+} from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -404,14 +414,14 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
-    scene.fog = new THREE.Fog('#0E1626', 25, 55);
+    scene.background = new THREE.Color('#F2D7AD');
+    scene.fog = new THREE.Fog('#F2D7AD', 34, 82);
 
     const camera = new THREE.PerspectiveCamera(
       43,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      110
+      185
     );
     const defaultCamPos = new THREE.Vector3(0, 14.5, 12.2);
     const introStartPos = new THREE.Vector3(1.1, 16.5, 14.0);
@@ -439,8 +449,8 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
       controls.update();
     };
 
-    scene.add(new THREE.HemisphereLight('#F8FAFC', '#1E293B', 1.15));
-    const sun = new THREE.DirectionalLight('#FFFBEB', 1.45);
+    scene.add(new THREE.HemisphereLight('#FFFBEB', '#78350F', 1.2));
+    const sun = new THREE.DirectionalLight('#FFF3D6', 1.5);
     sun.position.set(7, 17, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -453,7 +463,7 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#BAE6FD', 0.42);
+    const rim = new THREE.DirectionalLight('#BAE6FD', 0.45);
     rim.position.set(-9, 8, -9);
     scene.add(rim);
 
@@ -461,6 +471,160 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
     const woodTex = createWoodTexture('#6B341C', '#34160A', 2, 27);
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.46, metalness: 0.08 });
     const deckMat = new THREE.MeshStandardMaterial({ color: '#FAF6EE', roughness: 0.62 });
+
+    // === FESTIVE VIETNAMESE TẾT COURTYARD & SẬP GỤ DIORAMA ===
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+    sceneryGroup.add(createSkyDomeMesh('#3B82F6', '#93C5FD', '#FDE68A', 84));
+
+    const floorY = -2.35;
+    // Carved Rosewood Sập Gụ platform supporting the Cá Ngựa board
+    const sapTop = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.3, 16.4), woodMat);
+    sapTop.position.y = -0.6;
+    sapTop.receiveShadow = true;
+    sceneryGroup.add(sapTop);
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: 15.6,
+        depth: 15.6,
+        topY: -0.75,
+        floorY,
+        mat: woodMat,
+        style: 'sap-gu',
+      })
+    );
+
+    // Patterned Vietnamese Indochine encaustic tile courtyard floor (Gạch bông)
+    const courtyardFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(46, 46, 0.36, 48),
+      new THREE.MeshStandardMaterial({
+        map: createEncausticTileTexture(11),
+        roughness: 0.82,
+      })
+    );
+    courtyardFloor.position.y = floorY - 0.18;
+    courtyardFloor.receiveShadow = true;
+    sceneryGroup.add(courtyardFloor);
+
+    // 4 Crimson & Gold silk floor cushions (đệm ngồi gấm đỏ)
+    const cushionCoords: Array<[number, number]> = [
+      [0, 9.6],
+      [0, -9.6],
+      [9.6, 0],
+      [-9.6, 0],
+    ];
+    for (const [cx, cz] of cushionCoords) {
+      const cush = createSeatProp('silk-cushion', '#991B1B');
+      cush.position.set(cx, floorY, cz);
+      sceneryGroup.add(cush);
+    }
+
+    // Low corner Tết props on side stands outside ±7.4 (Bánh Chưng xanh & Khay Mứt Tết)
+    const standTopY = -0.85;
+    for (const [sx, sz, isBanhChung] of [
+      [-9.1, -8.8, true],
+      [9.1, 8.8, false],
+    ] as const) {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.88, 1.5, 16), woodMat);
+      stand.position.set(sx, floorY + 0.75, sz);
+      sceneryGroup.add(stand);
+
+      if (isBanhChung) {
+        const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.65 });
+        const tieMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.5 });
+        const cake = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.95), leafMat);
+        cake.position.set(sx, standTopY + 0.17, sz);
+        cake.rotation.y = 0.25;
+        const tie1 = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.36, 0.08), tieMat);
+        tie1.position.copy(cake.position);
+        tie1.rotation.y = 0.25;
+        const tie2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.98), tieMat);
+        tie2.position.copy(cake.position);
+        tie2.rotation.y = 0.25;
+        sceneryGroup.add(cake, tie1, tie2);
+      } else {
+        const mutBox = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.62, 0.22, 8),
+          new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.25, metalness: 0.12 })
+        );
+        mutBox.position.set(sx, standTopY + 0.11, sz);
+        const knob = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 10, 8),
+          new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.3, metalness: 0.6 })
+        );
+        knob.position.set(sx, standTopY + 0.25, sz);
+        sceneryGroup.add(mutBox, knob);
+      }
+    }
+    const teaSet = createCeramicTeaTray('#F8FAFC', '#DC2626');
+    teaSet.position.set(8.8, floorY + 1.5, -8.8);
+    const teaStand = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.88, 1.5, 16), woodMat);
+    teaStand.position.set(8.8, floorY + 0.75, -8.8);
+    sceneryGroup.add(teaStand, teaSet);
+
+    // Outer Festive Tết Veranda Ring (r >= 29, strictly outside controls.maxDistance = 26)
+    const veranda = createDinhLangPavilion();
+    veranda.group.scale.setScalar(1.35);
+    veranda.group.position.set(0, floorY, -31.5);
+    sceneryGroup.add(veranda.group);
+
+    // Red Tết Couplets (Câu đối đỏ) flanking ancestral house porch
+    const coupletMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.4 });
+    const goldFrameMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.35, metalness: 0.5 });
+    for (const cx of [-7.8, 7.8]) {
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.85, 4.2, 0.14), coupletMat);
+      banner.position.set(cx, floorY + 4.1, -28.4);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 4.35, 0.1), goldFrameMat);
+      trim.position.set(cx, floorY + 4.1, -28.45);
+      sceneryGroup.add(trim, banner);
+    }
+
+    // Alternating Hoa Mai (yellow) & Hoa Đào (pink) blossom trees around the courtyard
+    const blossomSpecs: Array<[number, number, 'mai' | 'dao', number]> = [
+      [-23, -18, 'dao', 1.6],
+      [23, -18, 'mai', 1.6],
+      [-29, 2, 'mai', 1.45],
+      [29, 2, 'dao', 1.45],
+      [-20, 22, 'dao', 1.5],
+      [20, 22, 'mai', 1.5],
+      [0, 30, 'mai', 1.65],
+    ];
+    for (const [bx, bz, kind, sc] of blossomSpecs) {
+      const tree = createTetBlossomTree(kind, sc);
+      tree.position.set(bx, floorY, bz);
+      sceneryGroup.add(tree);
+    }
+
+    // Perimeter festive silk lantern posts & gently drifting spring petals
+    const tetLanterns: THREE.Group[] = [...veranda.lanterns];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const lx = Math.cos(ang) * 29.5;
+      const lz = Math.sin(ang) * 29.5;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.2, 8), woodMat);
+      post.position.set(lx, floorY + 3.6, lz);
+      const lan = createHoiAnLantern(i % 2 === 0 ? '#DC2626' : '#F59E0B', 1.25);
+      lan.position.set(lx * 0.95, floorY + 6.3, lz * 0.95);
+      sceneryGroup.add(post, lan);
+      tetLanterns.push(lan);
+    }
+
+    const petalGeo = new THREE.CircleGeometry(0.14, 5);
+    const petalMats = [
+      new THREE.MeshBasicMaterial({ color: '#FACC15', side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: '#F472B6', side: THREE.DoubleSide }),
+    ];
+    const petals: Array<{ mesh: THREE.Mesh; bx: number; bz: number; speed: number; phase: number }> = [];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const rad = 12 + (i % 5) * 3.8;
+      const mesh = new THREE.Mesh(petalGeo, petalMats[i % 2]);
+      const bx = Math.cos(ang) * rad;
+      const bz = Math.sin(ang) * rad;
+      mesh.position.set(bx, 2 + (i % 7) * 1.1, bz);
+      sceneryGroup.add(mesh);
+      petals.push({ mesh, bx, bz, speed: 0.45 + (i % 4) * 0.14, phase: i * 0.7 });
+    }
 
     const outerFrame = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.42, 14.8), woodMat);
     outerFrame.position.y = -0.24;
@@ -1085,6 +1249,22 @@ export function CaNgua3DView({ room, mySeatIndex, onAction, onRematch }: Props) 
           m2.rotation.y += (ry2 - m2.rotation.y) * 0.22;
           m2.rotation.z += (rz2 - m2.rotation.z) * 0.22;
         }
+      }
+
+      // Gentle Tết lantern sway & falling Mai/Đào blossom petals
+      const tSec = now * 0.001;
+      for (let i = 0; i < tetLanterns.length; i++) {
+        tetLanterns[i].rotation.z = Math.sin(tSec * 1.35 + i * 0.8) * 0.08;
+      }
+      for (const p of petals) {
+        const dropY = 8.5 - ((tSec * p.speed + p.phase) % 10.5);
+        p.mesh.position.set(
+          p.bx + Math.sin(tSec * 0.9 + p.phase) * 0.85,
+          dropY,
+          p.bz + Math.cos(tSec * 0.7 + p.phase) * 0.65
+        );
+        p.mesh.rotation.x = tSec * 1.4 + p.phase;
+        p.mesh.rotation.y = tSec * 1.1 + p.phase;
       }
 
       controls.update();

@@ -18,7 +18,122 @@ import {
 } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
-import { createFeltTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createOrientalRugTexture,
+  createParquetTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
+
+function createParlorPaintingTexture(variant: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+
+  const palettes: Array<[string, string, string, string]> = [
+    ['#1B3B36', '#C89B54', '#2F5233', '#0D1F1B'],
+    ['#1E293B', '#D97706', '#7C2D12', '#0F172A'],
+    ['#2E1F3B', '#E5B869', '#1E4E46', '#150F1E'],
+  ];
+  const [sky, sun, hill, fg] = palettes[variant % palettes.length];
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 320);
+  grad.addColorStop(0, sky);
+  grad.addColorStop(0.55, sun);
+  grad.addColorStop(1, fg);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 320);
+
+  // Soft classical horizon glow
+  ctx.fillStyle = 'rgba(254, 243, 199, 0.35)';
+  ctx.beginPath();
+  ctx.arc(128 + (variant - 1) * 28, 128, 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Layered painterly hills / classical vignette
+  ctx.fillStyle = hill;
+  ctx.beginPath();
+  ctx.moveTo(0, 215);
+  ctx.quadraticCurveTo(78, 165 + (variant % 2) * 18, 154, 205);
+  ctx.quadraticCurveTo(212, 180, 256, 210);
+  ctx.lineTo(256, 320);
+  ctx.lineTo(0, 320);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.moveTo(0, 260);
+  ctx.quadraticCurveTo(128, 228, 256, 255);
+  ctx.lineTo(256, 320);
+  ctx.lineTo(0, 320);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle gilded inner mat line
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 240, 304);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createClockFaceTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const cx = 128;
+  const cy = 128;
+
+  ctx.fillStyle = '#FAF3DF';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 114, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#1E293B';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const r0 = i % 3 === 0 ? 82 : 92;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * 106, cy + Math.sin(a) * 106);
+    ctx.stroke();
+  }
+
+  // Clock hands (~10:10 classical pose)
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx - 46, cy - 34);
+  ctx.stroke();
+
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + 58, cy - 52);
+  ctx.stroke();
+
+  ctx.fillStyle = '#D4AF37';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const BOARD_SIZE = 8;
 const CELL_SIZE = 0.88;
@@ -201,13 +316,14 @@ function Othello3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#0D1D19');
+    scene.fog = new THREE.Fog('#0D1D19', 20, 52);
 
     const camera = new THREE.PerspectiveCamera(
       40,
       (container.clientWidth || 640) / Math.max(1, container.clientHeight || 480),
       0.1,
-      100
+      160
     );
     const defaultCam = new THREE.Vector3(0, 8.6, 5.4);
     const introStartCam = new THREE.Vector3(0.7, 10.6, 6.8);
@@ -259,15 +375,284 @@ function Othello3DCanvas({
     fillLight.position.set(-6, 7, -5);
     scene.add(fillLight);
 
-    // Table surface under board
-    const feltTableTex = createFeltTexture('#0F1E34', '#091322', 4);
-    const tableMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(9.5, 9.8, 0.25, 48),
-      new THREE.MeshStandardMaterial({ map: feltTableTex, roughness: 0.92, metalness: 0.02 })
+    // =========================================================================
+    // Victorian Emerald Parlor Salon (Câu Lạc Bộ Quý Tộc)
+    // =========================================================================
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Deep emerald salon sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#071310', '#102822', '#18352D', 72));
+
+    const FLOOR_Y = -2.35;
+
+    // Dark herringbone parquet floor & emerald/gold medallion carpet
+    const parquetTex = createParquetTexture('#3B2214', '#211109', 9);
+    const floorMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(30, 56),
+      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.62, metalness: 0.05 })
     );
-    tableMesh.position.y = -0.34;
-    tableMesh.receiveShadow = true;
-    scene.add(tableMesh);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = FLOOR_Y;
+    floorMesh.receiveShadow = true;
+    sceneryGroup.add(floorMesh);
+
+    const carpetTex = createOrientalRugTexture('#064E3B', '#D4AF37', '#1E293B');
+    const carpetMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(8.6, 56),
+      new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.88, metalness: 0.02 })
+    );
+    carpetMesh.rotation.x = -Math.PI / 2;
+    carpetMesh.position.y = -2.32;
+    carpetMesh.receiveShadow = true;
+    sceneryGroup.add(carpetMesh);
+
+    // Refined Burl-Walnut & Brass Salon Table (r = 6.0, top flush at Y = -0.245)
+    const burlWalnutTex = createWoodTexture('#4E2A16', '#241108', 2, 43);
+    const burlWalnutMat = new THREE.MeshStandardMaterial({
+      map: burlWalnutTex,
+      roughness: 0.34,
+      metalness: 0.08,
+    });
+    const salonBrassMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.25,
+      metalness: 0.82,
+    });
+
+    const tableTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.0, 6.08, 0.28, 56),
+      burlWalnutMat
+    );
+    tableTop.position.y = -0.385;
+    tableTop.receiveShadow = true;
+    sceneryGroup.add(tableTop);
+
+    const brassRimRing = new THREE.Mesh(
+      new THREE.TorusGeometry(6.04, 0.055, 12, 64),
+      salonBrassMat
+    );
+    brassRimRing.rotation.x = Math.PI / 2;
+    brassRimRing.position.y = -0.27;
+    sceneryGroup.add(brassRimRing);
+
+    const tablePedestal = createTableUnderframe({
+      width: 10.6,
+      depth: 10.6,
+      topY: -0.52,
+      floorY: FLOOR_Y,
+      mat: burlWalnutMat,
+      style: 'pedestal',
+    });
+    sceneryGroup.add(tablePedestal);
+
+    // Two emerald velvet parlor chairs facing the board
+    const southParlorChair = createSeatProp('leather-chair', '#065F46');
+    southParlorChair.position.set(0, FLOOR_Y, 6.6);
+    southParlorChair.rotation.y = Math.PI;
+    sceneryGroup.add(southParlorChair);
+
+    const northParlorChair = createSeatProp('leather-chair', '#065F46');
+    northParlorChair.position.set(0, FLOOR_Y, -6.6);
+    northParlorChair.rotation.y = 0;
+    sceneryGroup.add(northParlorChair);
+
+    // Low tabletop props strictly outside board (±4.00): Brass Pocket Watch + Porcelain Espresso Cup
+    const watchGrp = new THREE.Group();
+    const watchCase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.07, 24),
+      salonBrassMat
+    );
+    watchCase.position.y = 0.035;
+    const watchDial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.19, 20),
+      new THREE.MeshStandardMaterial({ color: '#FEFCE8', roughness: 0.25 })
+    );
+    watchDial.rotation.x = -Math.PI / 2;
+    watchDial.position.y = 0.072;
+    const watchCrown = new THREE.Mesh(
+      new THREE.TorusGeometry(0.065, 0.014, 8, 16),
+      salonBrassMat
+    );
+    watchCrown.rotation.x = Math.PI / 2;
+    watchCrown.position.set(0, 0.04, -0.28);
+    // Short coiled brass chain
+    for (let i = 0; i < 6; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 6, 10), salonBrassMat);
+      link.rotation.x = Math.PI / 2;
+      link.position.set(-0.08 - i * 0.065, 0.012, -0.34 - Math.sin(i * 0.7) * 0.08);
+      watchGrp.add(link);
+    }
+    watchGrp.add(watchCase, watchDial, watchCrown);
+    watchGrp.position.set(4.85, -0.24, -1.85);
+    watchGrp.rotation.y = -0.35;
+    sceneryGroup.add(watchGrp);
+
+    const cupGrp = new THREE.Group();
+    const porcelainMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.16 });
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.22, 0.045, 24), porcelainMat);
+    saucer.position.y = 0.022;
+    const saucerRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.01, 6, 24), salonBrassMat);
+    saucerRim.rotation.x = Math.PI / 2;
+    saucerRim.position.y = 0.046;
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.26, 20), porcelainMat);
+    cup.position.y = 0.17;
+    const cupHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.075, 0.018, 8, 16, Math.PI * 1.4),
+      porcelainMat
+    );
+    cupHandle.position.set(0.18, 0.18, 0);
+    cupHandle.rotation.z = -Math.PI * 0.7;
+    const espresso = new THREE.Mesh(
+      new THREE.CircleGeometry(0.155, 18),
+      new THREE.MeshStandardMaterial({ color: '#271209', roughness: 0.18 })
+    );
+    espresso.rotation.x = -Math.PI / 2;
+    espresso.position.y = 0.285;
+    cupGrp.add(saucer, saucerRim, cup, cupHandle, espresso);
+    cupGrp.position.set(4.85, -0.24, -1.22);
+    sceneryGroup.add(cupGrp);
+
+    // Outer Victorian Salon Ring (r = 18.5..25, strictly outside maxDistance = 15.5, castShadow = false)
+    const dadoMat = new THREE.MeshStandardMaterial({ color: '#2C180E', roughness: 0.56 });
+    const emeraldWallMat = new THREE.MeshStandardMaterial({ color: '#0A3329', roughness: 0.78 });
+    const sconceBulbMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.35,
+      roughness: 0.25,
+    });
+
+    const wallSegments = 12;
+    const salonR = 22.0;
+    const segW = 2 * salonR * Math.tan(Math.PI / wallSegments) + 0.25;
+    const paintingTextures = [0, 1, 2].map((v) => createParlorPaintingTexture(v));
+
+    for (let i = 0; i < wallSegments; i++) {
+      const ang = (i / wallSegments) * Math.PI * 2;
+      const seg = new THREE.Group();
+      seg.position.set(Math.sin(ang) * salonR, FLOOR_Y, Math.cos(ang) * salonR);
+      seg.lookAt(0, FLOOR_Y, 0);
+
+      // Lower walnut wainscoting dado
+      const dado = new THREE.Mesh(new THREE.BoxGeometry(segW, 3.2, 0.35), dadoMat);
+      dado.position.y = 1.6;
+      // Upper emerald salon wallpaper
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(segW, 6.8, 0.28), emeraldWallMat);
+      upper.position.set(0, 6.6, -0.04);
+      // Brass chair rail & crown trim
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.14, 0.44), salonBrassMat);
+      rail.position.y = 3.22;
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.32, 0.5), dadoMat);
+      crown.position.y = 9.9;
+      // Pilaster column on left edge
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.45, 10.0, 0.56), dadoMat);
+      pilaster.position.set(-segW / 2, 5.0, 0.06);
+      seg.add(dado, upper, rail, crown, pilaster);
+
+      // Gilded framed paintings on alternating walls (skip north clock wall i === 6)
+      if (i % 2 === 1) {
+        const pTex = paintingTextures[i % paintingTextures.length];
+        const frameOuter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.1, 0.18), salonBrassMat);
+        frameOuter.position.set(0, 5.85, 0.16);
+        const canvasMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.9, 3.6),
+          new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.55 })
+        );
+        canvasMesh.position.set(0, 5.85, 0.26);
+        seg.add(frameOuter, canvasMesh);
+      }
+
+      // Warm brass wall sconces on even pilasters
+      if (i % 2 === 0) {
+        const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.1), salonBrassMat);
+        backplate.position.set(-segW / 2, 5.8, 0.38);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8), salonBrassMat);
+        arm.rotation.x = Math.PI / 2;
+        arm.position.set(-segW / 2, 5.65, 0.58);
+        const shade = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), sconceBulbMat);
+        shade.scale.set(1, 1.25, 1);
+        shade.position.set(-segW / 2, 5.9, 0.75);
+        seg.add(backplate, arm, shade);
+      }
+
+      sceneryGroup.add(seg);
+    }
+
+    // 4 Potted Victorian Parlor Palms in brass-trimmed urns
+    const urnMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.35, metalness: 0.3 });
+    const palmMat = new THREE.MeshStandardMaterial({
+      color: '#15803D',
+      roughness: 0.62,
+      side: THREE.DoubleSide,
+    });
+    const palmAngles = [0.55, 2.55, -2.55, -0.55];
+    for (const ang of palmAngles) {
+      const pGrp = new THREE.Group();
+      const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 1.35, 16), urnMat);
+      urn.position.y = 0.675;
+      const urnBand = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.055, 8, 16), salonBrassMat);
+      urnBand.rotation.x = Math.PI / 2;
+      urnBand.position.y = 1.25;
+      pGrp.add(urn, urnBand);
+
+      for (let f = 0; f < 9; f++) {
+        const fa = (f / 9) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.35, 5), palmMat);
+        frond.scale.set(0.95, 1, 0.16);
+        frond.position.set(Math.cos(fa) * 0.75, 2.15 + (f % 3) * 0.28, Math.sin(fa) * 0.75);
+        frond.rotation.z = -Math.cos(fa) * 0.72;
+        frond.rotation.x = Math.sin(fa) * 0.72;
+        pGrp.add(frond);
+      }
+      const r = 19.4;
+      pGrp.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
+      sceneryGroup.add(pGrp);
+    }
+
+    // Tall Victorian Grandfather Clock with swinging brass pendulum at north wall
+    const gfClock = new THREE.Group();
+    const clockCabinetMat = new THREE.MeshStandardMaterial({ color: '#3C1E0F', roughness: 0.42 });
+    const clockBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 1.15), clockCabinetMat);
+    clockBase.position.y = 0.675;
+    const clockWaist = new THREE.Mesh(new THREE.BoxGeometry(1.58, 3.85, 0.95), clockCabinetMat);
+    clockWaist.position.y = 3.25;
+    const clockRecess = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 3.1, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#110905', roughness: 0.9 })
+    );
+    clockRecess.position.set(0, 3.25, 0.44);
+    const clockHood = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.95, 1.1), clockCabinetMat);
+    clockHood.position.y = 6.15;
+    const clockFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.68, 28),
+      new THREE.MeshStandardMaterial({ map: createClockFaceTexture(), roughness: 0.3 })
+    );
+    clockFace.position.set(0, 6.18, 0.56);
+    const clockBezel = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.06, 10, 28), salonBrassMat);
+    clockBezel.position.set(0, 6.18, 0.56);
+    gfClock.add(clockBase, clockWaist, clockRecess, clockHood, clockFace, clockBezel);
+
+    // Brass finials atop clock hood
+    for (const fx of [-0.72, 0, 0.72]) {
+      const fin = new THREE.Mesh(new THREE.SphereGeometry(fx === 0 ? 0.16 : 0.12, 12, 10), salonBrassMat);
+      fin.position.set(fx, fx === 0 ? 7.36 : 7.22, 0);
+      gfClock.add(fin);
+    }
+
+    // Swinging brass pendulum pivot
+    const pendulumPivot = new THREE.Group();
+    pendulumPivot.position.set(0, 4.7, 0.54);
+    const pendRod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.35, 8), salonBrassMat);
+    pendRod.position.y = -1.175;
+    const pendBob = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 20), salonBrassMat);
+    pendBob.rotation.x = Math.PI / 2;
+    pendBob.position.y = -2.32;
+    pendulumPivot.add(pendRod, pendBob);
+    gfClock.add(pendulumPivot);
+
+    gfClock.position.set(0, FLOOR_Y, -19.8);
+    sceneryGroup.add(gfClock);
 
     // Walnut outer board frame
     const walnutTex = createWoodTexture('#5C3A21', '#2B1609', 2, 17);
@@ -572,6 +957,9 @@ function Othello3DCanvas({
           dot.scale.set(pulse, 1, pulse);
         }
       }
+
+      // Gentle Victorian grandfather clock pendulum swing
+      pendulumPivot.rotation.z = Math.sin(now * 0.0022) * 0.2;
 
       controls.update();
       renderer.render(scene, camera);

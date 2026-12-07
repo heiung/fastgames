@@ -44,6 +44,12 @@ import {
   disposeSceneResources,
   rotationForDieTop,
 } from '../threeHelpers';
+import {
+  createCoastalLighthouse,
+  createLowPolyCloud,
+  createSailingCaravel,
+  createSkyDomeMesh,
+} from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -757,10 +763,10 @@ export function Catan3DView({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#082032');
-    scene.fog = new THREE.Fog('#082032', 26, 56);
+    scene.background = new THREE.Color('#38BDF8');
+    scene.fog = new THREE.Fog('#BAE6FD', 38, 96);
 
-    const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.1, 200);
     camera.position.set(0, 12.8, 12.4);
     cameraRef.current = camera;
 
@@ -774,11 +780,17 @@ export function Catan3DView({
     controls.minPolarAngle = 0.25;
     controlsRef.current = controls;
 
-    // Warm Mediterranean sunlight
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#0C4A6E', 0.9);
+    let userOrbited = false;
+    const onStartOrbit = () => {
+      userOrbited = true;
+    };
+    controls.addEventListener('start', onStartOrbit);
+
+    // Bright sunlit Mediterranean archipelago lighting
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#0C4A6E', 1.05);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#FFFBEB', 1.45);
+    const sun = new THREE.DirectionalLight('#FFFBEB', 1.55);
     sun.position.set(8, 16, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -790,16 +802,16 @@ export function Catan3DView({
     sun.shadow.camera.bottom = -12;
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#38BDF8', 0.5);
+    const rim = new THREE.DirectionalLight('#38BDF8', 0.55);
     rim.position.set(-10, 6, -10);
     scene.add(rim);
 
-    // Ocean plane
+    // Wide shimmering sunlit sea plane (r = 62)
     const ocean = new THREE.Mesh(
-      new THREE.CylinderGeometry(28, 28, 0.4, 48),
+      new THREE.CylinderGeometry(62, 62, 0.4, 64),
       new THREE.MeshStandardMaterial({
-        color: '#0369A1',
-        roughness: 0.24,
+        color: '#0284C7',
+        roughness: 0.22,
         metalness: 0.22,
       })
     );
@@ -820,6 +832,311 @@ export function Catan3DView({
     foamRing.rotation.x = -Math.PI / 2;
     foamRing.position.y = -0.12;
     scene.add(foamRing);
+
+    // -------------------------------------------------------------------------
+    // Sunlit Maritime Archipelago, Sailing Galleons & Lighthouse Environment
+    // Strictly isolated inside `sceneryGroup` (never raycasted; disposed with scene)
+    // -------------------------------------------------------------------------
+    const sceneryGroup = new THREE.Group();
+
+    // Bright Sunlit Azure Maritime Sky Dome
+    sceneryGroup.add(createSkyDomeMesh('#0369A1', '#38BDF8', '#E0F2FE', 112));
+
+    // 2 Animated concentric subtle wave/foam rings (r = 9.2 and r = 12.8)
+    const waveRing1Mat = new THREE.MeshBasicMaterial({
+      color: '#E0F2FE',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const waveRing1 = new THREE.Mesh(new THREE.RingGeometry(9.08, 9.32, 64), waveRing1Mat);
+    waveRing1.rotation.x = -Math.PI / 2;
+    waveRing1.position.y = -0.135;
+    sceneryGroup.add(waveRing1);
+
+    const waveRing2Mat = new THREE.MeshBasicMaterial({
+      color: '#BAE6FD',
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const waveRing2 = new THREE.Mesh(new THREE.RingGeometry(12.66, 12.94, 72), waveRing2Mat);
+    waveRing2.rotation.x = -Math.PI / 2;
+    waveRing2.position.y = -0.138;
+    sceneryGroup.add(waveRing2);
+
+    // Faint brass nautical compass rose ring on the sea horizon
+    const compassMat = new THREE.MeshBasicMaterial({
+      color: '#FCD34D',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const compassGroup = new THREE.Group();
+    compassGroup.position.y = -0.132;
+    const compassOuter = new THREE.Mesh(new THREE.RingGeometry(22.7, 23.05, 80), compassMat);
+    compassOuter.rotation.x = -Math.PI / 2;
+    const compassInner = new THREE.Mesh(new THREE.RingGeometry(22.15, 22.3, 80), compassMat);
+    compassInner.rotation.x = -Math.PI / 2;
+    compassGroup.add(compassOuter, compassInner);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const isCardinal = i % 4 === 0;
+      const isIntercardinal = i % 2 === 0;
+      const tickLen = isCardinal ? 1.85 : isIntercardinal ? 1.15 : 0.55;
+      const tickW = isCardinal ? 0.36 : 0.18;
+      const tick = new THREE.Mesh(new THREE.PlaneGeometry(tickW, tickLen), compassMat);
+      tick.rotation.x = -Math.PI / 2;
+      tick.rotation.z = -ang;
+      const tr = 23.05 + tickLen * 0.52;
+      tick.position.set(Math.sin(ang) * tr, 0.002, Math.cos(ang) * tr);
+      compassGroup.add(tick);
+    }
+    sceneryGroup.add(compassGroup);
+
+    // Mid-sea trade lanes (r = 13.5 and r = 14.9, cleanly clearing island & dice tray at (6.9, 4.6))
+    const caravelConfigs: Array<{
+      mesh: THREE.Group;
+      radius: number;
+      speed: number;
+      phase: number;
+      bobPhase: number;
+    }> = [];
+
+    const redCaravel = createSailingCaravel('#DC2626');
+    redCaravel.scale.setScalar(0.82);
+    const redWake = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 0.95, 20),
+      new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    redWake.rotation.x = -Math.PI / 2;
+    redWake.position.set(0, 0.04, -0.65);
+    redCaravel.add(redWake);
+    sceneryGroup.add(redCaravel);
+    caravelConfigs.push({
+      mesh: redCaravel,
+      radius: 13.5,
+      speed: 0.085,
+      phase: -2.1,
+      bobPhase: 0,
+    });
+
+    const blueCaravel = createSailingCaravel('#2563EB');
+    blueCaravel.scale.setScalar(0.86);
+    const blueWake = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 1.0, 20),
+      new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    blueWake.rotation.x = -Math.PI / 2;
+    blueWake.position.set(0, 0.04, -0.65);
+    blueCaravel.add(blueWake);
+    sceneryGroup.add(blueCaravel);
+    caravelConfigs.push({
+      mesh: blueCaravel,
+      radius: 14.9,
+      speed: -0.072,
+      phase: 1.15,
+      bobPhase: 2.1,
+    });
+
+    // Outer Archipelago Horizon (r = 27.5..42, strictly outside maxDistance + 2.5 = 26.5)
+    // 1. Coastal Lighthouse perched on a rocky promontory at (-24, -0.25, -20) (r = 31.2)
+    const { group: lighthouseGroup, beamGroup: lighthouseBeam } = createCoastalLighthouse();
+    lighthouseGroup.position.set(-24, -0.25, -20);
+    lighthouseGroup.scale.setScalar(1.18);
+    const lhShelf = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.4, 4.4, 0.9, 12),
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9, flatShading: true })
+    );
+    lhShelf.position.y = 0.25;
+    const lhSurf = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 4.85, 24),
+      new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    lhSurf.rotation.x = -Math.PI / 2;
+    lhSurf.position.y = 0.15;
+    lighthouseGroup.add(lhShelf, lhSurf);
+    sceneryGroup.add(lighthouseGroup);
+
+    // 2. Four sculpted coastal emerald/volcanic sea-stack islets (r = 33..36)
+    const volcanicRockMat = new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.9,
+      flatShading: true,
+    });
+    const darkBasaltMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.92,
+      flatShading: true,
+    });
+    const emeraldGrassMat = new THREE.MeshStandardMaterial({
+      color: '#15803D',
+      roughness: 0.82,
+      flatShading: true,
+    });
+    const brightMeadowMat = new THREE.MeshStandardMaterial({
+      color: '#22C55E',
+      roughness: 0.8,
+      flatShading: true,
+    });
+    const sandShoreMat = new THREE.MeshStandardMaterial({ color: '#E9D5A1', roughness: 0.9 });
+    const pineLeafMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.8 });
+    const isletFoamMat = new THREE.MeshBasicMaterial({
+      color: '#E0F2FE',
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    const isletSpecs: Array<{
+      x: number;
+      z: number;
+      baseR: number;
+      peakH: number;
+      volcanic: boolean;
+      rotY: number;
+    }> = [
+      { x: 26, z: -22, baseR: 5.4, peakH: 6.4, volcanic: true, rotY: 0.5 },
+      { x: 28, z: 19, baseR: 5.8, peakH: 4.5, volcanic: false, rotY: 1.9 },
+      { x: -26, z: 21, baseR: 4.8, peakH: 6.8, volcanic: true, rotY: 3.4 },
+      { x: 4, z: -35, baseR: 6.4, peakH: 7.6, volcanic: false, rotY: 4.8 },
+    ];
+
+    for (const spec of isletSpecs) {
+      const islet = new THREE.Group();
+      islet.position.set(spec.x, -0.25, spec.z);
+      islet.rotation.y = spec.rotY;
+
+      // Surf ring & sandy shoal
+      const surf = new THREE.Mesh(
+        new THREE.RingGeometry(spec.baseR * 0.98, spec.baseR * 1.18, 28),
+        isletFoamMat
+      );
+      surf.rotation.x = -Math.PI / 2;
+      surf.position.y = 0.14;
+      const shoal = new THREE.Mesh(
+        new THREE.CylinderGeometry(spec.baseR * 0.86, spec.baseR, 0.7, 10),
+        sandShoreMat
+      );
+      shoal.position.y = 0.35;
+      islet.add(surf, shoal);
+
+      // Main terraced emerald or volcanic basalt crag
+      const mainPeak = new THREE.Mesh(
+        new THREE.ConeGeometry(spec.baseR * 0.72, spec.peakH, 7),
+        spec.volcanic ? darkBasaltMat : volcanicRockMat
+      );
+      mainPeak.position.set(0, spec.peakH * 0.48, 0);
+      const sideCrag = new THREE.Mesh(
+        new THREE.ConeGeometry(spec.baseR * 0.44, spec.peakH * 0.65, 6),
+        volcanicRockMat
+      );
+      sideCrag.position.set(spec.baseR * 0.42, spec.peakH * 0.3, spec.baseR * 0.18);
+      islet.add(mainPeak, sideCrag);
+
+      // Emerald turf terrace & lush coastal pines
+      const turf = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(spec.baseR * 0.52, 1),
+        spec.volcanic ? emeraldGrassMat : brightMeadowMat
+      );
+      turf.scale.set(1.25, 0.42, 1.15);
+      turf.position.set(-spec.baseR * 0.16, 1.25, spec.baseR * 0.22);
+      islet.add(turf);
+
+      for (let tIdx = 0; tIdx < 4; tIdx++) {
+        const ta = (tIdx / 4) * Math.PI * 2 + 0.4;
+        const tree = new THREE.Mesh(
+          new THREE.ConeGeometry(0.55 + (tIdx % 2) * 0.15, 1.7 + (tIdx % 2) * 0.4, 6),
+          pineLeafMat
+        );
+        tree.position.set(
+          Math.cos(ta) * spec.baseR * 0.46,
+          1.75,
+          Math.sin(ta) * spec.baseR * 0.46
+        );
+        islet.add(tree);
+      }
+
+      sceneryGroup.add(islet);
+    }
+
+    // 3. Five fluffy low-poly clouds drifting slowly high overhead (Y = 14..18)
+    const cloudConfigs: Array<{
+      mesh: THREE.Group;
+      radius: number;
+      height: number;
+      angle: number;
+      speed: number;
+    }> = [];
+    const cloudDefs: Array<[number, number, number, number, number]> = [
+      [34, 15.2, 0.4, 0.016, 2.1],
+      [40, 16.8, 1.7, 0.012, 2.5],
+      [31, 14.5, 2.9, 0.019, 1.8],
+      [43, 17.6, 4.3, 0.011, 2.7],
+      [36, 15.8, 5.5, 0.015, 2.0],
+    ];
+    for (const [radius, height, angle, speed, scale] of cloudDefs) {
+      const cloud = createLowPolyCloud(scale);
+      cloud.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+      sceneryGroup.add(cloud);
+      cloudConfigs.push({ mesh: cloud, radius, height, angle, speed });
+    }
+
+    // 4. Six circling white seagull V-wings high over the sea
+    const gullMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', side: THREE.DoubleSide });
+    const gullWingGeo = new THREE.BoxGeometry(0.52, 0.04, 0.16);
+    const seagullConfigs: Array<{
+      group: THREE.Group;
+      leftWing: THREE.Mesh;
+      rightWing: THREE.Mesh;
+      radius: number;
+      height: number;
+      speed: number;
+      phase: number;
+    }> = [];
+    for (let i = 0; i < 6; i++) {
+      const gull = new THREE.Group();
+      const leftWing = new THREE.Mesh(gullWingGeo, gullMat);
+      leftWing.position.set(-0.24, 0, 0);
+      const rightWing = new THREE.Mesh(gullWingGeo, gullMat);
+      rightWing.position.set(0.24, 0, 0);
+      gull.add(leftWing, rightWing);
+      sceneryGroup.add(gull);
+
+      seagullConfigs.push({
+        group: gull,
+        leftWing,
+        rightWing,
+        radius: 17.5 + (i % 3) * 4.2,
+        height: 9.8 + (i % 3) * 1.4,
+        speed: (i % 2 === 0 ? 1 : -1) * (0.22 + i * 0.02),
+        phase: (i / 6) * Math.PI * 2,
+      });
+    }
+
+    scene.add(sceneryGroup);
 
     // Wooden dice tray floating to bottom-right of island (clickable when canRoll)
     const woodTex = createWoodTexture('#78350F', '#451A03', 1, 31);
@@ -932,9 +1249,15 @@ export function Catan3DView({
       const w = Math.max(container.clientWidth, 1);
       const h = Math.max(container.clientHeight, 1);
       const aspect = w / h;
+      const pScale = aspect < 1.15 ? Math.min(1.36, 1.15 / Math.max(0.64, aspect)) : 1;
       camera.aspect = aspect;
-      camera.fov = aspect < 1 ? Math.min(66, 44 / Math.pow(aspect, 0.55)) : 44;
+      camera.fov = aspect < 1.15 ? Math.min(58, 44 / Math.pow(aspect, 0.62)) : 44;
       camera.updateProjectionMatrix();
+      if (!userOrbited) {
+        camera.position.set(0, 12.8 * pScale, 12.4 * pScale);
+        controls.target.set(0, 0, aspect < 1 ? 0.55 : 0.4);
+        controls.update();
+      }
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -952,8 +1275,52 @@ export function Catan3DView({
       const t = clock.getElapsedTime();
       controls.update();
 
-      // Gentle ocean foam pulse
+      // Gentle ocean foam & concentric wave pulses
       foamRing.scale.setScalar(1 + Math.sin(t * 1.4) * 0.015);
+      waveRing1.scale.setScalar(1 + Math.sin(t * 1.15 + 0.8) * 0.022);
+      waveRing1Mat.opacity = 0.16 + Math.sin(t * 1.15 + 0.8) * 0.06;
+      waveRing2.scale.setScalar(1 + Math.sin(t * 0.9 + 2.1) * 0.025);
+      waveRing2Mat.opacity = 0.12 + Math.sin(t * 0.9 + 2.1) * 0.05;
+
+      // Sailing wooden caravels gliding along mid-sea trade routes & pitching on waves
+      for (const ship of caravelConfigs) {
+        const theta = ship.phase + t * ship.speed;
+        const sx = Math.cos(theta) * ship.radius;
+        const sz = Math.sin(theta) * ship.radius;
+        const vx = -Math.sin(theta) * ship.speed;
+        const vz = Math.cos(theta) * ship.speed;
+        ship.mesh.position.set(sx, -0.17 + Math.sin(t * 1.9 + ship.bobPhase) * 0.055, sz);
+        ship.mesh.rotation.y = Math.atan2(vx, vz);
+        ship.mesh.rotation.x = Math.sin(t * 1.6 + ship.bobPhase) * 0.055;
+        ship.mesh.rotation.z = Math.cos(t * 1.3 + ship.bobPhase) * 0.07;
+      }
+
+      // Coastal lighthouse golden light beam sweeping continuously
+      lighthouseBeam.rotation.y = t * 0.55;
+
+      // Fluffy clouds drifting slowly across the azure sky
+      for (const c of cloudConfigs) {
+        const ang = c.angle + t * c.speed;
+        c.mesh.position.set(
+          Math.cos(ang) * c.radius,
+          c.height + Math.sin(t * 0.4 + c.angle) * 0.28,
+          Math.sin(ang) * c.radius
+        );
+      }
+
+      // Circling white seagull V-wings gently flapping high over the archipelago
+      for (const g of seagullConfigs) {
+        const ang = g.phase + t * g.speed;
+        const gx = Math.cos(ang) * g.radius;
+        const gz = Math.sin(ang) * g.radius;
+        const vx = -Math.sin(ang) * g.speed;
+        const vz = Math.cos(ang) * g.speed;
+        g.group.position.set(gx, g.height + Math.sin(t * 1.4 + g.phase) * 0.45, gz);
+        g.group.rotation.y = Math.atan2(vx, vz);
+        const flap = 0.34 + Math.sin(t * 5.8 + g.phase * 3) * 0.32;
+        g.leftWing.rotation.z = flap;
+        g.rightWing.rotation.z = -flap;
+      }
 
       // Pulse interactive beacons
       for (const b of interactiveMeshesRef.current) {
@@ -1060,6 +1427,7 @@ export function Catan3DView({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      controls.removeEventListener('start', onStartOrbit);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -1353,8 +1721,11 @@ export function Catan3DView({
 
   const resetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 12.8, 12.4);
-    controlsRef.current.target.set(0, 0, 0.4);
+    const el = mountRef.current;
+    const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 10;
+    const pScale = aspect < 1.15 ? Math.min(1.36, 1.15 / Math.max(0.64, aspect)) : 1;
+    cameraRef.current.position.set(0, 12.8 * pScale, 12.4 * pScale);
+    controlsRef.current.target.set(0, 0, aspect < 1 ? 0.55 : 0.4);
     controlsRef.current.update();
   };
 
@@ -1419,7 +1790,7 @@ export function Catan3DView({
             return (
               <div
                 key={p.seatIndex}
-                className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 backdrop-blur-md transition-all ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-xl border px-2 py-1 sm:px-2.5 sm:py-1.5 backdrop-blur-md transition-all ${
                   active
                     ? 'border-amber-400/80 bg-slate-900/92 shadow-[0_0_14px_rgba(245,158,11,0.3)]'
                     : 'border-white/10 bg-slate-950/75'

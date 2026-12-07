@@ -34,6 +34,75 @@ import {
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createCobbleTexture,
+  createSkyDomeMesh,
+  createTableUnderframe,
+} from '../sceneryBuilders';
+
+function createTelemetryScreenTexture(accentHex: string, seed: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#041220';
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Grid overlay
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= 256; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 128);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 128; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+
+  // Mini sonar ring on left
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 2;
+  for (const r of [16, 32, 46]) {
+    ctx.beginPath();
+    ctx.arc(64, 64, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  ctx.lineTo(64 + Math.cos(seed) * 44, 64 + Math.sin(seed) * 44);
+  ctx.stroke();
+
+  // Telemetry waveform & status bars on right
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 128; x <= 244; x += 6) {
+    const wy = 42 + Math.sin(x * 0.09 + seed) * 16 + Math.cos(x * 0.21) * 6;
+    if (x === 128) ctx.moveTo(x, wy);
+    else ctx.lineTo(x, wy);
+  }
+  ctx.stroke();
+
+  for (let i = 0; i < 5; i++) {
+    const w = 36 + ((seed * 17 + i * 29) % 66);
+    ctx.fillStyle = i % 2 === 0 ? accentHex : '#38BDF8';
+    ctx.fillRect(130, 74 + i * 9, w, 5);
+  }
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, 252, 124);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as const;
 const BOARD_DIM = 10;
@@ -450,10 +519,10 @@ function Battleship3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#091322');
-    scene.fog = new THREE.Fog('#091322', 22, 46);
+    scene.background = new THREE.Color('#071728');
+    scene.fog = new THREE.Fog('#071728', 30, 76);
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 185);
     const defaultCam = new THREE.Vector3(0, 11.4, 9.6);
     camera.position.set(0.6, 13.0, 11.2);
 
@@ -499,6 +568,342 @@ function Battleship3DCanvas({
     const sonarGlow = new THREE.PointLight('#38BDF8', 0.9, 18);
     sonarGlow.position.set(RIGHT_CENTER_X, 3.2, 0);
     scene.add(sonarGlow);
+
+    // =========================================================================
+    // Naval CIC Command Bridge (Trung Tâm Chỉ Huy Chiến Hạm)
+    // =========================================================================
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Dark stormy naval ocean horizon sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#040B16', '#0A1D33', '#133452', 110));
+
+    const DECK_FLOOR_Y = -2.15;
+    const OCEAN_Y = -3.4;
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.44,
+      metalness: 0.68,
+    });
+    const darkSteelMat = new THREE.MeshStandardMaterial({
+      color: '#0F172A',
+      roughness: 0.5,
+      metalness: 0.72,
+    });
+    const cyanGlowMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
+    const amberGlowMat = new THREE.MeshBasicMaterial({ color: '#F59E0B' });
+
+    // Heavy Armored Steel CIC Pedestal underneath consoleDeck (bottom Y = -0.43 -> floor Y = -2.15)
+    const cicPedestal = createTableUnderframe({
+      width: 15.2,
+      depth: 7.8,
+      topY: -0.43,
+      floorY: DECK_FLOOR_Y,
+      mat: steelMat,
+      style: 'steel-cic',
+    });
+    sceneryGroup.add(cicPedestal);
+
+    // Glowing cyan trim strips on pedestal front & back
+    for (const pz of [-2.46, 2.46]) {
+      const pedStrip = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.06, 0.06), cyanGlowMat);
+      pedStrip.position.set(0, -1.05, pz);
+      sceneryGroup.add(pedStrip);
+    }
+
+    // Octagonal Armored Steel Bridge Deck (r = 16.5 at Y = -2.15)
+    const deckPlateTex = createCobbleTexture('#1E293B', '#0F172A', 6);
+    const bridgeDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(16.5, 17.2, 0.36, 8),
+      new THREE.MeshStandardMaterial({
+        map: deckPlateTex,
+        roughness: 0.52,
+        metalness: 0.56,
+      })
+    );
+    bridgeDeck.position.y = DECK_FLOOR_Y - 0.18;
+    bridgeDeck.receiveShadow = true;
+    sceneryGroup.add(bridgeDeck);
+
+    // Glowing cyan tactical octagonal floor strips & radial walkway guides
+    const octStripGeo = new THREE.RingGeometry(13.85, 14.08, 8);
+    octStripGeo.rotateX(-Math.PI / 2);
+    const octStrip = new THREE.Mesh(octStripGeo, cyanGlowMat);
+    octStrip.position.y = DECK_FLOOR_Y + 0.015;
+    octStrip.rotation.y = Math.PI / 8;
+    sceneryGroup.add(octStrip);
+
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const radialBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.4), cyanGlowMat);
+      radialBar.position.set(Math.sin(ang) * 10.6, DECK_FLOOR_Y + 0.015, Math.cos(ang) * 10.6);
+      radialBar.rotation.y = ang;
+      sceneryGroup.add(radialBar);
+    }
+
+    // Low perimeter steel deck guardrails (height = 0.85, strictly below console bottom Y = -0.43)
+    const railR = 15.85;
+    const octVerts: THREE.Vector3[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      octVerts.push(new THREE.Vector3(Math.sin(a) * railR, DECK_FLOOR_Y, Math.cos(a) * railR));
+    }
+    const postGeo = new THREE.CylinderGeometry(0.06, 0.075, 0.85, 8);
+    for (let i = 0; i < 8; i++) {
+      const p1 = octVerts[i];
+      const p2 = octVerts[(i + 1) % 8];
+      const post = new THREE.Mesh(postGeo, steelMat);
+      post.position.set(p1.x, DECK_FLOOR_Y + 0.425, p1.z);
+      sceneryGroup.add(post);
+
+      const mid = p1.clone().add(p2).multiplyScalar(0.5);
+      const span = p1.distanceTo(p2);
+      const yaw = Math.atan2(p2.x - p1.x, p2.z - p1.z);
+      for (const ry of [0.42, 0.82]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, span), steelMat);
+        rail.position.set(mid.x, DECK_FLOOR_Y + ry, mid.z);
+        rail.rotation.y = yaw;
+        sceneryGroup.add(rail);
+      }
+    }
+
+    // Surrounding dark stormy open ocean (r = 58 at Y = -3.4)
+    const openOcean = new THREE.Mesh(
+      new THREE.CircleGeometry(58, 64),
+      new THREE.MeshStandardMaterial({
+        color: '#06192C',
+        roughness: 0.24,
+        metalness: 0.65,
+      })
+    );
+    openOcean.rotation.x = -Math.PI / 2;
+    openOcean.position.y = OCEAN_Y;
+    sceneryGroup.add(openOcean);
+
+    // Console back-left props: Brass Naval Binoculars & Tactical Headset at (-7.35, 0.08, -3.55)
+    const brassPropMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.28,
+      metalness: 0.82,
+    });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.65 });
+    const binoGrp = new THREE.Group();
+    for (const bx of [-0.11, 0.11]) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.092, 0.42, 14), rubberMat);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(bx, 0.095, 0);
+      const rimFront = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.015, 8, 14), brassPropMat);
+      rimFront.position.set(bx, 0.095, 0.21);
+      const rimBack = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 8, 14), brassPropMat);
+      rimBack.position.set(bx, 0.095, -0.21);
+      binoGrp.add(barrel, rimFront, rimBack);
+    }
+    const binoBridge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.14), brassPropMat);
+    binoBridge.position.set(0, 0.1, 0);
+    binoGrp.add(binoBridge);
+    binoGrp.position.set(-7.35, 0.08, -3.55);
+    binoGrp.rotation.y = 0.48;
+    sceneryGroup.add(binoGrp);
+
+    const headsetGrp = new THREE.Group();
+    const headband = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.028, 8, 20, Math.PI),
+      rubberMat
+    );
+    headband.rotation.x = Math.PI / 2;
+    headband.position.y = 0.06;
+    for (const sx of [-0.21, 0.21]) {
+      const earcup = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.075, 16), rubberMat);
+      earcup.rotation.z = Math.PI / 2;
+      earcup.position.set(sx, 0.085, 0.02);
+      const earRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 6, 16), cyanGlowMat);
+      earRing.rotation.y = Math.PI / 2;
+      earRing.position.set(sx + (sx > 0 ? 0.04 : -0.04), 0.085, 0.02);
+      headsetGrp.add(earcup, earRing);
+    }
+    const micBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 6), steelMat);
+    micBoom.rotation.x = Math.PI / 2;
+    micBoom.rotation.z = 0.32;
+    micBoom.position.set(-0.15, 0.06, 0.16);
+    headsetGrp.add(headband, micBoom);
+    headsetGrp.position.set(-6.52, 0.08, -3.62);
+    headsetGrp.rotation.y = -0.35;
+    sceneryGroup.add(headsetGrp);
+
+    // Outer Naval Bridge & Fleet Horizon (r = 27..42, strictly outside maxDistance = 24, castShadow = false)
+    // Angled steel bridge window pillars & armored perimeter bulkhead sill
+    const bridgeR = 27.6;
+    const pillarAngles = [-2.68, -2.18, -1.62, -1.02, 1.02, 1.62, 2.18, 2.68];
+    for (const ang of pillarAngles) {
+      const pGrp = new THREE.Group();
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.2, 1.15), darkSteelMat);
+      strut.position.y = 4.9;
+      strut.rotation.x = -0.14; // Outward canted warship bridge window mullion
+      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.14, 9.4, 0.12), cyanGlowMat);
+      accent.position.set(0, 4.9, 0.56);
+      accent.rotation.x = -0.14;
+      pGrp.add(strut, accent);
+      pGrp.position.set(Math.sin(ang) * bridgeR, DECK_FLOOR_Y, Math.cos(ang) * bridgeR);
+      pGrp.lookAt(0, DECK_FLOOR_Y, 0);
+      sceneryGroup.add(pGrp);
+    }
+
+    // Forward Bridge Arch Beam supporting the rotating 3D radar dish at (0, 7.5, -28)
+    const forwardArch = new THREE.Mesh(new THREE.BoxGeometry(28.5, 1.15, 1.45), darkSteelMat);
+    forwardArch.position.set(0, 6.75, -28.0);
+    sceneryGroup.add(forwardArch);
+
+    const archGlowStrip = new THREE.Mesh(new THREE.BoxGeometry(26.0, 0.12, 0.12), cyanGlowMat);
+    archGlowStrip.position.set(0, 6.18, -27.25);
+    sceneryGroup.add(archGlowStrip);
+
+    // Rotating 3D Naval Radar Dish perched atop the forward bridge arch at (0, 7.5, -28)
+    const radarTower = new THREE.Group();
+    radarTower.position.set(0, 7.5, -28.0);
+    const radarPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.82, 1.4, 12), steelMat);
+    radarPedestal.position.y = 0.5;
+    radarTower.add(radarPedestal);
+
+    const radarRotor = new THREE.Group();
+    radarRotor.position.y = 1.45;
+    const dishHub = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.65, 12), darkSteelMat);
+    radarRotor.add(dishHub);
+
+    // Wide parabolic/bar naval search radar reflector array
+    const radarBar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.95, 0.28), steelMat);
+    radarBar.position.set(0, 0.22, 0);
+    const radarRimTop = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.14, 0.48), cyanGlowMat);
+    radarRimTop.position.set(0, 0.72, 0.08);
+    const radarRimBot = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.14, 0.48), cyanGlowMat);
+    radarRimBot.position.set(0, -0.28, 0.08);
+    const feedHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.25, 10), steelMat);
+    feedHorn.rotation.x = Math.PI / 2;
+    feedHorn.position.set(0, 0.22, 0.72);
+    const beaconTip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 10, 8),
+      new THREE.MeshBasicMaterial({ color: '#EF4444' })
+    );
+    beaconTip.position.set(0, 1.08, 0);
+    radarRotor.add(radarBar, radarRimTop, radarRimBot, feedHorn, beaconTip);
+    radarTower.add(radarRotor);
+    sceneryGroup.add(radarTower);
+
+    // Glowing cyan/amber tactical telemetry console banks with blinking LEDs (r = 27.0)
+    const blinkingLeds: Array<{ mat: THREE.MeshBasicMaterial; phase: number; onHex: string }> = [];
+    const consoleAngles = [-2.42, -1.32, 1.32, 2.42, -0.58, 0.58];
+    consoleAngles.forEach((ang, idx) => {
+      const cGrp = new THREE.Group();
+      const accentHex = idx % 2 === 0 ? '#38BDF8' : '#F59E0B';
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 1.55), darkSteelMat);
+      desk.position.y = 1.1;
+      const screenHood = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.0, 0.45), steelMat);
+      screenHood.position.set(0, 2.95, -0.22);
+      screenHood.rotation.x = 0.16;
+
+      const screenTex = createTelemetryScreenTexture(accentHex, idx * 1.3 + 0.5);
+      const screenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.75, 1.65),
+        new THREE.MeshBasicMaterial({ map: screenTex })
+      );
+      screenMesh.position.set(0, 2.95, 0.04);
+      screenMesh.rotation.x = 0.16;
+      cGrp.add(desk, screenHood, screenMesh);
+
+      // 4 blinking tactical LED status indicators along console lip
+      for (let k = 0; k < 4; k++) {
+        const onHex = k % 2 === 0 ? '#38BDF8' : '#F59E0B';
+        const ledMat = new THREE.MeshBasicMaterial({ color: onHex });
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.12), ledMat);
+        led.position.set(-1.65 + k * 1.1, 2.22, 0.72);
+        cGrp.add(led);
+        blinkingLeds.push({ mat: ledMat, phase: idx * 1.7 + k * 1.1, onHex });
+      }
+
+      const r = 27.0;
+      cGrp.position.set(Math.sin(ang) * r, DECK_FLOOR_Y, Math.cos(ang) * r);
+      cGrp.lookAt(0, DECK_FLOOR_Y, 0);
+      sceneryGroup.add(cGrp);
+    });
+
+    // 3 Distant Grey Allied Destroyer Silhouettes on the Ocean Horizon (r = 32..38) with sweeping searchlights
+    const destroyerHullMat = new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.62,
+      metalness: 0.38,
+    });
+    const destroyerSuperMat = new THREE.MeshStandardMaterial({
+      color: '#64748B',
+      roughness: 0.58,
+      metalness: 0.32,
+    });
+    const searchlightMat = new THREE.MeshBasicMaterial({
+      color: '#BAE6FD',
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const searchlightPivots: Array<{ pivot: THREE.Group; baseYaw: number; phase: number }> = [];
+
+    const buildDestroyerSilhouette = (phase: number): THREE.Group => {
+      const dGrp = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.35, 2.3), destroyerHullMat);
+      hull.position.y = 0.62;
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.2, 4), destroyerHullMat);
+      bow.rotation.y = Math.PI / 4;
+      bow.rotation.z = -Math.PI / 2;
+      bow.scale.set(1, 0.68, 0.82);
+      bow.position.set(7.2, 0.72, 0);
+
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.1, 1.65), destroyerSuperMat);
+      bridge.position.set(0.8, 2.15, 0);
+      const funnel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.85, 1.1), destroyerHullMat);
+      funnel.position.set(-2.2, 2.1, 0);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 3.6, 8), destroyerSuperMat);
+      mast.position.set(1.2, 4.4, 0);
+      const crossYard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.9), destroyerSuperMat);
+      crossYard.position.set(1.2, 5.2, 0);
+
+      // Port (red) and Starboard (green) naval navigation lights
+      const navPort = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#EF4444' })
+      );
+      navPort.position.set(1.5, 3.05, -0.92);
+      const navStbd = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#22C55E' })
+      );
+      navStbd.position.set(1.5, 3.05, 0.92);
+      const mastLight = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), amberGlowMat);
+      mastLight.position.set(1.2, 6.25, 0);
+
+      // Sweeping searchlight beam pivot
+      const slPivot = new THREE.Group();
+      slPivot.position.set(2.2, 3.1, 0);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 15.5, 16, 1, true), searchlightMat);
+      cone.rotation.z = -Math.PI / 2;
+      cone.rotation.x = 0.12;
+      cone.position.set(7.75, 0.9, 0);
+      slPivot.add(cone);
+      searchlightPivots.push({ pivot: slPivot, baseYaw: 0, phase });
+
+      dGrp.add(hull, bow, bridge, funnel, mast, crossYard, navPort, navStbd, mastLight, slPivot);
+      return dGrp;
+    };
+
+    const destroyerSpecs: Array<[number, number, number]> = [
+      [-23.5, -26.5, 0.42],
+      [25.5, -24.5, Math.PI - 0.52],
+      [2.5, 35.5, 0.18],
+    ];
+    destroyerSpecs.forEach(([dx, dz, rotY], idx) => {
+      const ship = buildDestroyerSilhouette(idx * 2.1);
+      ship.position.set(dx, OCEAN_Y, dz);
+      ship.rotation.y = rotY;
+      sceneryGroup.add(ship);
+    });
 
     // Command table wooden mahogany/steel console deck
     const deckTex = createWoodTexture('#1A2332', '#0D131D', 2, 31);
@@ -804,6 +1209,17 @@ function Battleship3DCanvas({
       const tSec = now * 0.001;
       leftWater.position.y = WATER_Y + Math.sin(tSec * 1.4) * 0.007;
       rightWater.position.y = WATER_Y + Math.cos(tSec * 1.4) * 0.007;
+
+      // Rotating 3D naval radar dish, open ocean swell, blinking telemetry LEDs & destroyer searchlights
+      radarRotor.rotation.y = tSec * 1.15;
+      openOcean.position.y = OCEAN_Y + Math.sin(tSec * 0.75) * 0.08;
+      for (const sl of searchlightPivots) {
+        sl.pivot.rotation.y = sl.baseYaw + Math.sin(tSec * 0.62 + sl.phase) * 0.55;
+      }
+      for (const led of blinkingLeds) {
+        const on = Math.sin(tSec * 3.6 + led.phase) > -0.15;
+        led.mat.color.set(on ? led.onHex : '#0F172A');
+      }
 
       // Reticle pulse
       if (reticle.visible) {

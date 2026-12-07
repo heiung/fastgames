@@ -38,6 +38,15 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createFlutedMarbleColumn,
+  createJewelPedestal,
+  createMarbleCheckerTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createStandingCandelabra,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -596,10 +605,10 @@ export function Splendor3DView({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B1220');
-    scene.fog = new THREE.Fog('#0B1220', 22, 42);
+    scene.background = new THREE.Color('#160F28');
+    scene.fog = new THREE.Fog('#160F28', 25, 62);
 
-    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 165);
     camera.position.set(0, 9.8, 10.6);
     cameraRef.current = camera;
 
@@ -640,10 +649,20 @@ export function Splendor3DView({
     // Static Royal Mahogany Table + Velvet Felt Surface
     const woodTex = createWoodTexture('#451A03', '#271002', 2, 77);
     const feltTex = createFeltTexture('#14253D', '#0B1628', 2);
+    const woodMat = new THREE.MeshStandardMaterial({
+      map: woodTex,
+      roughness: 0.45,
+      metalness: 0.12,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#D4AF37',
+      roughness: 0.28,
+      metalness: 0.82,
+    });
 
     const tableBase = new THREE.Mesh(
       new THREE.CylinderGeometry(7.9, 8.2, 0.72, 48),
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.45, metalness: 0.12 })
+      woodMat
     );
     tableBase.position.y = -0.36;
     tableBase.receiveShadow = true;
@@ -674,6 +693,276 @@ export function Splendor3DView({
     centerRing.rotation.x = -Math.PI / 2;
     centerRing.position.y = 0.045;
     scene.add(centerRing);
+
+    // -------------------------------------------------------------------------
+    // Renaissance Royal Gem-Merchant Guild Hall (Đại Sảnh Thương Hội Đá Quý)
+    // Strictly isolated inside `sceneryGroup` (never raycasted; disposed with scene)
+    // -------------------------------------------------------------------------
+    const sceneryGroup = new THREE.Group();
+    const FLOOR_Y = -2.55;
+
+    // Opulent royal twilight vault dome
+    sceneryGroup.add(createSkyDomeMesh('#0D081D', '#1F143B', '#341E52', 84));
+
+    // Sculpted gilded walnut pedestal base supporting the round jewel table
+    const pedestal = createTableUnderframe({
+      width: 13.5,
+      depth: 13.5,
+      topY: -0.72,
+      floorY: FLOOR_Y,
+      mat: woodMat,
+      style: 'pedestal',
+    });
+    const pedUpperCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.11, 10, 32),
+      goldMat
+    );
+    pedUpperCollar.rotation.x = Math.PI / 2;
+    pedUpperCollar.position.y = -0.84;
+    const pedFootRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.85, 0.14, 10, 36),
+      goldMat
+    );
+    pedFootRing.rotation.x = Math.PI / 2;
+    pedFootRing.position.y = FLOOR_Y + 0.14;
+    pedestal.add(pedUpperCollar, pedFootRing);
+    sceneryGroup.add(pedestal);
+
+    // Inlaid Cream & Imperial-Purple Marble Floor (r = 34 at Y = -2.55)
+    const marbleTex = createMarbleCheckerTexture('#E8DFD1', '#2B1F42', '#D4AF37', 8);
+    const guildFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(34, 34, 0.2, 64),
+      new THREE.MeshStandardMaterial({
+        map: marbleTex,
+        roughness: 0.34,
+        metalness: 0.08,
+      })
+    );
+    guildFloor.position.y = FLOOR_Y - 0.1;
+    guildFloor.receiveShadow = true;
+    sceneryGroup.add(guildFloor);
+
+    // Ornate inlaid brass floor border rings framing the dais and colonnade
+    for (const [innerR, outerR] of [
+      [10.8, 11.15],
+      [21.6, 22.0],
+    ]) {
+      const brassInlay = new THREE.Mesh(
+        new THREE.RingGeometry(innerR, outerR, 64),
+        goldMat
+      );
+      brassInlay.rotation.x = -Math.PI / 2;
+      brassInlay.position.y = FLOOR_Y + 0.015;
+      sceneryGroup.add(brassInlay);
+    }
+
+    // 4 Royal velvet guild stools around r = 9.4
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      const stool = createSeatProp('velvet-stool', '#581C87');
+      stool.position.set(Math.sin(ang) * 9.4, FLOOR_Y, Math.cos(ang) * 9.4);
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 8, 20), goldMat);
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = 0.68;
+      stool.add(trim);
+      sceneryGroup.add(stool);
+    }
+
+    // Outer Renaissance Guild Hall (r = 22..30, strictly outside maxDistance + 2.5 = 21.5)
+    const colRadius = 25.0;
+    const colHeight = 9.6;
+    const colCount = 8;
+    const friezeStoneMat = new THREE.MeshStandardMaterial({ color: '#DCD4C6', roughness: 0.48 });
+    const galleryWallMat = new THREE.MeshStandardMaterial({ color: '#201536', roughness: 0.78 });
+    const stainedGlassMats = [
+      new THREE.MeshStandardMaterial({
+        color: '#6366F1',
+        emissive: '#4338CA',
+        emissiveIntensity: 0.65,
+        roughness: 0.22,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: '#A855F7',
+        emissive: '#7E22CE',
+        emissiveIntensity: 0.6,
+        roughness: 0.22,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: '#F59E0B',
+        emissive: '#B45309',
+        emissiveIntensity: 0.65,
+        roughness: 0.22,
+      }),
+    ];
+    const crimsonVelvetMat = new THREE.MeshStandardMaterial({
+      color: '#7F1D1D',
+      roughness: 0.82,
+      side: THREE.DoubleSide,
+    });
+    const royalPurpleVelvetMat = new THREE.MeshStandardMaterial({
+      color: '#4C1D95',
+      roughness: 0.82,
+      side: THREE.DoubleSide,
+    });
+
+    // 8 Fluted Marble Columns + Golden Frieze Arches + Royal Tapestry Banners
+    const spanLen = 2 * colRadius * Math.sin(Math.PI / colCount);
+    const archRad = spanLen * 0.44;
+    for (let i = 0; i < colCount; i++) {
+      const ang = (i / colCount) * Math.PI * 2;
+      const col = createFlutedMarbleColumn(colHeight);
+      col.position.set(Math.sin(ang) * colRadius, FLOOR_Y, Math.cos(ang) * colRadius);
+      sceneryGroup.add(col);
+
+      // Mid-angle between column i and column i+1
+      const midAng = ((i + 0.5) / colCount) * Math.PI * 2;
+      const chordRadius = colRadius * Math.cos(Math.PI / colCount);
+
+      // Golden frieze arch spanning between adjacent columns
+      const archGroup = new THREE.Group();
+      archGroup.position.set(
+        Math.sin(midAng) * chordRadius,
+        FLOOR_Y + colHeight - 0.9,
+        Math.cos(midAng) * chordRadius
+      );
+      archGroup.rotation.y = midAng + Math.PI;
+
+      const archRing = new THREE.Mesh(
+        new THREE.TorusGeometry(archRad * 0.5, 0.22, 10, 24, Math.PI),
+        goldMat
+      );
+      archRing.position.y = -0.35;
+      archGroup.add(archRing);
+
+      // Upper marble & gold entablature beam linking column capitals
+      const entablature = new THREE.Mesh(
+        new THREE.BoxGeometry(spanLen + 0.8, 0.95, 1.35),
+        friezeStoneMat
+      );
+      entablature.position.y = 1.25;
+      const goldMold = new THREE.Mesh(
+        new THREE.BoxGeometry(spanLen + 0.9, 0.22, 1.48),
+        goldMat
+      );
+      goldMold.position.y = 0.72;
+      const goldCornice = new THREE.Mesh(
+        new THREE.BoxGeometry(spanLen + 1.0, 0.26, 1.62),
+        goldMat
+      );
+      goldCornice.position.y = 1.78;
+      archGroup.add(entablature, goldMold, goldCornice);
+      sceneryGroup.add(archGroup);
+
+      // Outer Renaissance hall wall panel + arched stained-glass clerestory window (r = 28.8)
+      const wallGroup = new THREE.Group();
+      wallGroup.position.set(
+        Math.sin(midAng) * 28.8,
+        FLOOR_Y,
+        Math.cos(midAng) * 28.8
+      );
+      wallGroup.rotation.y = midAng + Math.PI;
+      const wallSpan = 2 * 28.8 * Math.tan(Math.PI / colCount) + 0.4;
+      const wallPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(wallSpan, colHeight + 3.0, 0.9),
+        galleryWallMat
+      );
+      wallPanel.position.y = (colHeight + 3.0) / 2;
+      wallGroup.add(wallPanel);
+
+      // Stained-glass lancet window glowing in jewel twilight
+      const glassMat = stainedGlassMats[i % stainedGlassMats.length];
+      const windowBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.6, 0.2), glassMat);
+      windowBody.position.set(0, 5.4, 0.48);
+      const windowArch = new THREE.Mesh(
+        new THREE.CircleGeometry(1.6, 18, 0, Math.PI),
+        glassMat
+      );
+      windowArch.position.set(0, 7.7, 0.59);
+      const windowMullionV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.2, 0.24), goldMat);
+      windowMullionV.position.set(0, 6.2, 0.52);
+      const windowMullionH = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.24), goldMat);
+      windowMullionH.position.set(0, 5.8, 0.52);
+      wallGroup.add(windowBody, windowArch, windowMullionV, windowMullionH);
+      sceneryGroup.add(wallGroup);
+
+      // Crimson / Imperial-Purple Royal Tapestry Banner hanging between columns (r = 26.8)
+      const bannerGroup = new THREE.Group();
+      bannerGroup.position.set(
+        Math.sin(midAng) * 26.8,
+        FLOOR_Y + 5.8,
+        Math.cos(midAng) * 26.8
+      );
+      bannerGroup.rotation.y = midAng + Math.PI;
+
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.8, 10), goldMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.y = 2.65;
+      const drapeMat = i % 2 === 0 ? crimsonVelvetMat : royalPurpleVelvetMat;
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(3.1, 5.1, 0.1), drapeMat);
+      const pointTip = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.2, 4), drapeMat);
+      pointTip.rotation.y = Math.PI / 4;
+      pointTip.rotation.x = Math.PI;
+      pointTip.scale.set(1.4, 1, 0.08);
+      pointTip.position.y = -3.15;
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), goldMat);
+      crest.scale.set(1, 1.3, 0.18);
+      crest.position.set(0, 0.4, 0.08);
+      const trimTop = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.13), goldMat);
+      trimTop.position.y = 2.45;
+      const trimBot = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.13), goldMat);
+      trimBot.position.y = -2.45;
+      bannerGroup.add(rod, cloth, pointTip, crest, trimTop, trimBot);
+      sceneryGroup.add(bannerGroup);
+    }
+
+    // 4 Standing Golden Candelabras (r = 22.8, diagonal angles) with animated candle flames
+    const candleFlames: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const { group: candGroup, flames } = createStandingCandelabra();
+      candGroup.position.set(Math.sin(ang) * 22.8, FLOOR_Y, Math.cos(ang) * 22.8);
+      candGroup.rotation.y = ang + Math.PI;
+      candGroup.scale.setScalar(1.25);
+      sceneryGroup.add(candGroup);
+      candleFlames.push(...flames);
+    }
+
+    // 4 Illuminated Jewel Display Pedestals (Ruby, Sapphire, Emerald, Diamond) at r = 22.6
+    const pedestalGems: THREE.Mesh[] = [];
+    const displayGemHexes = ['#EF4444', '#3B82F6', '#10B981', '#E2E8F0'];
+    const vitrineMat = new THREE.MeshStandardMaterial({
+      color: '#E0E7FF',
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.08,
+      metalness: 0.2,
+    });
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      const { group: pedGroup, gem } = createJewelPedestal(displayGemHexes[i]);
+      pedGroup.position.set(Math.sin(ang) * 22.6, FLOOR_Y, Math.cos(ang) * 22.6);
+      pedGroup.rotation.y = ang + Math.PI;
+      pedGroup.scale.setScalar(1.2);
+
+      // Museum glass vitrine bell dome & gilded collar around the oversized jewel
+      const vitrineRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.05, 8, 20), goldMat);
+      vitrineRim.rotation.x = Math.PI / 2;
+      vitrineRim.position.y = 2.68;
+      const vitrineGlass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.66, 0.66, 1.55, 16, 1, true),
+        vitrineMat
+      );
+      vitrineGlass.position.y = 3.45;
+      const vitrineTop = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.04, 8, 20), goldMat);
+      vitrineTop.rotation.x = Math.PI / 2;
+      vitrineTop.position.y = 4.22;
+      pedGroup.add(vitrineRim, vitrineGlass, vitrineTop);
+
+      sceneryGroup.add(pedGroup);
+      pedestalGems.push(gem);
+    }
+
+    scene.add(sceneryGroup);
 
     const dynamicGroup = new THREE.Group();
     scene.add(dynamicGroup);
@@ -785,6 +1074,18 @@ export function Splendor3DView({
             halo.scale.set(pulse, pulse, 1);
           }
         }
+      }
+
+      // Subtle guild hall ambiance: flickering candelabra flames & slowly rotating display gems
+      for (let i = 0; i < candleFlames.length; i++) {
+        const f = candleFlames[i];
+        const flicker = 0.88 + Math.sin(t * 7.5 + i * 1.9) * 0.14 + Math.cos(t * 13.0 + i) * 0.06;
+        f.scale.set(0.92 + Math.sin(t * 9 + i) * 0.08, flicker, 0.92 + Math.cos(t * 8 + i) * 0.08);
+      }
+      for (let i = 0; i < pedestalGems.length; i++) {
+        const g = pedestalGems[i];
+        g.rotation.y = t * 0.72 + i * 1.57;
+        g.position.y = 3.35 + Math.sin(t * 1.9 + i * 1.2) * 0.09;
       }
 
       renderer.render(scene, camera);

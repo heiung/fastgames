@@ -4,6 +4,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
 import { Compass } from 'lucide-react';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createBankersLamp,
+  createBookshelfWall,
+  createChessClock,
+  createOrientalRugTexture,
+  createParquetTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createStoneHearth,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 
 export interface Chess3DCanvasProps {
   fen: string;
@@ -357,13 +368,14 @@ export function Chess3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#1B130E');
+    scene.fog = new THREE.Fog('#1B130E', 24, 58);
 
     const camera = new THREE.PerspectiveCamera(
       40,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      80
+      160
     );
     const defaultPos = new THREE.Vector3(0, 10.6, flipped ? -9.8 : 9.8);
     const introStartPos = new THREE.Vector3(0.9, 12.2, flipped ? -11.2 : 11.2);
@@ -409,6 +421,236 @@ export function Chess3DCanvas({
     const rimLight = new THREE.DirectionalLight('#CBD5E1', 0.65);
     rimLight.position.set(-8, 10, flipped ? 8 : -8);
     scene.add(rimLight);
+
+    // =========================================================================
+    // Grand European Classical Library Environment (Thư Viện Hoàng Gia Châu Âu)
+    // =========================================================================
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Warm candlelit library sky dome (disposed cleanly with scene)
+    sceneryGroup.add(createSkyDomeMesh('#120B08', '#241710', '#3A2417', 74));
+
+    const FLOOR_Y = -2.45;
+
+    // Herringbone oak parquet floor & crimson/gold Persian circular rug
+    const parquetTex = createParquetTexture('#5E361E', '#361C0E', 10);
+    const floorMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(32, 56),
+      new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.62, metalness: 0.05 })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = FLOOR_Y;
+    floorMesh.receiveShadow = true;
+    sceneryGroup.add(floorMesh);
+
+    const rugTex = createOrientalRugTexture('#7F1D1D', '#D97706', '#1E293B');
+    const rugMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(9.5, 56),
+      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.9, metalness: 0.02 })
+    );
+    rugMesh.rotation.x = -Math.PI / 2;
+    rugMesh.position.y = -2.42;
+    rugMesh.receiveShadow = true;
+    sceneryGroup.add(rugMesh);
+
+    // Carved mahogany tournament table (top flush with board bottom Y = -0.23)
+    const mahoganyTex = createWoodTexture('#4A2011', '#230D06', 2, 109);
+    const mahoganyMat = new THREE.MeshStandardMaterial({
+      map: mahoganyTex,
+      roughness: 0.42,
+      metalness: 0.08,
+    });
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.32, 12.2), mahoganyMat);
+    tableTop.position.y = -0.39;
+    tableTop.receiveShadow = true;
+    sceneryGroup.add(tableTop);
+
+    // Carved stepped apron & subtle gold trim bezel around table edge
+    const tableTrimMat = new THREE.MeshStandardMaterial({
+      color: '#C9962E',
+      roughness: 0.32,
+      metalness: 0.72,
+    });
+    const tableApron = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.24, 11.6), mahoganyMat);
+    tableApron.position.y = -0.64;
+    sceneryGroup.add(tableApron);
+
+    for (const [tx, tz, tw, td] of [
+      [0, -6.12, 12.28, 0.06],
+      [0, 6.12, 12.28, 0.06],
+      [-6.12, 0, 0.06, 12.28],
+      [6.12, 0, 0.06, 12.28],
+    ]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.06, td), tableTrimMat);
+      strip.position.set(tx, -0.26, tz);
+      sceneryGroup.add(strip);
+    }
+
+    const underframe = createTableUnderframe({
+      width: 12.2,
+      depth: 12.2,
+      topY: -0.55,
+      floorY: FLOOR_Y,
+      mat: mahoganyMat,
+      style: 'pedestal',
+    });
+    sceneryGroup.add(underframe);
+
+    // Two tufted leather armchairs facing the board
+    const southChair = createSeatProp('leather-chair', '#5C1A1B');
+    southChair.position.set(0, FLOOR_Y, 6.8);
+    southChair.rotation.y = Math.PI;
+    sceneryGroup.add(southChair);
+
+    const northChair = createSeatProp('leather-chair', '#5C1A1B');
+    northChair.position.set(0, FLOOR_Y, -6.8);
+    northChair.rotation.y = 0;
+    sceneryGroup.add(northChair);
+
+    // Low tabletop props strictly outside board (±4.70)
+    const chessClock = createChessClock();
+    chessClock.position.set(5.35, -0.23, 0);
+    chessClock.rotation.y = -Math.PI / 2;
+    sceneryGroup.add(chessClock);
+
+    const bankersLamp = createBankersLamp();
+    bankersLamp.position.set(-5.35, -0.23, -2.6);
+    bankersLamp.rotation.y = 0.65;
+    sceneryGroup.add(bankersLamp);
+
+    const lampLight = new THREE.PointLight('#FDE68A', 1.15, 11, 1.8);
+    lampLight.position.set(-5.15, 0.42, -2.4);
+    sceneryGroup.add(lampLight);
+
+    // Leather-bound chess treatise resting neatly on corner
+    const treatiseGrp = new THREE.Group();
+    const bookCoverMat = new THREE.MeshStandardMaterial({ color: '#451A1A', roughness: 0.65 });
+    const bookPageMat = new THREE.MeshStandardMaterial({ color: '#F5E9CE', roughness: 0.85 });
+    const bookCover = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 1.32), bookCoverMat);
+    bookCover.position.y = 0.07;
+    const bookPages = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.1, 1.24), bookPageMat);
+    bookPages.position.set(0.03, 0.07, 0);
+    treatiseGrp.add(bookCover, bookPages);
+    treatiseGrp.position.set(5.3, -0.23, -3.55);
+    treatiseGrp.rotation.y = -0.22;
+    sceneryGroup.add(treatiseGrp);
+
+    // Outer Library Perimeter Ring (r = 22..28, strictly outside maxDistance = 19, castShadow = false)
+    const wallBackdrop = new THREE.Mesh(
+      new THREE.CylinderGeometry(27.6, 27.6, 13.6, 48, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: '#2B160C',
+        roughness: 0.78,
+        side: THREE.BackSide,
+      })
+    );
+    wallBackdrop.position.y = FLOOR_Y + 6.8;
+    sceneryGroup.add(wallBackdrop);
+
+    // Upper crown molding & lower wainscoting trim rings
+    const crownRing = new THREE.Mesh(
+      new THREE.TorusGeometry(27.2, 0.28, 8, 48),
+      mahoganyMat
+    );
+    crownRing.rotation.x = Math.PI / 2;
+    crownRing.position.y = FLOOR_Y + 9.2;
+    sceneryGroup.add(crownRing);
+
+    // Stone fireplace hearth at north wall (0, -2.45, -23.5)
+    const { group: hearthGroup, flame: hearthFlame } = createStoneHearth();
+    hearthGroup.position.set(0, FLOOR_Y, -23.5);
+    hearthGroup.rotation.y = 0;
+    sceneryGroup.add(hearthGroup);
+
+    const hearthLight = new THREE.PointLight('#FB923C', 2.1, 20, 1.7);
+    hearthLight.position.set(0, FLOOR_Y + 2.2, -21.8);
+    sceneryGroup.add(hearthLight);
+
+    // 6 tall classical bookshelf walls around perimeter
+    const shelfAngles = [-2.22, -1.28, -0.44, 0.44, 1.28, 2.22];
+    for (const ang of shelfAngles) {
+      const shelf = createBookshelfWall();
+      const r = 24.2;
+      shelf.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
+      shelf.lookAt(0, FLOOR_Y, 0);
+      sceneryGroup.add(shelf);
+    }
+
+    // Warm mullioned tall arched library windows
+    const windowFrameMat = new THREE.MeshStandardMaterial({ color: '#3B1E10', roughness: 0.55 });
+    const windowPaneMat = new THREE.MeshStandardMaterial({
+      color: '#FDE68A',
+      emissive: '#D97706',
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
+    const buildArchedWindow = (): THREE.Group => {
+      const wGrp = new THREE.Group();
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(3.4, 6.2, 0.16), windowPaneMat);
+      pane.position.y = 4.6;
+      const arch = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.7, 1.7, 0.16, 20, 1, false, 0, Math.PI),
+        windowPaneMat
+      );
+      arch.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      arch.position.y = 7.7;
+      wGrp.add(pane, arch);
+
+      // Vertical & horizontal mullions
+      for (const mx of [-1.75, -0.58, 0.58, 1.75]) {
+        const mull = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.28), windowFrameMat);
+        mull.position.set(mx, 4.6, 0.04);
+        wGrp.add(mull);
+      }
+      for (const my of [1.45, 3.5, 5.6, 7.65]) {
+        const trans = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.18, 0.28), windowFrameMat);
+        trans.position.set(0, my, 0.04);
+        wGrp.add(trans);
+      }
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.3, 0.65), windowFrameMat);
+      sill.position.set(0, 1.35, 0.18);
+      wGrp.add(sill);
+      return wGrp;
+    };
+
+    for (const ang of [0, -1.75, 1.75]) {
+      const win = buildArchedWindow();
+      const r = 25.4;
+      win.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
+      win.lookAt(0, FLOOR_Y, 0);
+      sceneryGroup.add(win);
+    }
+
+    // Classical marble bust pedestals in library alcoves
+    const marbleMat = new THREE.MeshStandardMaterial({ color: '#E7E2D8', roughness: 0.36 });
+    const pedDarkMat = new THREE.MeshStandardMaterial({ color: '#3F2718', roughness: 0.48 });
+    const buildBustPedestal = (): THREE.Group => {
+      const pGrp = new THREE.Group();
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 1.3), pedDarkMat);
+      plinth.position.y = 0.175;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 2.5, 16), marbleMat);
+      col.position.y = 1.6;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 1.15), marbleMat);
+      cap.position.y = 2.95;
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 0.68, 14), marbleMat);
+      torso.position.y = 3.42;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.22, 10), marbleMat);
+      neck.position.y = 3.84;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), marbleMat);
+      head.scale.set(0.92, 1.12, 0.96);
+      head.position.y = 4.14;
+      pGrp.add(plinth, col, cap, torso, neck, head);
+      return pGrp;
+    };
+
+    for (const ang of [-2.68, -0.86, 0.86, 2.68]) {
+      const bust = buildBustPedestal();
+      const r = 22.8;
+      bust.position.set(Math.sin(ang) * r, FLOOR_Y, Math.cos(ang) * r);
+      bust.lookAt(0, FLOOR_Y, 0);
+      sceneryGroup.add(bust);
+    }
 
     // Beveled Walnut Frame with Gold Inlay Strip
     const frameWoodTex = createWoodTexture('#4B2613', '#231007', 2, 61);
@@ -628,6 +870,15 @@ export function Chess3DCanvas({
         }
         ripplesRef.current = aliveRipples;
       }
+
+      // Subtle library fireplace flame & warm ember flicker
+      const tSec = now * 0.001;
+      hearthFlame.scale.set(
+        0.95 + Math.cos(tSec * 8.4) * 0.07,
+        0.92 + Math.sin(tSec * 7.2) * 0.16 + Math.cos(tSec * 12.8) * 0.06,
+        0.95 + Math.sin(tSec * 9.1) * 0.06
+      );
+      hearthLight.intensity = 2.05 + Math.sin(tSec * 7.8) * 0.32 + Math.cos(tSec * 13.5) * 0.12;
 
       controls.update();
       renderer.render(scene, camera);

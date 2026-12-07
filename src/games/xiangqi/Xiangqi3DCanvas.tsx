@@ -10,6 +10,15 @@ import {
   type XiangqiPieceType,
 } from '@shared/games/xiangqi';
 import { createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import {
+  createBambooCluster,
+  createCeramicTeaTray,
+  createLotusPatch,
+  createSeatProp,
+  createSkyDomeMesh,
+  createStoneLantern,
+  createTableUnderframe,
+} from '../sceneryBuilders';
 
 export interface Xiangqi3DCanvasProps {
   board: XiangqiBoard;
@@ -291,13 +300,14 @@ export function Xiangqi3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0E1626');
+    scene.background = new THREE.Color('#1B2F38');
+    scene.fog = new THREE.Fog('#1B2F38', 26, 68);
 
     const camera = new THREE.PerspectiveCamera(
       40,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      90
+      175
     );
     const defaultPos = new THREE.Vector3(0, 11.8, flipped ? -9.8 : 9.8);
     const introStartPos = new THREE.Vector3(-0.9, 13.4, flipped ? -11.3 : 11.3);
@@ -351,6 +361,170 @@ export function Xiangqi3DCanvas({
       roughness: 0.42,
       metalness: 0.08,
     });
+
+    // === VIETNAMESE LOTUS POND PAVILION & TEA VERANDA (Thủy Đình Hồ Sen) ===
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+    sceneryGroup.add(createSkyDomeMesh('#0F172A', '#1E3A5F', '#B45309', 80));
+
+    const deckFloorY = -2.42;
+    const pondY = -2.76;
+
+    // Carved Rosewood Scholar Table underneath the Xiangqi board
+    const scholarTop = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.28, 12.6), rosewoodMat);
+    scholarTop.position.y = -0.37;
+    scholarTop.receiveShadow = true;
+    sceneryGroup.add(scholarTop);
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: 11.8,
+        depth: 11.8,
+        topY: -0.51,
+        floorY: deckFloorY,
+        mat: rosewoodMat,
+        style: 'sap-gu',
+      })
+    );
+
+    // Tabletop Celadon Tea Tray + Bronze Đông Sơn Incense Burner (strictly outside X: ±4.67)
+    const celadonTea = createCeramicTeaTray('#A7F3D0', '#047857');
+    celadonTea.position.set(-5.45, -0.23, -1.8);
+    celadonTea.rotation.y = Math.PI / 2;
+    sceneryGroup.add(celadonTea);
+
+    const bronzeMat = new THREE.MeshStandardMaterial({
+      color: '#926728',
+      roughness: 0.35,
+      metalness: 0.72,
+    });
+    const censerGrp = new THREE.Group();
+    const censerBowl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), bronzeMat);
+    censerBowl.scale.set(1, 0.72, 1);
+    censerBowl.position.y = 0.24;
+    const censerLid = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 12), bronzeMat);
+    censerLid.position.y = 0.46;
+    censerGrp.add(censerBowl, censerLid);
+    censerGrp.position.set(5.45, -0.23, 1.8);
+    sceneryGroup.add(censerGrp);
+
+    // Rising delicate incense wisps
+    const smokeMat = new THREE.MeshBasicMaterial({
+      color: '#E2E8F0',
+      transparent: true,
+      opacity: 0.28,
+    });
+    const smokeWisps: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(new THREE.SphereGeometry(0.08 + i * 0.025, 8, 6), smokeMat);
+      w.position.set(5.45, 0.38 + i * 0.32, 1.8);
+      sceneryGroup.add(w);
+      smokeWisps.push(w);
+    }
+
+    // 2 Wooden drum stools on Red & Black player sides
+    for (const sz of [-7.1, 7.1]) {
+      const stool = createSeatProp('velvet-stool', '#7F1D1D');
+      stool.position.set(0, deckFloorY, sz);
+      sceneryGroup.add(stool);
+    }
+
+    // Octagonal Wooden Thủy Đình Deck + low railings (top Y = -1.62, well below board Y = -0.22)
+    const deckWoodMat = new THREE.MeshStandardMaterial({
+      map: createWoodTexture('#5D3118', '#2E1408', 4, 121),
+      roughness: 0.64,
+    });
+    const pavilionDeck = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.2, 0.42, 8), deckWoodMat);
+    pavilionDeck.position.y = deckFloorY - 0.21;
+    pavilionDeck.receiveShadow = true;
+    sceneryGroup.add(pavilionDeck);
+
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.85, 0.26), rosewoodMat);
+      post.position.set(Math.cos(ang) * 10.1, deckFloorY + 0.42, Math.sin(ang) * 10.1);
+      sceneryGroup.add(post);
+    }
+    const lowRail = new THREE.Mesh(new THREE.TorusGeometry(10.1, 0.08, 8, 8), rosewoodMat);
+    lowRail.rotation.x = Math.PI / 2;
+    lowRail.rotation.z = Math.PI / 8;
+    lowRail.position.y = deckFloorY + 0.78;
+    sceneryGroup.add(lowRail);
+
+    // Wide Emerald Lotus Pond (Hồ sen xanh)
+    const pondMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(44, 44, 0.3, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#0D4A4E',
+        roughness: 0.16,
+        metalness: 0.34,
+      })
+    );
+    pondMesh.position.y = pondY - 0.15;
+    sceneryGroup.add(pondMesh);
+
+    // Floating Lotus Patches (low profile, r = 13.5..19.5)
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.2;
+      const rad = 14.0 + (i % 2) * 3.4;
+      const patch = createLotusPatch(41 + i * 17);
+      patch.position.set(Math.cos(ang) * rad, pondY + 0.02, Math.sin(ang) * rad);
+      sceneryGroup.add(patch);
+    }
+
+    // Animated Orange Koi Fish gliding in the pond
+    const koiMat = new THREE.MeshStandardMaterial({
+      color: '#F97316',
+      emissive: '#C2410C',
+      emissiveIntensity: 0.25,
+      roughness: 0.3,
+    });
+    const koiList: Array<{ grp: THREE.Group; radius: number; speed: number; offset: number }> = [];
+    for (let i = 0; i < 4; i++) {
+      const k = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), koiMat);
+      body.scale.set(0.7, 0.55, 2.2);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 4), koiMat);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.z = -0.58;
+      k.add(body, tail);
+      sceneryGroup.add(k);
+      koiList.push({ grp: k, radius: 13.0 + i * 1.45, speed: 0.16 + i * 0.03, offset: i * 1.6 });
+    }
+
+    // Outer Pond Garden Ring (r >= 23, strictly outside controls.maxDistance = 20)
+    const karstMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.88 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.82 });
+    const rockSpecs: Array<[number, number, number]> = [
+      [-18, -17, 3.6],
+      [19, -16, 4.1],
+      [-22, 12, 3.2],
+      [21, 14, 3.8],
+    ];
+    for (const [rx, rz, rh] of rockSpecs) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rh, 1), karstMat);
+      rock.scale.set(1.15, 1.45, 0.95);
+      rock.position.set(rx, pondY + rh * 0.72, rz);
+      const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(rh * 0.55, 1), mossMat);
+      cap.scale.set(1.3, 0.45, 1.3);
+      cap.position.set(rx, pondY + rh * 1.6, rz);
+      sceneryGroup.add(rock, cap);
+    }
+
+    // Glowing stone lanterns & swaying bamboo around the outer shore
+    const bambooGroves: Array<{ grp: THREE.Group; phase: number }> = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.15;
+      const lx = Math.cos(ang) * 23.2;
+      const lz = Math.sin(ang) * 23.2;
+      const lantern = createStoneLantern(1.35);
+      lantern.position.set(lx, pondY + 0.1, lz);
+      sceneryGroup.add(lantern);
+
+      const grove = createBambooCluster(6, 8.8, 91 + i * 11);
+      grove.position.set(Math.cos(ang + 0.25) * 26.5, pondY + 0.1, Math.sin(ang + 0.25) * 26.5);
+      sceneryGroup.add(grove);
+      bambooGroves.push({ grp: grove, phase: i * 1.1 });
+    }
     const frameW = BOARD_W + 0.96;
     const frameD = BOARD_D + 0.96;
     const frame = new THREE.Mesh(new THREE.BoxGeometry(frameW, 0.34, frameD), rosewoodMat);
@@ -558,6 +732,23 @@ export function Xiangqi3DCanvas({
           }
         }
         ripplesRef.current = alive;
+      }
+
+      // Animate Koi fish, gentle incense wisps & swaying bamboo
+      const tSec = now * 0.001;
+      for (const koi of koiList) {
+        const a = tSec * koi.speed + koi.offset;
+        koi.grp.position.set(Math.cos(a) * koi.radius, pondY + 0.05, Math.sin(a) * koi.radius);
+        koi.grp.rotation.y = -a;
+      }
+      for (let i = 0; i < smokeWisps.length; i++) {
+        const phase = (tSec * 0.55 + i * 0.25) % 1;
+        smokeWisps[i].position.y = 0.28 + phase * 1.35;
+        smokeWisps[i].position.x = 5.45 + Math.sin(tSec * 1.6 + i) * 0.09;
+        smokeWisps[i].scale.setScalar(0.75 + phase * 0.8);
+      }
+      for (const b of bambooGroves) {
+        b.grp.rotation.z = Math.sin(tSec * 0.9 + b.phase) * 0.03;
       }
 
       controls.update();

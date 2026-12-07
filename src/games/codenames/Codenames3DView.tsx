@@ -32,6 +32,13 @@ import {
   createWoodTexture,
   disposeSceneResources,
 } from '../threeHelpers';
+import {
+  createCobbleTexture,
+  createSeatProp,
+  createSkyDomeMesh,
+  createTableUnderframe,
+  createTacticalMapTexture,
+} from '../sceneryBuilders';
 
 const COLOR_HEX: Record<CodenamesCardColor, { bg: string; border: string; label: string; badge: string }> = {
   RED: { bg: '#B91C1C', border: '#EF4444', label: 'ĐIỆP VIÊN ĐỎ', badge: '#FCA5A5' },
@@ -585,12 +592,12 @@ export function Codenames3DView({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B1220');
-    scene.fog = new THREE.Fog('#0B1220', 22, 42);
+    scene.background = new THREE.Color('#08101D');
+    scene.fog = new THREE.Fog('#08101D', 25, 60);
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 165);
     camera.position.set(0, 12.2, 7.6);
     cameraRef.current = camera;
 
@@ -683,6 +690,348 @@ export function Codenames3DView({
     }
     const gridGeo = new THREE.BufferGeometry().setFromPoints(gridPoints);
     scene.add(new THREE.LineSegments(gridGeo, gridMat));
+
+    // Classified Intelligence Briefing Room Environment (isolated sceneryGroup)
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    // Deep agency command dome
+    sceneryGroup.add(createSkyDomeMesh('#040812', '#0A1529', '#10203B', 84));
+
+    const floorY = -2.55;
+    const darkSteelMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.36,
+      metalness: 0.78,
+    });
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: '#0F172A',
+      roughness: 0.48,
+      metalness: 0.65,
+    });
+    const cabinetMat = new THREE.MeshStandardMaterial({
+      color: '#253247',
+      roughness: 0.52,
+      metalness: 0.55,
+    });
+    const wallSlateMat = new THREE.MeshStandardMaterial({
+      color: '#0D1729',
+      roughness: 0.85,
+      metalness: 0.14,
+    });
+
+    // Dark walnut/steel briefing table underframe (topY = -0.675, floorY = -2.55)
+    sceneryGroup.add(
+      createTableUnderframe({
+        width: 13.8,
+        depth: 9.6,
+        topY: -0.675,
+        floorY,
+        mat: darkSteelMat,
+        style: 'four-leg',
+      })
+    );
+
+    // Dark tactical stone/tile floor (r = 34 at Y = -2.55)
+    const tacticalFloorTex = createCobbleTexture('#182234', '#0B111E', 8);
+    const tacticalFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(34, 34, 0.22, 64),
+      new THREE.MeshStandardMaterial({ map: tacticalFloorTex, roughness: 0.82, metalness: 0.12 })
+    );
+    tacticalFloor.position.y = floorY - 0.11;
+    tacticalFloor.receiveShadow = true;
+    sceneryGroup.add(tacticalFloor);
+
+    // Crisp Red & Blue team floor strips flanking the briefing table
+    const redFloorStripMat = new THREE.MeshStandardMaterial({
+      color: '#EF4444',
+      emissive: '#DC2626',
+      emissiveIntensity: 1.05,
+      roughness: 0.25,
+    });
+    const blueFloorStripMat = new THREE.MeshStandardMaterial({
+      color: '#3B82F6',
+      emissive: '#2563EB',
+      emissiveIntensity: 1.05,
+      roughness: 0.25,
+    });
+    const redStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 10.8), redFloorStripMat);
+    redStrip.position.set(-8.35, floorY + 0.015, 0);
+    const blueStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 10.8), blueFloorStripMat);
+    blueStrip.position.set(8.35, floorY + 0.015, 0);
+    sceneryGroup.add(redStrip, blueStrip);
+
+    // Subtle floor perimeter border lines connecting Red & Blue sides
+    const frontStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(16.9, 0.025, 0.12),
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.6 })
+    );
+    frontStrip.position.set(0, floorY + 0.012, 5.45);
+    const backStrip = frontStrip.clone();
+    backStrip.position.z = -5.45;
+    sceneryGroup.add(frontStrip, backStrip);
+
+    // Executive briefing chairs around the table
+    const chairConfigs: Array<{ x: number; z: number; lookX: number; lookZ: number; accent: string }> = [
+      { x: -4.2, z: -6.85, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
+      { x: 0, z: -6.95, lookX: 0, lookZ: 0, accent: '#1E293B' },
+      { x: 4.2, z: -6.85, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
+      { x: -4.2, z: 6.85, lookX: -4.2, lookZ: 0, accent: '#1E293B' },
+      { x: 0, z: 6.95, lookX: 0, lookZ: 0, accent: '#1E293B' },
+      { x: 4.2, z: 6.85, lookX: 4.2, lookZ: 0, accent: '#1E293B' },
+      { x: -9.2, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#7F1D1D' },
+      { x: -9.2, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#7F1D1D' },
+      { x: 9.2, z: -1.8, lookX: 0, lookZ: -1.8, accent: '#1E3A8A' },
+      { x: 9.2, z: 1.8, lookX: 0, lookZ: 1.8, accent: '#1E3A8A' },
+    ];
+    for (const cfg of chairConfigs) {
+      const chair = createSeatProp('swivel-chair', cfg.accent);
+      chair.position.set(cfg.x, floorY, cfg.z);
+      chair.lookAt(cfg.lookX, floorY, cfg.lookZ);
+      chair.scale.setScalar(1.08);
+      sceneryGroup.add(chair);
+    }
+
+    // Tabletop margin props at X = ±6.78 (strictly clear of 5x5 cards X <= ±6.01)
+    // Left margin: flat brass magnifying glass
+    const magGroup = new THREE.Group();
+    magGroup.position.set(-6.78, 0.035, 0.75);
+    magGroup.rotation.y = 0.28;
+    const magRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 10, 28), brassMat);
+    magRim.rotation.x = Math.PI / 2;
+    magRim.position.y = 0.04;
+    const magLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.02, 24),
+      new THREE.MeshStandardMaterial({
+        color: '#BAE6FD',
+        roughness: 0.1,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.42,
+      })
+    );
+    magLens.position.y = 0.04;
+    const magHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.62, 10), woodMat);
+    magHandle.rotation.x = Math.PI / 2;
+    magHandle.position.set(0, 0.04, 0.62);
+    const magCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.1, 10), brassMat);
+    magCollar.rotation.x = Math.PI / 2;
+    magCollar.position.set(0, 0.04, 0.35);
+    magGroup.add(magRim, magLens, magHandle, magCollar);
+    sceneryGroup.add(magGroup);
+
+    // Right margin: red "MẬT" classified stamp block & ink pad
+    const stampGroup = new THREE.Group();
+    stampGroup.position.set(6.78, 0.035, -0.55);
+    stampGroup.rotation.y = -0.18;
+
+    const stampCanvas = document.createElement('canvas');
+    stampCanvas.width = 160;
+    stampCanvas.height = 96;
+    const stCtx = stampCanvas.getContext('2d')!;
+    stCtx.fillStyle = '#991B1B';
+    stCtx.fillRect(0, 0, 160, 96);
+    stCtx.strokeStyle = '#FECACA';
+    stCtx.lineWidth = 6;
+    stCtx.strokeRect(8, 8, 144, 80);
+    stCtx.fillStyle = '#FFFFFF';
+    stCtx.font = '900 42px system-ui, sans-serif';
+    stCtx.textAlign = 'center';
+    stCtx.textBaseline = 'middle';
+    stCtx.fillText('MẬT', 80, 50);
+    const stampLabelTex = new THREE.CanvasTexture(stampCanvas);
+    stampLabelTex.colorSpace = THREE.SRGBColorSpace;
+
+    const inkPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.54, 0.07, 0.86),
+      new THREE.MeshStandardMaterial({ color: '#7F1D1D', roughness: 0.65 })
+    );
+    inkPad.position.set(0, 0.035, 0.62);
+    const inkTop = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.76),
+      new THREE.MeshStandardMaterial({ map: stampLabelTex, roughness: 0.45 })
+    );
+    inkTop.rotation.x = -Math.PI / 2;
+    inkTop.rotation.z = Math.PI / 2;
+    inkTop.position.set(0, 0.072, 0.62);
+
+    const stampBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.11, 0.72),
+      new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.5 })
+    );
+    stampBase.position.set(0, 0.055, -0.22);
+    const stampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.22, 12), woodMat);
+    stampNeck.position.set(0, 0.2, -0.22);
+    const stampKnob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), woodMat);
+    stampKnob.position.set(0, 0.34, -0.22);
+    stampGroup.add(inkPad, inkTop, stampBase, stampNeck, stampKnob);
+    sceneryGroup.add(stampGroup);
+
+    // Outer War Room (r = 22.5..30, strictly outside maxDistance = 20, castShadow = false)
+    const wallR = 26.2;
+    const wallH = 14.0;
+    const roomWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(wallR, wallR, wallH, 16, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#0A1324', roughness: 0.9, side: THREE.BackSide })
+    );
+    roomWall.position.y = floorY + wallH / 2;
+    sceneryGroup.add(roomWall);
+
+    // Structural agency command piers around r = 25.0
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + Math.PI / 12;
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.1, wallH, 1.1), wallSlateMat);
+      pier.position.set(Math.cos(ang) * 25.0, floorY + wallH / 2, Math.sin(ang) * 25.0);
+      pier.lookAt(0, floorY + wallH / 2, 0);
+      sceneryGroup.add(pier);
+    }
+
+    // Giant illuminated Global Tactical World Map Screen (14 x 6.8 at (0, 1.8, -23.5))
+    const mapGroup = new THREE.Group();
+    mapGroup.position.set(0, 1.8, -23.5);
+    const mapTex = createTacticalMapTexture();
+    const mapScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(14.0, 6.8),
+      new THREE.MeshStandardMaterial({
+        map: mapTex,
+        emissiveMap: mapTex,
+        emissive: '#FFFFFF',
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+      })
+    );
+    mapScreen.position.z = 0.24;
+    const mapFrame = new THREE.Mesh(new THREE.BoxGeometry(14.7, 7.5, 0.42), gunmetalMat);
+    const cyanTelemetryBarMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#0284C7',
+      emissiveIntensity: 1.2,
+      roughness: 0.2,
+    });
+    const topTelemetryBar = new THREE.Mesh(
+      new THREE.BoxGeometry(14.2, 0.14, 0.16),
+      cyanTelemetryBarMat
+    );
+    topTelemetryBar.position.set(0, 3.55, 0.22);
+    const botTelemetryBar = topTelemetryBar.clone();
+    botTelemetryBar.position.y = -3.55;
+    mapGroup.add(mapFrame, mapScreen, topTelemetryBar, botTelemetryBar);
+
+    // Steel stanchions anchoring the screen down to floorY
+    for (const sx of [-5.2, 5.2]) {
+      const stanchion = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.55), darkSteelMat);
+      stanchion.position.set(sx, -4.4, -0.1);
+      mapGroup.add(stanchion);
+    }
+    sceneryGroup.add(mapGroup);
+
+    // Steel classified filing cabinets along perimeter (r = 23.2..24.2)
+    const cabinetSpots: Array<[number, number]> = [
+      [-10.8, -21.2],
+      [-9.2, -21.6],
+      [9.2, -21.6],
+      [10.8, -21.2],
+      [-22.8, -6.2],
+      [-22.8, -4.4],
+      [-22.8, 4.4],
+      [22.8, -6.2],
+      [22.8, -4.4],
+      [22.8, 4.4],
+    ];
+    for (const [cx, cz] of cabinetSpots) {
+      const cab = new THREE.Group();
+      cab.position.set(cx, floorY, cz);
+      cab.lookAt(0, floorY, 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.45, 4.2, 1.65), cabinetMat);
+      body.position.y = 2.1;
+      cab.add(body);
+      for (let d = 0; d < 4; d++) {
+        const drawer = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.88, 0.08), darkSteelMat);
+        drawer.position.set(0, 0.62 + d * 0.98, 0.84);
+        const pull = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.1), brassMat);
+        pull.position.set(0, 0.72 + d * 0.98, 0.9);
+        cab.add(drawer, pull);
+      }
+      sceneryGroup.add(cab);
+    }
+
+    // 2 Reel-to-Reel Cipher Tape Machines with slowly spinning tape reels
+    const cipherReels: THREE.Group[] = [];
+    const tapeLocations: Array<[number, number]> = [
+      [-15.2, -18.2],
+      [15.2, -18.2],
+    ];
+    const reelRimMat = new THREE.MeshStandardMaterial({
+      color: '#CBD5E1',
+      roughness: 0.25,
+      metalness: 0.85,
+    });
+    const tapeCoreMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.55 });
+
+    for (const [tx, tz] of tapeLocations) {
+      const rack = new THREE.Group();
+      rack.position.set(tx, floorY, tz);
+      rack.lookAt(0, floorY, 0);
+
+      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(2.8, 6.2, 1.8), gunmetalMat);
+      cabinet.position.y = 3.1;
+      const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 0.12), darkSteelMat);
+      frontPlate.position.set(0, 4.2, 0.92);
+      rack.add(cabinet, frontPlate);
+
+      // Status LEDs (Red / Blue / Amber)
+      const ledColors = ['#EF4444', '#38BDF8', '#22C55E', '#F59E0B'];
+      ledColors.forEach((col, li) => {
+        const led = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.12, 0.08),
+          new THREE.MeshBasicMaterial({ color: col })
+        );
+        led.position.set(-0.78 + li * 0.52, 2.35, 0.94);
+        rack.add(led);
+      });
+
+      // Dual spinning cipher tape reels
+      for (const rx of [-0.62, 0.62]) {
+        const reel = new THREE.Group();
+        reel.position.set(rx, 4.45, 1.04);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 20), reelRimMat);
+        disc.rotation.x = Math.PI / 2;
+        const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 16), tapeCoreMat);
+        tape.rotation.x = Math.PI / 2;
+        const spoke1 = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.09, 0.11), gunmetalMat);
+        const spoke2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.92, 0.11), gunmetalMat);
+        reel.add(disc, tape, spoke1, spoke2);
+        rack.add(reel);
+        cipherReels.push(reel);
+      }
+
+      sceneryGroup.add(rack);
+    }
+
+    // Overhead industrial briefing pendant lamps (elevated cleanly clear of camera sightline)
+    const lampGantry = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.22, 0.22), darkSteelMat);
+    lampGantry.position.set(0, 11.4, -3.6);
+    sceneryGroup.add(lampGantry);
+    for (const lx of [-4.4, 0, 4.4]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 8), darkSteelMat);
+      stem.position.set(lx, 10.75, -3.6);
+      const shade = new THREE.Mesh(
+        new THREE.ConeGeometry(0.95, 0.55, 20, 1, true),
+        new THREE.MeshStandardMaterial({
+          color: '#1E293B',
+          roughness: 0.35,
+          metalness: 0.78,
+          side: THREE.DoubleSide,
+        })
+      );
+      shade.position.set(lx, 10.05, -3.6);
+      const glowBulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 10),
+        new THREE.MeshBasicMaterial({ color: '#FEF3C7' })
+      );
+      glowBulb.position.set(lx, 9.9, -3.6);
+      sceneryGroup.add(stem, shade, glowBulb);
+    }
 
     // Create 5x5 clickable beveled 3D dossier cards
     const cardGeo = new RoundedBoxGeometry(2.18, 0.12, 1.38, 2, 0.035);
@@ -859,6 +1208,13 @@ export function Codenames3DView({
           frontMat.emissiveIntensity = 0;
         }
       }
+
+      // Subtle War Room animations: cipher tape reels + telemetry pulse
+      const sec = now * 0.001;
+      for (let r = 0; r < cipherReels.length; r++) {
+        cipherReels[r].rotation.z += dt * (r % 2 === 0 ? 1.15 : -0.95);
+      }
+      cyanTelemetryBarMat.emissiveIntensity = 1.0 + Math.sin(sec * 2.1) * 0.28;
 
       controls.update();
       renderer.render(scene, camera);

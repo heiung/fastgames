@@ -27,6 +27,7 @@ import {
   playWinSfx,
 } from '@/lib/sound';
 import { createBadgeTexture, createWoodTexture, disposeSceneResources } from '../threeHelpers';
+import { createBrickVillageWell, createCobbleTexture } from '../sceneryBuilders';
 import { Button } from '@/components/ui/button';
 import { VictoryCelebration } from '@/components/VictoryCelebration';
 
@@ -542,13 +543,13 @@ export function Werewolf3DView({
     const skyNight = new THREE.Color('#070B18');
     const skyDay = new THREE.Color('#3B82F6');
     scene.background = skyNight.clone();
-    scene.fog = new THREE.Fog('#070B18', 16, 44);
+    scene.fog = new THREE.Fog('#070B18', 22, 66);
 
     const camera = new THREE.PerspectiveCamera(
       46,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      120
+      175
     );
     const defaultCamPos = new THREE.Vector3(0, 6.4, 12.2);
     const introStartPos = new THREE.Vector3(-1.2, 8.2, 14.0);
@@ -648,9 +649,9 @@ export function Werewolf3DView({
     scene.add(sunOrb);
     let dayBlend = 0;
 
-    // Meadow + Cobblestone Plaza
+    // Meadow + Cobblestone Plaza (widened ground cylinder to r = 46)
     const ground = new THREE.Mesh(
-      new THREE.CylinderGeometry(16, 16, 0.4, 48),
+      new THREE.CylinderGeometry(46, 46, 0.4, 64),
       new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.92 })
     );
     ground.position.y = -0.2;
@@ -783,6 +784,243 @@ export function Werewolf3DView({
       const pine = createLayeredPineTree(0.9 + (i % 3) * 0.18);
       pine.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
       scene.add(pine);
+    }
+
+    // Misty Woodland Village & Mountain Valley Environment (isolated sceneryGroup)
+    const sceneryGroup = new THREE.Group();
+    scene.add(sceneryGroup);
+
+    const isInCameraCorridor = (x: number, z: number): boolean =>
+      Math.abs(x) <= 3.1 && z >= 5.6 && z <= 15.6;
+
+    // 1. Cobblestone paths radiating from campfire clearing (r = 6.1) toward the 6 cottages
+    const pathCobbleTex = createCobbleTexture('#525B6B', '#272D38', 2);
+    const pathMat = new THREE.MeshStandardMaterial({ map: pathCobbleTex, roughness: 0.92 });
+    for (const ang of cottageAngles) {
+      const pathStrip = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.04, 4.3), pathMat);
+      const midR = 8.25;
+      pathStrip.position.set(Math.cos(ang) * midR, 0.025, Math.sin(ang) * midR);
+      pathStrip.rotation.y = -ang + Math.PI / 2;
+      pathStrip.receiveShadow = true;
+      sceneryGroup.add(pathStrip);
+    }
+
+    // 2. Rustic Split-Rail Wooden Fences (r = 8.4..9.4, strictly clear of +Z camera corridor & paths)
+    const fenceWoodMat = new THREE.MeshStandardMaterial({ color: '#4E2A14', roughness: 0.88 });
+    const fenceCount = 28;
+    const fenceR = 8.85;
+    for (let i = 0; i < fenceCount; i++) {
+      const a0 = (i / fenceCount) * Math.PI * 2;
+      const a1 = ((i + 1) / fenceCount) * Math.PI * 2;
+      const aMid = (a0 + a1) * 0.5;
+      const mx = Math.cos(aMid) * fenceR;
+      const mz = Math.sin(aMid) * fenceR;
+
+      // Keep +Z camera corridor and cottage entrances open
+      if (isInCameraCorridor(mx, mz)) continue;
+      if (
+        cottageAngles.some(
+          (ca) => Math.abs(Math.atan2(Math.sin(aMid - ca), Math.cos(aMid - ca))) < 0.19
+        )
+      ) {
+        continue;
+      }
+      // Keep clear of the village well at (-7.8, -2.8)
+      if (Math.hypot(mx - -7.8, mz - -2.8) < 2.2) continue;
+
+      const x0 = Math.cos(a0) * fenceR;
+      const z0 = Math.sin(a0) * fenceR;
+      const x1 = Math.cos(a1) * fenceR;
+      const z1 = Math.sin(a1) * fenceR;
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.96, 6), fenceWoodMat);
+      post.position.set(x0, 0.48, z0);
+      sceneryGroup.add(post);
+
+      for (const ry of [0.36, 0.72]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.08, 0.07), fenceWoodMat);
+        rail.position.set(mx, ry, mz);
+        rail.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+        sceneryGroup.add(rail);
+      }
+    }
+
+    // 3. Mossy Stone Village Well at (-7.8, 0, -2.8), scaled 0.78
+    const villageWell = createBrickVillageWell();
+    villageWell.position.set(-7.8, 0, -2.8);
+    villageWell.scale.setScalar(0.78);
+    villageWell.rotation.y = 0.42;
+    sceneryGroup.add(villageWell);
+
+    const mossMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.92 });
+    for (let m = 0; m < 6; m++) {
+      const ma = (m / 6) * Math.PI * 2 + 0.3;
+      const mossStone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), mossMat);
+      mossStone.scale.set(1.2, 0.55, 1.0);
+      mossStone.position.set(-7.8 + Math.cos(ma) * 1.38, 0.1, -2.8 + Math.sin(ma) * 1.38);
+      sceneryGroup.add(mossStone);
+    }
+
+    // 4. 4 Wrought-Iron Lantern Posts (r = 7.6, glowing warm amber, clear of +Z corridor)
+    const ironPostMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.45,
+      metalness: 0.78,
+    });
+    const lanternGlassMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.65,
+      roughness: 0.2,
+    });
+    const lanternAngles = [-2.35, -0.82, 0.68, 2.46];
+    for (const la of lanternAngles) {
+      const lx = Math.cos(la) * 7.6;
+      const lz = Math.sin(la) * 7.6;
+      if (isInCameraCorridor(lx, lz)) continue;
+
+      const postGrp = new THREE.Group();
+      postGrp.position.set(lx, 0, lz);
+      postGrp.lookAt(0, 0, 0);
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.35, 8), ironPostMat);
+      base.position.y = 0.175;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 2.45, 8), ironPostMat);
+      pole.position.y = 1.4;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.58), ironPostMat);
+      arm.position.set(0, 2.58, 0.26);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 6), ironPostMat);
+      cap.position.set(0, 2.42, 0.48);
+      const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.32, 6), lanternGlassMat);
+      globe.position.set(0, 2.18, 0.48);
+      postGrp.add(base, pole, arm, cap, globe);
+      sceneryGroup.add(postGrp);
+    }
+
+    // 5. Wooden Barrels & Golden Hay Bales beside Cottages
+    const barrelWoodMat = new THREE.MeshStandardMaterial({ color: '#6B3418', roughness: 0.78 });
+    const hayMat = new THREE.MeshStandardMaterial({ color: '#CA8A04', roughness: 0.94 });
+    cottageAngles.forEach((ang, idx) => {
+      const sideAng = ang + (idx % 2 === 0 ? 0.16 : -0.16);
+      const bx = Math.cos(sideAng) * 10.85;
+      const bz = Math.sin(sideAng) * 10.85;
+      if (isInCameraCorridor(bx, bz)) return;
+
+      const propGrp = new THREE.Group();
+      propGrp.position.set(bx, 0, bz);
+      propGrp.rotation.y = -ang;
+
+      // Banded wooden barrel
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.78, 12), barrelWoodMat);
+      barrel.position.set(0, 0.39, 0);
+      const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.09, 12), ironPostMat);
+      hoop.position.set(0, 0.52, 0);
+      propGrp.add(barrel, hoop);
+
+      // Golden hay bale beside barrel
+      const hay = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.52, 0.62), hayMat);
+      hay.position.set(0.75, 0.26, 0.12);
+      hay.rotation.y = 0.28;
+      propGrp.add(hay);
+      sceneryGroup.add(propGrp);
+    });
+
+    // 6. 24 Gently Drifting Golden Fireflies (bright at night, fading out by day)
+    const fireflyMat = new THREE.MeshBasicMaterial({
+      color: '#FDE047',
+      transparent: true,
+      opacity: 0.9,
+    });
+    const fireflyGeo = new THREE.SphereGeometry(0.055, 6, 6);
+    const fireflies: Array<{
+      mesh: THREE.Mesh;
+      baseAngle: number;
+      baseRadius: number;
+      baseY: number;
+      speed: number;
+      phase: number;
+    }> = [];
+    for (let i = 0; i < 24; i++) {
+      const baseAngle = (i / 24) * Math.PI * 2 + (i % 3) * 0.21;
+      const baseRadius = 6.2 + (i % 6) * 1.75;
+      const baseY = 0.75 + (i % 5) * 0.55;
+      const mesh = new THREE.Mesh(fireflyGeo, fireflyMat);
+      mesh.position.set(Math.cos(baseAngle) * baseRadius, baseY, Math.sin(baseAngle) * baseRadius);
+      sceneryGroup.add(mesh);
+      fireflies.push({
+        mesh,
+        baseAngle,
+        baseRadius,
+        baseY,
+        speed: 0.45 + (i % 4) * 0.16,
+        phase: i * 1.13,
+      });
+    }
+
+    // 7. 360° Distant Mountain Ridge & Dark Pine Forest Silhouette Ring (r = 25..39, castShadow = false)
+    const distantTrunkMat = new THREE.MeshStandardMaterial({ color: '#3B1E0D', roughness: 0.95 });
+    const distantPineDark = new THREE.MeshStandardMaterial({ color: '#052E16', roughness: 0.92 });
+    const distantPineMid = new THREE.MeshStandardMaterial({ color: '#064E3B', roughness: 0.9 });
+    const dTrunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 1.6, 6);
+    const dCone1Geo = new THREE.ConeGeometry(1.75, 2.8, 7);
+    const dCone2Geo = new THREE.ConeGeometry(1.3, 2.3, 7);
+    const dCone3Geo = new THREE.ConeGeometry(0.85, 1.8, 7);
+
+    for (let i = 0; i < 40; i++) {
+      const ang = (i / 40) * Math.PI * 2 + (i % 2) * 0.06;
+      const dist = 25.0 + (i % 4) * 1.65;
+      const tree = new THREE.Group();
+      const tr = new THREE.Mesh(dTrunkGeo, distantTrunkMat);
+      tr.position.y = 0.8;
+      const c1 = new THREE.Mesh(dCone1Geo, i % 2 === 0 ? distantPineDark : distantPineMid);
+      c1.position.y = 2.6;
+      const c2 = new THREE.Mesh(dCone2Geo, distantPineDark);
+      c2.position.y = 4.2;
+      const c3 = new THREE.Mesh(dCone3Geo, distantPineMid);
+      c3.position.y = 5.6;
+      tree.add(tr, c1, c2, c3);
+      tree.position.set(Math.cos(ang) * dist, -0.05, Math.sin(ang) * dist);
+      tree.scale.setScalar(1.0 + (i % 4) * 0.24);
+      sceneryGroup.add(tree);
+    }
+
+    const mountainRockMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      roughness: 0.95,
+      flatShading: true,
+    });
+    const mountainSnowMat = new THREE.MeshStandardMaterial({
+      color: '#94A3B8',
+      roughness: 0.85,
+      flatShading: true,
+    });
+    const peakCount = 26;
+    for (let i = 0; i < peakCount; i++) {
+      const ang = (i / peakCount) * Math.PI * 2;
+      const dist = 33.0 + (i % 3) * 2.6;
+      const peakH = 9.5 + ((i * 7) % 10) * 0.95;
+      const peakR = 5.8 + (i % 4) * 1.45;
+
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(peakR, peakH, 6), mountainRockMat);
+      peak.position.set(Math.cos(ang) * dist, peakH * 0.48 - 0.3, Math.sin(ang) * dist);
+      peak.rotation.y = i * 0.7;
+      sceneryGroup.add(peak);
+
+      if (peakH > 13.0) {
+        const capH = peakH * 0.28;
+        const cap = new THREE.Mesh(
+          new THREE.ConeGeometry(peakR * 0.29, capH, 6),
+          mountainSnowMat
+        );
+        cap.position.set(
+          Math.cos(ang) * dist,
+          peakH * 0.96 - capH * 0.5 - 0.3,
+          Math.sin(ang) * dist
+        );
+        cap.rotation.y = i * 0.7;
+        sceneryGroup.add(cap);
+      }
     }
 
     // Spectral FX group for rising-death mist rings
@@ -1081,6 +1319,24 @@ export function Werewolf3DView({
       sunOrbMat.opacity = Math.min(1, dayBlend * 1.15);
       sunOrb.visible = dayBlend > 0.02;
       cottageWindowMat.emissiveIntensity += ((nightMode ? 1.35 : 0.05) - cottageWindowMat.emissiveIntensity) * 0.06;
+      lanternGlassMat.emissiveIntensity += ((nightMode ? 1.75 : 0.15) - lanternGlassMat.emissiveIntensity) * 0.06;
+
+      // Drifting golden fireflies (bright at night, fade out by day)
+      const nightVisibility = Math.max(0, 1 - dayBlend * 1.15);
+      const sec = now * 0.001;
+      fireflyMat.opacity = nightVisibility * (0.65 + Math.sin(sec * 3.8) * 0.25);
+      for (let i = 0; i < fireflies.length; i++) {
+        const ff = fireflies[i];
+        ff.mesh.visible = nightVisibility > 0.03;
+        if (!ff.mesh.visible) continue;
+        const a = ff.baseAngle + Math.sin(sec * ff.speed * 0.45 + ff.phase) * 0.14;
+        const r = ff.baseRadius + Math.cos(sec * ff.speed * 0.6 + ff.phase) * 0.42;
+        ff.mesh.position.set(
+          Math.cos(a) * r,
+          ff.baseY + Math.sin(sec * ff.speed * 1.4 + ff.phase) * 0.38,
+          Math.sin(a) * r
+        );
+      }
 
       const f1 = 1 + Math.sin(now * 0.014) * 0.18 + Math.cos(now * 0.023) * 0.1;
       const f2 = 1 + Math.sin(now * 0.019 + 1.2) * 0.22;
